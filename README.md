@@ -4,26 +4,29 @@ The initial view shows 24 months of revenue and forecast for the portfolio or on
 
 ## Local development
 
-Use Node.js 24+ and the pnpm version in `package.json`. No API keys or environment files are needed.
+Use Node.js 24+ and the pnpm version in `package.json`. No API keys or environment files are needed. Run `make` to list the available commands.
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm dev
+make install
+make dev
 ```
 
 Open [the portfolio](http://localhost:3000) or [Germany](http://localhost:3000/?market=de).
 
-## Checks
+Without GNU Make, run `pnpm install --frozen-lockfile` and `pnpm dev`.
+
+## Checks and production preview
+
+Stop `make dev` before running Playwright. It starts its own Next.js server on port 3100, and only one development server can run per checkout.
 
 ```sh
-pnpm check
-pnpm exec playwright install chromium --only-shell
-pnpm test:e2e
-pnpm build
-pnpm start
+make check
+make install-browser
+make test-e2e
+make start
 ```
 
-`pnpm check` runs ESLint, strict TypeScript and Vitest. The Playwright suite starts its own Next.js development server on port 3100. Stop the development server on port 3000 before running `pnpm start` there.
+`make check` runs `pnpm check` (ESLint, strict TypeScript and Vitest) followed by `pnpm build`. The browser suite runs separately. Install Chromium once and again after Playwright upgrades. For a production preview alone, run `make build` followed by `make start` on port 3000.
 
 ## Structure
 
