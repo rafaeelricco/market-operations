@@ -1,7 +1,7 @@
 /*
 The interactive shell around the server-rendered board.
 
-The shell owns overlays, panel visibility, and the conversation across view changes.
+The shell owns overlays, panel visibility, saved alerts and the conversation across view changes.
 The panel can dock alongside the board or float as the active overlay.
 
     inspect(scope)
@@ -29,12 +29,14 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { AlertSheet } from "@desk/alerts";
 import { CommandMenu } from "@desk/command";
 import { BrandMark } from "@desk/frame";
 import { Panel, type PanelTab } from "@desk/panel";
 import { useCopilot } from "@desk/use-copilot";
 import { useView, type UpdateView } from "@desk/use-view";
 import {
+  BellRing,
   CalendarDays,
   ChatRoundLine,
   Check,
@@ -62,6 +64,7 @@ import {
 import { Toggle } from "@ui/toggle";
 import { useCopy } from "@ui/use-copy";
 import { Tooltips } from "@ui/tooltip";
+import type { AlertRule } from "@domain/alerts";
 import {
   attentionMarketsOf,
   placeNameOf,
@@ -194,10 +197,12 @@ function revealSection(main: HTMLElement, section: Section) {
 function Desk({
   catalog,
   snapshots,
+  failSaves,
   children,
 }: {
   catalog: Catalog;
   snapshots: MarketSnapshot[];
+  failSaves: boolean;
   children: ReactNode;
 }) {
   const { view, update, pending, evidenceOrigin } = useView();
@@ -206,6 +211,7 @@ function Desk({
   const [surface, send] = useReducer(surfaceStep, NO_SURFACE);
   const [docked, setDocked] = useState(true);
   const [tab, setTab] = useState<PanelTab>("attention");
+  const [alerts, setAlerts] = useState<AlertRule[]>([]);
 
   const phone = useMediaQuery(PHONE);
   const floating = useMediaQuery(FLOATING);
@@ -319,6 +325,7 @@ function Desk({
         nav={nav}
         floatingPanelOpen={floatingPanelOpen}
         activeTab={activeTab}
+        alertCount={alerts.length}
         jump={jump}
         togglePanel={togglePanel}
       />
@@ -354,6 +361,7 @@ function Desk({
             evidenceOrigin={evidenceOrigin}
             onBack={back}
             onChange={update}
+            onSetAlert={() => send({ type: "open", surface: "alerts" })}
           />
           <div
             className={cn(
@@ -388,20 +396,37 @@ function Desk({
           floating={floating}
           catalog={catalog}
           snapshots={snapshots}
+          alerts={alerts}
           copilot={copilot}
           tab={tab}
           onTabChange={setTab}
           onClose={closePanel}
           onInspect={inspect}
+          onOpenAlerts={() => send({ type: "open", surface: "alerts" })}
         />
       </div>
 
+      {surface === "alerts" && (
+        <AlertSheet
+          catalog={catalog}
+          snapshots={snapshots}
+          place={view.place}
+          saved={alerts}
+          onSaved={(rule) => setAlerts((rules) => [...rules, rule])}
+          onRemoved={(id) =>
+            setAlerts((rules) => rules.filter((rule) => rule.id !== id))
+          }
+          failSaves={failSaves}
+          onClose={() => send({ type: "closed", surface: "alerts" })}
+        />
+      )}
       {surface === "command" && (
         <CommandMenu
           catalog={catalog}
           snapshots={snapshots}
           onClose={() => send({ type: "closed", surface: "command" })}
           onAsk={ask}
+          onOpenAlerts={() => send({ type: "open", surface: "alerts" })}
         />
       )}
       <p role="status" className="sr-only">
@@ -425,6 +450,7 @@ function Navigation({
   nav,
   floatingPanelOpen,
   activeTab,
+  alertCount,
   jump,
   togglePanel,
 }: {
@@ -432,6 +458,7 @@ function Navigation({
   nav: RefObject<HTMLElement | null>;
   floatingPanelOpen: boolean;
   activeTab: PanelTab | null;
+  alertCount: number;
   jump(section: Section): void;
   togglePanel(next: PanelTab): void;
 }) {
@@ -525,6 +552,12 @@ function Navigation({
               controls={panelId}
               pressed={activeTab === "attention"}
               onClick={() => togglePanel("attention")}
+            />
+            <NavItem
+              icon={<BellRing size={16} aria-hidden />}
+              label="Alerts"
+              badge={alertCount}
+              onClick={() => send({ type: "open", surface: "alerts" })}
             />
             <NavItem
               icon={<ChatRoundLine size={16} aria-hidden />}
@@ -822,12 +855,14 @@ function PageHead({
   evidenceOrigin,
   onBack,
   onChange,
+  onSetAlert,
 }: {
   view: View;
   catalog: Catalog;
   evidenceOrigin: View | null;
   onBack: () => void;
   onChange: (changes: Partial<View>) => void;
+  onSetAlert: () => void;
 }) {
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-x-5 gap-y-3 @min-[720px]/main:items-end">
@@ -908,6 +943,16 @@ function PageHead({
             </NativeSelectOption>
           ))}
         </NativeSelect>
+        {!view.evidence && (
+          <button
+            type="button"
+            onClick={onSetAlert}
+            className="inline-flex h-8 flex-none items-center gap-2 rounded-control bg-action px-3 font-medium whitespace-nowrap text-white transition-colors hover:bg-graphite [&_svg]:text-lime"
+          >
+            <BellRing size={16} aria-hidden />
+            Set alert
+          </button>
+        )}
       </div>
     </div>
   );

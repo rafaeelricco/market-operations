@@ -43,12 +43,14 @@ function Harness({
     <Panel
       catalog={catalog}
       snapshots={snapshots}
+      alerts={[]}
       copilot={copilot}
       tab={tab}
       onTabChange={setTab}
       floating={floating}
       onClose={onClose}
       onInspect={onInspect}
+      onOpenAlerts={() => undefined}
     />
   );
 }

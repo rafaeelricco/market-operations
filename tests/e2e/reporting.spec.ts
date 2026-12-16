@@ -33,6 +33,19 @@ test("the radar distinguishes portfolio share and Markets sorts a visible column
   }
 });
 
+test("invalid numeric prefixes do not change the reporting window or alert simulation", async ({
+  page,
+}) => {
+  await page.goto("/?months=6garbage&fail=1x");
+  await expect(
+    page.getByRole("button", { name: "12M", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Set alert", exact: true }).click();
+  await expect(
+    page.getByRole("checkbox", { name: "Simulate a failed save" }),
+  ).not.toBeChecked();
+});
+
 test("the map hydrates and redraws when the workspace changes width", async ({
   page,
 }) => {

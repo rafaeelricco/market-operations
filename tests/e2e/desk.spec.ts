@@ -98,6 +98,74 @@ test("mobile navigation waits for Analyst and reveals the selected market", asyn
   await expect(page).toHaveURL(/market=fr/);
 });
 
+test("historical search dates the status and keyboard alerts open without motion", async ({
+  page,
+}) => {
+  await page.goto("/?period=2025-10");
+  // The map dots are mounted after the client has attached global shortcuts.
+  await expect(
+    page
+      .getByRole("region", { name: "Geography" })
+      .locator("svg[role=img] circle")
+      .first(),
+  ).toBeAttached();
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("dialog")).toContainText(
+    "Market status · May 2026 · Opens in Oct 2025",
+  );
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("button", { name: "Set alert", exact: true })
+    .press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCSS(
+    "transition-property",
+    "none",
+  );
+});
+
+test("Monitor toggles the docked copilot and opens alerts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const monitor = page.getByRole("navigation", { name: "Monitor" });
+  const copilot = monitor.getByRole("button", { name: "Copilot" });
+  await copilot.click();
+  await expect(
+    page.getByRole("textbox", { name: "Ask the copilot" }),
+  ).toBeVisible();
+  await copilot.click();
+  await expect(page.getByRole("button", { name: "Hide panel" })).toBeHidden();
+  await monitor.getByRole("button", { name: "Alerts" }).click();
+  const alerts = page.getByRole("dialog", { name: "Market alerts" });
+  await expect(alerts).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(alerts).toBeHidden();
+});
+
+test("a failed alert rolls back, retries once and clears feedback on removal", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1120, height: 850 });
+  await page.goto("/?market=de&fail=1");
+  const opener = page.getByRole("button", { name: "Set alert", exact: true });
+  await opener.click();
+  const sheet = page.getByRole("dialog", { name: "Market alerts" });
+  const rules = sheet.getByRole("list", { name: "Active alerts" });
+  const save = sheet.getByRole("button", { name: "Save alert" });
+  await save.click();
+  await expect(sheet.getByRole("alert")).toContainText("unavailable");
+  await expect(rules).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Retry" }).click();
+  await expect(rules.getByRole("listitem")).toHaveCount(1);
+  await expect(sheet.getByRole("status")).toContainText("Saved. Germany");
+  await sheet.getByRole("button", { name: /^Remove Germany/ }).click();
+  await expect(sheet.getByText(/^Saved\./)).toHaveCount(0);
+  await expect(rules).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+});
+
 test("stopping, retrying and resetting a streamed answer preserves only the intended turns", async ({
   page,
 }) => {
@@ -155,4 +223,24 @@ test("copying a link reports a denied clipboard and allows retry", async ({
     page.getByRole("status").filter({ hasText: "Link copied" }),
   ).toBeAttached();
   await expect(page.locator("body")).toHaveAttribute("data-copied", page.url());
+});
+
+test("command search restores focus and hands off to alerts", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const search = page.getByRole("button", { name: "Search", exact: true });
+  const input = page.getByRole("combobox", { name: /Jump to/ });
+  await search.click();
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+  await search.click();
+  await input.fill("alert");
+  await page.getByRole("option", { name: /Set a market alert/ }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Market alerts" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
 });

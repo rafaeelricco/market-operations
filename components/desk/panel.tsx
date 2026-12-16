@@ -13,6 +13,7 @@ import { Attention } from "@desk/attention";
 import { Conversation } from "@desk/conversation";
 import type { Copilot } from "@desk/use-copilot";
 import { useView } from "@desk/use-view";
+import type { AlertRule } from "@domain/alerts";
 import type { Catalog, MarketSnapshot } from "@domain/catalog";
 import { isBusy } from "@domain/chat";
 import { LATEST_PERIOD } from "@domain/ids";
@@ -31,21 +32,25 @@ const iconButton =
 function Panel({
   catalog,
   snapshots,
+  alerts,
   copilot,
   tab,
   floating = false,
   onTabChange,
   onClose,
   onInspect,
+  onOpenAlerts,
 }: {
   catalog: Catalog;
   snapshots: MarketSnapshot[];
+  alerts: AlertRule[];
   copilot: Copilot;
   tab: PanelTab;
   floating?: boolean;
   onTabChange(tab: PanelTab): void;
   onClose(): void;
   onInspect(scope: Scope): void;
+  onOpenAlerts(): void;
 }) {
   const { view, update } = useView();
   const panel = useRef<HTMLElement>(null);
@@ -110,6 +115,7 @@ function Panel({
           <Attention
             catalog={catalog}
             snapshots={snapshots}
+            alerts={alerts}
             view={view}
             onSelect={(market) => {
               update({
@@ -122,6 +128,7 @@ function Panel({
             }}
             onExplain={ask}
             onInspect={onInspect}
+            onOpenAlerts={onOpenAlerts}
           />
         </ScrollArea>
       ) : (
