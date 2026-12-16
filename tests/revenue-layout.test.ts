@@ -29,7 +29,12 @@ const points = [
 ];
 
 describe("revenueLayout", () => {
-  const layout = revenueLayout(points, 356, 306, 1);
+  const width = 356;
+  const height = 306;
+  const layout = revenueLayout(points, width, height, 1);
+  const plotHeight = 176;
+  const baseline = 216;
+  const axisMaximum = 1600;
 
   test("bands split the plot left of the amount gutter", () => {
     expect(layout.plotWidth).toBe(300);
@@ -39,15 +44,20 @@ describe("revenueLayout", () => {
   });
 
   test("the y scale steps evenly to a readable top over the tallest mark", () => {
-    expect(layout.grid.map((g) => g.value)).toEqual([400, 800, 1200, 1600]);
-    expect(layout.base).toBe(216);
+    expect(layout.grid.map((g) => g.value)).toEqual([
+      400,
+      800,
+      1200,
+      axisMaximum,
+    ]);
+    expect(layout.base).toBe(baseline);
     expect(layout.grid[3]?.y).toBe(40);
   });
 
-  test("bars rise from zero; ticks and rings sit at their amounts", () => {
+  test("the selected April bar starts at zero and its forecast marker sits at $1,000", () => {
     const [, april] = layout.columns;
-    expect(april?.bar.startsWith(`M135,216V`)).toBe(true);
-    expect(april?.forecastY).toBe(216 - (1000 / 1600) * 176);
+    expect(april?.bar).toMatch(/^M135,216V/);
+    expect(april?.forecastY).toBe(baseline - (1000 / axisMaximum) * plotHeight);
     expect(april?.selected).toBe(true);
     expect(layout.columns.filter((c) => c.selected)).toHaveLength(1);
   });
@@ -68,8 +78,11 @@ describe("revenueLayout", () => {
   });
 
   test("the chip points to the selected column above its tallest mark", () => {
-    expect(layout.chip).toEqual({ x: 150, y: 216 - (1200 / 1600) * 176 - 38 });
-    expect(revenueLayout(points, 356, 306, 0).chip?.x).toBe(50);
+    expect(layout.chip).toEqual({
+      x: 150,
+      y: baseline - (1200 / axisMaximum) * plotHeight - 38,
+    });
+    expect(revenueLayout(points, width, height, 0).chip?.x).toBe(50);
   });
 
   test.each([256, 326])(
@@ -77,7 +90,8 @@ describe("revenueLayout", () => {
     (width) => {
       const series = Array.from({ length: 24 }, () => march);
       for (const index of [0, 1, 22, 23]) {
-        const result = revenueLayout(series, width, 306, index);
+        const result = revenueLayout(series, width, height, index);
+        expect(result.chip).not.toBeNull();
         expect(result.chip?.x).toBe(result.columns[index]?.cx);
       }
     },
@@ -105,12 +119,18 @@ describe("columnLabel", () => {
 });
 
 describe("columnForKey", () => {
-  test("arrows step and stop at the window's edges; Home and End jump", () => {
-    expect(columnForKey("ArrowLeft", 0, 12)).toBe(0);
-    expect(columnForKey("ArrowRight", 4, 12)).toBe(5);
-    expect(columnForKey("ArrowRight", 11, 12)).toBe(11);
-    expect(columnForKey("Home", 6, 12)).toBe(0);
-    expect(columnForKey("End", 6, 12)).toBe(11);
+  test.each([
+    { key: "ArrowLeft", from: 0, to: 0 },
+    { key: "ArrowLeft", from: 4, to: 3 },
+    { key: "ArrowRight", from: 4, to: 5 },
+    { key: "ArrowRight", from: 11, to: 11 },
+    { key: "Home", from: 6, to: 0 },
+    { key: "End", from: 6, to: 11 },
+  ])("$key from column $from selects column $to", ({ key, from, to }) => {
+    expect(columnForKey(key, from, 12)).toBe(to);
+  });
+
+  test("Enter leaves navigation to the focused control", () => {
     expect(columnForKey("Enter", 6, 12)).toBeNull();
   });
 });

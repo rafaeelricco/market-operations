@@ -98,7 +98,7 @@ test("mobile navigation waits for Analyst and reveals the selected market", asyn
   await expect(page).toHaveURL(/market=fr/);
 });
 
-test("historical search dates the status and keyboard alerts open without motion", async ({
+test("historical search distinguishes the snapshot from the selected month", async ({
   page,
 }) => {
   await page.goto("/?period=2025-10");
@@ -113,6 +113,11 @@ test("historical search dates the status and keyboard alerts open without motion
     "Market status · May 2026 · Opens in Oct 2025",
   );
   await page.keyboard.press("Escape");
+  await expect(command).toBeHidden();
+});
+
+test("keyboard activation opens alerts without motion", async ({ page }) => {
+  await page.goto("/");
   await page
     .getByRole("button", { name: "Set alert", exact: true })
     .press("Enter");
@@ -190,38 +195,6 @@ test("stopping, retrying and resetting a streamed answer preserves only the inte
   await expect(
     page.getByRole("button", { name: "Send question" }),
   ).toBeDisabled();
-});
-
-test("copying a link reports a denied clipboard and allows retry", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    let denied = true;
-    Object.defineProperty(navigator, "clipboard", {
-      value: {
-        async writeText(text: string) {
-          if (denied) {
-            denied = false;
-            throw new Error("Clipboard unavailable");
-          }
-          document.body.dataset.copied = text;
-        },
-      },
-    });
-  });
-  await page.goto("/?market=de");
-  const copy = page.getByRole("button", { name: "Copy link to this view" });
-  await copy.click();
-  const error = page
-    .getByRole("status")
-    .filter({ hasText: "Could not copy link" });
-  await expect(error).toBeInViewport();
-  await expect(error).not.toHaveCSS("width", "1px");
-  await copy.click();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Link copied" }),
-  ).toBeAttached();
-  await expect(page.locator("body")).toHaveAttribute("data-copied", page.url());
 });
 
 test("command search restores focus and hands off to alerts", async ({

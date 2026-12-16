@@ -1,9 +1,9 @@
 import { setImmediate } from "node:timers/promises";
 import { describe, expect, test, vi } from "vitest";
 import { failure } from "@lib/error";
-import { type ReadFailure, readChat } from "@api/read-chat";
+import { readChat } from "@api/read-chat";
 import { POST } from "@/app/api/chat/route";
-import fixtures from "@/fixtures.json";
+import { fixtureById } from "@/tests/chat-fixtures";
 import type { ChatEvent } from "@api/chat";
 
 const route: typeof fetch = async (_input, init) =>
@@ -22,12 +22,9 @@ const frame = (event: ChatEvent) => `data: ${JSON.stringify(event)}\n\n`;
 
 const read = (question: string, post: typeof fetch) => {
   const events: ChatEvent[] = [];
-  const outcome = readChat(question, post, (event) => events.push(event))
-    .promise((reason) => reason)
-    .then(
-      () => ({ type: "resolved" as const }),
-      (reason: ReadFailure) => reason,
-    );
+  const outcome = readChat(question, post, (event) =>
+    events.push(event),
+  ).promise((reason) => reason);
   return { events, outcome };
 };
 
@@ -40,20 +37,14 @@ describe("readChat", () => {
       "Why did Germany's revenue dip in March 2026?",
       route,
     );
-    expect(await outcome).toEqual({ type: "resolved" });
-    const germany = fixtures.fixtures.find((f) => f.id === "germany-dip");
-    expect(germany && "answer" in germany).toBe(true);
-    const done = events.at(-1);
-    expect(done?.type).toBe("done");
-    expect(done?.type === "done" && done.kind).toBe("normal");
-    expect(textOf(events)).toBe(
-      germany && "answer" in germany ? germany.answer.text : null,
-    );
+    await expect(outcome).resolves.toBeUndefined();
+    expect(events.at(-1)).toMatchObject({ type: "done", kind: "normal" });
+    expect(textOf(events)).toBe(fixtureById("germany-dip").answer.text);
   }, 10_000);
 
   test("delivers the error event and resolves", async () => {
     const { events, outcome } = read("force error", route);
-    expect(await outcome).toEqual({ type: "resolved" });
+    await expect(outcome).resolves.toBeUndefined();
     expect(events).toEqual([
       {
         type: "error",
@@ -64,7 +55,7 @@ describe("readChat", () => {
 
   test("rejects a blank question as rejected 400", async () => {
     const { events, outcome } = read("  ", route);
-    expect(await outcome).toEqual(failure("rejected", { status: 400 }));
+    await expect(outcome).rejects.toEqual(failure("rejected", { status: 400 }));
     expect(events).toEqual([]);
   });
 
@@ -72,7 +63,7 @@ describe("readChat", () => {
     const { outcome } = read("Why?", async () =>
       Promise.reject(new TypeError("offline")),
     );
-    expect(await outcome).toEqual(failure("network"));
+    await expect(outcome).rejects.toEqual(failure("network"));
   });
 
   test("a rejected response discards its unused body", async () => {
@@ -82,7 +73,7 @@ describe("readChat", () => {
       "Why?",
       async () => new Response(body, { status: 503 }),
     );
-    expect(await outcome).toEqual(failure("rejected", { status: 503 }));
+    await expect(outcome).rejects.toEqual(failure("rejected", { status: 503 }));
     expect(cancel).toHaveBeenCalledOnce();
     expect(body.locked).toBe(false);
   });
@@ -92,7 +83,7 @@ describe("readChat", () => {
       "Why?",
       async () => new Response(null, { status: 204 }),
     );
-    expect(await outcome).toEqual(failure("rejected", { status: 204 }));
+    await expect(outcome).rejects.toEqual(failure("rejected", { status: 204 }));
   });
 
   test("a locked body fails without disturbing its owner", async () => {
@@ -101,7 +92,7 @@ describe("readChat", () => {
     const owner = body.getReader();
     try {
       const { outcome } = read("Why?", async () => response);
-      expect(await outcome).toEqual(failure("network"));
+      await expect(outcome).rejects.toEqual(failure("network"));
       expect(body.locked).toBe(true);
     } finally {
       owner.releaseLock();
@@ -115,33 +106,24 @@ describe("readChat", () => {
       },
     });
     const { outcome } = read("Why?", async () => new Response(body));
-    expect(await outcome).toEqual(failure("network"));
+    await expect(outcome).rejects.toEqual(failure("network"));
     expect(body.locked).toBe(false);
   });
 
   test("joins a frame split across chunks, even inside a character", async () => {
-    const bytes = encode(
-      frame({ type: "token", value: "Germany’s " }) +
-        frame({
-          type: "done",
-          kind: "abstain",
-          citations: [],
-          confidence: "low",
-        }),
-    );
-    const apostrophe = bytes.indexOf(0xe2);
-    const cuts = [5, apostrophe + 1, apostrophe + 2, 50];
-    const chunks = [0, ...cuts].map((start, i) =>
-      bytes.slice(start, cuts[i] ?? bytes.length),
-    );
-    const body = bodyOf(chunks);
+    const token: ChatEvent = { type: "token", value: "Germany’s " };
+    const done: ChatEvent = {
+      type: "done",
+      kind: "abstain",
+      citations: [],
+      confidence: "low",
+    };
+    const bytes = encode(frame(token) + frame(done));
+    const body = bodyOf(Array.from(bytes, (byte) => Uint8Array.of(byte)));
     const { events, outcome } = read("Why?", async () => new Response(body));
-    expect(await outcome).toEqual({ type: "resolved" });
+    await expect(outcome).resolves.toBeUndefined();
     expect(body.locked).toBe(false);
-    expect(events).toEqual([
-      { type: "token", value: "Germany’s " },
-      { type: "done", kind: "abstain", citations: [], confidence: "low" },
-    ]);
+    expect(events).toEqual([token, done]);
   });
 
   test.each([
@@ -161,18 +143,18 @@ describe("readChat", () => {
       cancel,
     });
     const { events, outcome } = read("Why?", async () => new Response(body));
-    expect(await outcome).toEqual(failure("malformed"));
+    await expect(outcome).rejects.toEqual(failure("malformed"));
     expect(events).toEqual([{ type: "token", value: "Hi " }]);
     expect(cancel).toHaveBeenCalledOnce();
     expect(body.locked).toBe(false);
   });
 
-  test("a body that closes before done still resolves; the transition calls it cut_off", async () => {
+  test("delivers complete tokens and resolves when the stream ends mid-frame", async () => {
     const body = bodyOf([
       encode(frame({ type: "token", value: "Half" }) + 'data: {"type":"do'),
     ]);
     const { events, outcome } = read("Why?", async () => new Response(body));
-    expect(await outcome).toEqual({ type: "resolved" });
+    await expect(outcome).resolves.toBeUndefined();
     expect(events).toEqual([{ type: "token", value: "Half" }]);
     expect(body.locked).toBe(false);
   });

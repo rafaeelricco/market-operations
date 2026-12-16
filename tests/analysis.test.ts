@@ -12,71 +12,52 @@ import {
 } from "@server/analysis";
 import { heatStep } from "@domain/scales";
 import { MARKET_IDS, PERIODS } from "@domain/ids";
-import { viewOf } from "@desk/query";
 import type { View } from "@domain/view";
+import { germanyMarch, mayPortfolio } from "@/tests/views";
 
-const base: View = viewOf({
-  market: null,
-  region: null,
-  product: null,
-  period: "2026-05",
-  months: 12,
-  from: null,
-  mode: "analyst",
-  metric: "attainment",
-  compare: null,
-  compare2: null,
-  search: "",
-  show: null,
-  sort: null,
-  evidence: false,
-});
-const germanyMarch: View = {
-  ...base,
-  place: { type: "market", id: "de" },
-  period: "2026-03",
-};
+const portfolio: View = { ...mayPortfolio, mode: "analyst" };
+const germany: View = { ...germanyMarch, mode: "analyst" };
 
 describe("recordModel", () => {
-  test("Germany, March 2026", () => {
-    expect(recordModel(germanyMarch)).toEqual({
+  test("Germany in March 2026 compares against plan, last year and February", () => {
+    expect(recordModel(germany)).toEqual({
       scopeName: "Germany",
       period: "2026-03",
-      actual: 1211930,
-      forecast: 1314025,
-      gap: -102095,
-      priorYear: 1757641,
+      actual: 1_211_930,
+      forecast: 1_314_025,
+      gap: -102_095,
+      priorYear: 1_757_641,
       units: 5524,
-      growth: expect.closeTo((1211930 / 1757641 - 1) * 100, 6),
-      attainment: expect.closeTo((1211930 / 1314025) * 100, 6),
+      growth: expect.closeTo((1_211_930 / 1_757_641 - 1) * 100, 6),
+      attainment: expect.closeTo((1_211_930 / 1_314_025) * 100, 6),
       status: null,
       previous: {
         period: "2026-02",
-        change: -452949,
-        changePct: expect.closeTo((1211930 / (1211930 + 452949) - 1) * 100, 6),
+        change: -452_949,
+        changePct: expect.closeTo((1_211_930 / 1_664_879 - 1) * 100, 6),
       },
       rows: 5,
     });
   });
 
   test("only a latest market record covering all products carries a status", () => {
-    const germany = { ...base, place: germanyMarch.place };
-    expect(recordModel(germany).status).toBe("off_track");
-    expect(recordModel({ ...germany, product: "veltrix" }).status).toBeNull();
-    expect(recordModel(base).status).toBeNull();
+    const germanyMay = { ...portfolio, place: germany.place };
+    expect(recordModel(germanyMay).status).toBe("off_track");
+    const veltrix = recordModel({ ...germanyMay, product: "veltrix" });
+    expect(veltrix.status).toBeNull();
+    expect(recordModel(portfolio).status).toBeNull();
   });
 
-  test("the first month has no previous month, not a zero change", () => {
-    expect(
-      recordModel({ ...germanyMarch, period: PERIODS[0] }).previous,
-    ).toBeNull();
+  test("the first month has no previous record", () => {
+    const first = recordModel({ ...germany, period: PERIODS[0] });
+    expect(first.previous).toBeNull();
   });
 
   test("provenance counts markets in place × products in scope", () => {
-    expect(recordModel(base).rows).toBe(13 * 5);
+    expect(recordModel(portfolio).rows).toBe(13 * 5);
     expect(
       recordModel({
-        ...base,
+        ...portfolio,
         place: { type: "region", id: "eu" },
         product: "veltrix",
       }).rows,
@@ -86,30 +67,29 @@ describe("recordModel", () => {
 
 describe("bridgeModel", () => {
   test("Germany, February → March 2026 reconciles and Veltrix moves most", () => {
-    const model = bridgeModel({ ...germanyMarch, product: "nuvora" });
+    const model = bridgeModel({ ...germany, product: "nuvora" });
     if (model.type !== "bridge") throw new Error("expected a bridge");
     expect(model.start).toMatchObject({
       period: "2026-02",
-      value: 1211930 + 452949,
+      value: 1_664_879,
     });
-    expect(model.end).toMatchObject({ period: "2026-03", value: 1211930 });
+    expect(model.end).toMatchObject({ period: "2026-03", value: 1_211_930 });
     expect(model.steps).toHaveLength(5);
-    expect(
-      model.start.value + model.steps.reduce((sum, s) => sum + s.delta, 0),
-    ).toBe(model.end.value);
-    model.steps.forEach((s, i) =>
-      expect(s.from).toBe(i === 0 ? model.start.value : model.steps[i - 1]?.to),
-    );
+    let revenue = model.start.value;
+    for (const step of model.steps) {
+      expect(step.from).toBe(revenue);
+      revenue += step.delta;
+      expect(step.to).toBe(revenue);
+      expect(model.floor).toBeLessThan(Math.min(step.from, step.to));
+    }
+    expect(revenue).toBe(model.end.value);
     expect(model.product).toBe("nuvora");
     expect(model.caption).toMatch(/Veltrix moved most\./);
-    expect(model.floor).toBeLessThan(
-      Math.min(...model.steps.map((s) => Math.min(s.from, s.to))),
-    );
     expect(model.ceil).toBeGreaterThan(model.start.value);
   });
 
   test("the first month has nothing to bridge from", () => {
-    expect(bridgeModel({ ...germanyMarch, period: PERIODS[0] })).toEqual({
+    expect(bridgeModel({ ...germany, period: PERIODS[0] })).toEqual({
       type: "first",
       period: PERIODS[0],
     });
@@ -144,11 +124,13 @@ describe("bridgeModel", () => {
 
 describe("heatmapModel", () => {
   test("one cell per market and month in the window, grouped by region", () => {
-    const model = heatmapModel(base);
+    const model = heatmapModel(portfolio);
     expect(model.periods).toHaveLength(12);
     const rows = model.groups.flatMap((g) => g.rows);
     expect(rows.map((r) => r.id).sort()).toEqual([...MARKET_IDS].sort());
-    expect(rows.reduce((n, r) => n + r.cells.length, 0)).toBe(13 * 12);
+    for (const row of rows) {
+      expect(row.cells.map((cell) => cell.period), row.id).toEqual(model.periods);
+    }
     expect(model.groups.map((g) => g.id)).toEqual([
       "na",
       "eu",
@@ -158,21 +140,20 @@ describe("heatmapModel", () => {
   });
 
   test("Germany March gap in points", () => {
-    const de = heatmapModel(germanyMarch)
-      .groups.flatMap((g) => g.rows)
-      .find((r) => r.id === "de");
-    const march = de?.cells.find((c) => c.period === "2026-03");
-    expect(march?.gap).toBeCloseTo((1211930 / 1314025) * 100 - 100, 6);
+    const rows = heatmapModel(germany).groups.flatMap((group) => group.rows);
+    const row = rows.find((market) => market.id === "de");
+    const march = row?.cells.find((cell) => cell.period === "2026-03");
+    expect(march?.gap).toBeCloseTo((1_211_930 / 1_314_025) * 100 - 100, 6);
     expect(march?.step).toBe(0);
   });
 
   test("a region and a market within it show the same regional peers", () => {
     const region = heatmapModel({
-      ...base,
+      ...portfolio,
       place: { type: "region", id: "apac" },
     });
     const market = heatmapModel({
-      ...base,
+      ...portfolio,
       place: { type: "market", id: "jp" },
     });
     expect(region.groups.map((group) => group.id)).toEqual(["apac"]);
@@ -196,27 +177,25 @@ describe("heatmapModel", () => {
 
 describe("radarModel", () => {
   test("ranks every market within 1..13 on every axis", () => {
-    const model = radarModel(base);
+    const model = radarModel(portfolio);
     expect(model.markets).toHaveLength(13);
-    for (const m of model.markets) {
-      for (const axis of model.axes) {
-        expect(m.scores[axis].rank).toBeGreaterThanOrEqual(1);
-        expect(m.scores[axis].rank).toBeLessThanOrEqual(13);
-        expect(m.scores[axis].reach).toBeGreaterThanOrEqual(0.25);
-        expect(m.scores[axis].reach).toBeLessThanOrEqual(1);
+    for (const axis of model.axes) {
+      const scores = model.markets.map((market) => market.scores[axis]);
+      expect(scores.map((score) => score.rank)).toContain(1);
+      for (const { rank, reach } of scores) {
+        expect(rank).toBeGreaterThanOrEqual(1);
+        expect(rank).toBeLessThanOrEqual(13);
+        expect(reach).toBeGreaterThanOrEqual(0.25);
+        expect(reach).toBeLessThanOrEqual(1);
       }
     }
-    for (const axis of model.axes)
-      expect(
-        model.markets.filter((m) => m.scores[axis].rank === 1).length,
-      ).toBeGreaterThan(0);
   });
 
   test("portfolio share uses the market's fraction of portfolio revenue", () => {
-    const model = radarModel(base);
+    const model = radarModel(portfolio);
     expect(model.primary.id).toBe("de");
     expect(model.primary.scores.portfolioShare.value).toBeCloseTo(
-      (1676586 / 22850419) * 100,
+      (1_676_586 / 22_850_419) * 100,
       6,
     );
     const total = model.markets.reduce(
@@ -237,23 +216,28 @@ describe("radarModel", () => {
       comparison: "mx",
     });
     expect(radarPair(place, "br").comparison).toBe("mx");
-    const model = radarModel({ ...base, place, compare: "jp", compare2: "us" });
+    const model = radarModel({
+      ...portfolio,
+      place,
+      compare: "jp",
+      compare2: "us",
+    });
     expect([model.primary.id, model.comparison.id, model.third?.id]).toEqual([
       "br",
       "jp",
       "us",
     ]);
-    expect(model.markets).toEqual(radarModel(base).markets);
+    expect(model.markets).toEqual(radarModel(portfolio).markets);
     expect(model.third).toEqual(model.markets.find((m) => m.id === "us"));
   });
 
   test("the third market must differ from both resolved markets", () => {
-    expect(radarModel(base).third).toBeNull();
-    expect(radarModel({ ...base, compare2: "de" }).third).toBeNull();
-    expect(radarModel({ ...base, compare2: "cn" }).third).toBeNull();
+    expect(radarModel(portfolio).third).toBeNull();
+    expect(radarModel({ ...portfolio, compare2: "de" }).third).toBeNull();
+    expect(radarModel({ ...portfolio, compare2: "cn" }).third).toBeNull();
     expect(
       radarModel({
-        ...base,
+        ...portfolio,
         place: { type: "market", id: "cn" },
         compare: "cn",
         compare2: "us",
@@ -275,7 +259,7 @@ describe("radarModel", () => {
       comparison: "us",
     });
     const model = radarModel({
-      ...base,
+      ...portfolio,
       place: { type: "market", id: "fr" },
       compare: "gb",
     });
@@ -285,7 +269,7 @@ describe("radarModel", () => {
 
 describe("mapModel", () => {
   test("the latest all-product map uses the snapshot status", () => {
-    const model = mapModel(base);
+    const model = mapModel(portfolio);
     expect(model.snapshot).toBe(true);
     expect(model.list.find((m) => m.id === "es")?.status).toEqual({
       type: "snapshot",
@@ -294,7 +278,7 @@ describe("mapModel", () => {
   });
 
   test("the March map compares Spain with its March forecast", () => {
-    const model = mapModel(germanyMarch);
+    const model = mapModel(germany);
     const spain = model.list.find((m) => m.id === "es");
     expect(model.snapshot).toBe(false);
     expect(spain?.value).toBeCloseTo(104.8, 1);
@@ -302,7 +286,11 @@ describe("mapModel", () => {
   });
 
   test("a product's plan depends on attainment even when showing growth", () => {
-    const model = mapModel({ ...base, product: "veltrix", metric: "growth" });
+    const model = mapModel({
+      ...portfolio,
+      product: "veltrix",
+      metric: "growth",
+    });
     const spain = model.list.find((m) => m.id === "es");
     expect(model.snapshot).toBe(false);
     expect(spain?.value).toBeLessThan(0);
@@ -314,7 +302,7 @@ describe("mapModel", () => {
   });
 
   test("a market frames its region and keeps its neighbours on the scale", () => {
-    const model = mapModel(germanyMarch);
+    const model = mapModel(germany);
     expect(model.frame).toBe("eu");
     expect(model.frameName).toBe("Europe");
     expect(model.selected).toBe("de");
@@ -325,14 +313,13 @@ describe("mapModel", () => {
       "gb",
       "it",
     ]);
-    expect(model.list.map((m) => m.value)).toEqual(
-      [...model.list.map((m) => m.value)].sort((a, b) => a - b),
-    );
+    const values = model.list.map((market) => market.value);
+    expect(values).toEqual(values.toSorted((a, b) => a - b));
     expect(model.markets).toHaveLength(13);
   });
 
   test("the portfolio frames the world with every market in scope", () => {
-    const model = mapModel({ ...base, metric: "growth" });
+    const model = mapModel({ ...portfolio, metric: "growth" });
     expect(model.frame).toBe("world");
     expect(model.list).toHaveLength(13);
   });

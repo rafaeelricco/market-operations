@@ -1,4 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+const bounds = (element: Locator) =>
+  element.evaluate((node) => {
+    const { left, top, bottom } = node.getBoundingClientRect();
+    return { left, top, bottom };
+  });
 
 test("Products fits exact values on a narrow phone and announces growth", async ({
   page,
@@ -14,15 +20,17 @@ test("Products fits exact values on a narrow phone and announces growth", async 
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
-  const fits = await products.evaluate((frame) => {
-    const bounds = frame.getBoundingClientRect();
-    return [...frame.querySelectorAll("button")].every(
-      (button) =>
-        button.getBoundingClientRect().right <= bounds.right &&
-        button.scrollWidth <= button.clientWidth,
-    );
+  const clipped = await products.evaluate((frame) => {
+    const { right } = frame.getBoundingClientRect();
+    return [...frame.querySelectorAll("button")]
+      .filter(
+        (button) =>
+          button.getBoundingClientRect().right > right ||
+          button.scrollWidth > button.clientWidth,
+      )
+      .map((button) => button.textContent);
   });
-  expect(fits).toBe(true);
+  expect(clipped).toEqual([]);
 });
 
 test("market names stay visible when reading the last column on a phone", async ({
@@ -30,26 +38,17 @@ test("market names stay visible when reading the last column on a phone", async 
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/?mode=analyst");
-  for (const name of ["Forecast gap by month", "Markets"]) {
-    const table = page
-      .getByRole("region", { name, exact: true })
-      .getByRole("table");
-    const result = await table.evaluate((el) => {
-      const scroller = el.closest<HTMLElement>(
-        '[data-slot="scroll-area-viewport"]',
-      )!;
-      const heading = el.querySelector('th[scope="row"]')!;
-      scroller.scrollLeft = scroller.scrollWidth;
-      return {
-        offset: scroller.scrollLeft,
-        label:
-          heading.getBoundingClientRect().left -
-          scroller.getBoundingClientRect().left,
-      };
+  for (const label of ["Forecast gap grid", "Market columns"]) {
+    const area = page.getByLabel(label, { exact: true });
+    const market = area.locator('th[scope="row"]').first();
+    const offset = await area.evaluate((node) => {
+      node.scrollLeft = node.scrollWidth;
+      return node.scrollLeft;
     });
-    expect(result.offset).toBeGreaterThan(0);
-    expect(result.label).toBeGreaterThanOrEqual(0);
-    expect(result.label).toBeLessThan(4);
+    expect(offset, label).toBeGreaterThan(0);
+    const inset = (await bounds(market)).left - (await bounds(area)).left;
+    expect(inset, label).toBeGreaterThanOrEqual(0);
+    expect(inset, label).toBeLessThan(4);
   }
 });
 
@@ -64,22 +63,15 @@ test("the wrapped market filter keeps its inset and focus clearance", async ({
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 812 });
-    const geometry = await markets.evaluate((section) => {
-      const title = section.querySelector("h2")!.getBoundingClientRect();
-      const header = section.querySelector("header")!.getBoundingClientRect();
-      const filter = section.querySelector("label")!.getBoundingClientRect();
-      const toggle = section
-        .querySelector('[role="group"]')!
-        .getBoundingClientRect();
-      return [
-        filter.left - header.left,
-        filter.left - title.left,
-        filter.top - title.bottom,
-        header.bottom - filter.bottom,
-        toggle.top - filter.top,
-      ];
-    });
-    expect(geometry).toEqual([16, 0, 8, 8, 0]);
+    const header = await bounds(markets.locator("header"));
+    const title = await bounds(markets.getByRole("heading"));
+    const filter = await bounds(markets.locator("label"));
+    const toggle = await bounds(markets.getByRole("group", { name: "Rows" }));
+    expect(filter.left, `${width}px inset`).toBe(header.left + 16);
+    expect(filter.left).toBe(title.left);
+    expect(filter.top).toBe(title.bottom + 8);
+    expect(filter.bottom).toBe(header.bottom - 8);
+    expect(toggle.top).toBe(filter.top);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(markets.locator("header")).toHaveCSS("height", "44px");
@@ -117,13 +109,13 @@ test("market fills round only the outer ends and leave dividers straight", async
   }
   const divider = await selected.locator("th").evaluate((el) => {
     const style = getComputedStyle(el, "::after");
-    return [
-      style.height,
-      style.borderRadius,
-      getComputedStyle(el).borderBottomWidth,
-    ];
+    return {
+      height: style.height,
+      radius: style.borderRadius,
+      cellBorder: getComputedStyle(el).borderBottomWidth,
+    };
   });
-  expect(divider).toEqual(["1px", "0px", "0px"]);
+  expect(divider).toEqual({ height: "1px", radius: "0px", cellBorder: "0px" });
 });
 
 test("figures draw rules only between columns as the grid changes", async ({
@@ -134,18 +126,16 @@ test("figures draw rules only between columns as the grid changes", async ({
     .getByRole("region", { name: "Figures" })
     .locator("dl > div");
   await expect(figures).toHaveCount(6);
-  for (const [width, columns] of [
-    [320, 2],
-    [768, 3],
-    [1866, 6],
-  ] as const) {
+  for (const { width, borders } of [
+    { width: 320, borders: [0, 1, 0, 1, 0, 1] },
+    { width: 768, borders: [0, 1, 1, 0, 1, 1] },
+    { width: 1866, borders: [0, 1, 1, 1, 1, 1] },
+  ]) {
     await page.setViewportSize({ width, height: 812 });
-    const borders = await figures.evaluateAll((cells) =>
+    const actual = await figures.evaluateAll((cells) =>
       cells.map((cell) => getComputedStyle(cell).borderLeftWidth),
     );
-    expect(borders).toEqual(
-      Array.from({ length: 6 }, (_, i) => (i % columns === 0 ? "0px" : "1px")),
-    );
+    expect(actual, `${width}px`).toEqual(borders.map((size) => `${size}px`));
   }
 });
 

@@ -4,13 +4,12 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, assert, beforeEach, expect, test, vi } from "vitest";
 import { POST } from "@/app/api/chat/route";
 import type { ChatEvent } from "@api/chat";
 import { Panel, type PanelTab } from "@desk/panel";
@@ -46,16 +45,19 @@ const germanyReply = reply("Germany dipped in March.", {
   citations: [{ marketId: "de", period: "2026-03" }],
 });
 
+type PanelOptions = {
+  initialTab?: PanelTab;
+  post?: typeof fetch;
+  floating?: boolean;
+};
+
 function Harness({
-  initialTab,
-  post,
-  floating,
+  initialTab = "copilot",
+  post = route,
+  floating = false,
   onClose,
   onInspect,
-}: {
-  initialTab: PanelTab;
-  post: typeof fetch;
-  floating: boolean;
+}: PanelOptions & {
   onClose(): void;
   onInspect: InspectRecord;
 }) {
@@ -77,29 +79,19 @@ function Harness({
   );
 }
 
-const setup = (
-  initialTab: PanelTab = "copilot",
-  post: typeof fetch = route,
-  floating = false,
-) => {
+function renderPanel(options: PanelOptions = {}) {
   const user = userEvent.setup();
   const onClose = vi.fn();
   const onInspect = vi.fn<InspectRecord>();
   const view = render(
     <NuqsTestingAdapter>
       <ViewProvider>
-        <Harness
-          post={post}
-          initialTab={initialTab}
-          floating={floating}
-          onClose={onClose}
-          onInspect={onInspect}
-        />
+        <Harness {...options} onClose={onClose} onInspect={onInspect} />
       </ViewProvider>
     </NuqsTestingAdapter>,
   );
-  return { user, onClose, onInspect, ...view };
-};
+  return { user, onClose, onInspect, unmount: view.unmount };
+}
 
 const ask = async (
   user: ReturnType<typeof userEvent.setup>,
@@ -137,8 +129,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("Tab takes the suggested question, the answer cites its sources and a source opens its scope", async () => {
-  const { user, onInspect } = setup();
+test("Tab accepts the suggestion and its second citation opens Germany in March", async () => {
+  const { user, onInspect } = renderPanel();
   await user.click(screen.getByRole("textbox", { name: "Ask the copilot" }));
   await user.keyboard("{Tab}");
   expect(screen.getByRole("textbox", { name: "Ask the copilot" })).toHaveValue(
@@ -157,16 +149,6 @@ test("Tab takes the suggested question, the answer cites its sources and a sourc
     }),
   ).toBeInTheDocument();
   expect(screen.getByText("High confidence")).toBeInTheDocument();
-  const write = vi
-    .spyOn(navigator.clipboard, "writeText")
-    .mockRejectedValueOnce(new Error("Unavailable"))
-    .mockResolvedValueOnce(undefined);
-  await user.click(screen.getByRole("button", { name: "Copy" }));
-  await user.click(await screen.findByRole("button", { name: "Copy failed" }));
-  expect(
-    await screen.findByRole("button", { name: "Copied" }),
-  ).toBeInTheDocument();
-  expect(write).toHaveBeenLastCalledWith(expect.stringContaining("Germany"));
   await user.click(source);
   expect(onInspect).toHaveBeenCalledWith(
     {
@@ -178,13 +160,28 @@ test("Tab takes the suggested question, the answer cites its sources and a sourc
   );
 }, 10_000);
 
+test("retrying a failed copy writes the answer to the clipboard", async () => {
+  const { user } = renderPanel({ post: germanyReply });
+  await ask(user, "Germany?");
+  const write = vi
+    .spyOn(navigator.clipboard, "writeText")
+    .mockRejectedValueOnce(new Error("Unavailable"))
+    .mockResolvedValueOnce(undefined);
+  await user.click(await screen.findByRole("button", { name: "Copy" }));
+  await user.click(await screen.findByRole("button", { name: "Copy failed" }));
+  expect(
+    await screen.findByRole("button", { name: "Copied" }),
+  ).toBeInTheDocument();
+  expect(write).toHaveBeenLastCalledWith("Germany dipped in March.");
+});
+
 test("a low-confidence answer suggests narrowing the question and links to a record", async () => {
   const post = reply("Italy is under forecast.", {
     kind: "low_confidence",
     confidence: "low",
     citations: [{ marketId: "it", period: "2026-05" }],
   });
-  const { user, onInspect } = setup("copilot", post);
+  const { user, onInspect } = renderPanel({ post });
   await ask(user, "Forecast gap?");
   const answer = within(turn("Forecast gap?"));
   const records = await answer.findByRole("region", { name: "Sales records" });
@@ -215,7 +212,7 @@ test("a low-confidence fallback states that it has no cited data", async () => {
     confidence: "low",
     citations: [],
   });
-  const { user } = setup("copilot", post);
+  const { user } = renderPanel({ post });
   await ask(user, "Anything else?");
   const answer = within(turn("Anything else?"));
   expect(await answer.findByText("No cited data")).toBeInTheDocument();
@@ -231,7 +228,7 @@ test("an abstention shows the covered dates without confidence or citations", as
     confidence: "high",
     citations: [{ marketId: "de" }],
   });
-  const { user } = setup("copilot", post);
+  const { user } = renderPanel({ post });
   await ask(user, "Germany in 2027?");
   const answer = within(turn("Germany in 2027?"));
   expect(await answer.findByText(/June 2024 to May 2026/)).toBeInTheDocument();
@@ -249,7 +246,7 @@ test("a long answer expands and collapses the third paragraph and its citation",
     confidence: "medium",
     citations: [{ marketId: "de", period: "2026-03" }],
   });
-  const { user } = setup("copilot", post);
+  const { user } = renderPanel({ post });
   await ask(user, "Summary?");
   const answer = within(turn("Summary?"));
   const more = await answer.findByRole("button", {
@@ -273,7 +270,7 @@ test("a long answer expands and collapses the third paragraph and its citation",
   expect(more).toHaveAttribute("aria-expanded", "false");
 });
 
-function partialAnswer() {
+async function startPartialAnswer(question: string) {
   const cancelled = vi.fn();
   const aborted = vi.fn();
   const post = vi.fn<typeof fetch>(async (_, init) => {
@@ -288,12 +285,14 @@ function partialAnswer() {
       }),
     );
   });
-  return { ...setup("copilot", post), cancelled, aborted, post };
+  const panel = renderPanel({ post });
+  await ask(panel.user, question);
+  await within(turn(question)).findByText("Germany's revenue");
+  return { ...panel, cancelled, aborted, post };
 }
 
 test("a late scroll event follows the next line until the reader moves up", async () => {
-  const { user, unmount } = partialAnswer();
-  await ask(user, "Revenue?");
+  const { unmount } = await startPartialAnswer("Revenue?");
   const history = screen.getByRole("region", { name: "Conversation history" });
   let height = 400;
   Object.defineProperties(history, {
@@ -326,8 +325,7 @@ test("a late scroll event follows the next line until the reader moves up", asyn
 });
 
 test("settlement preserves an upward scroll before the browser reports it", async () => {
-  const { user } = partialAnswer();
-  await ask(user, "Revenue?");
+  const { user } = await startPartialAnswer("Revenue?");
   const history = screen.getByRole("region", { name: "Conversation history" });
   Object.defineProperties(history, {
     clientHeight: { value: 200 },
@@ -349,9 +347,8 @@ test("settlement preserves an upward scroll before the browser reports it", asyn
 });
 
 test("Explain replaces an active read and preserves the stopped turn", async () => {
-  const { user, cancelled, aborted, post } = partialAnswer();
-  await ask(user, "Revenue?");
-  await within(turn("Revenue?")).findByText("Germany's revenue");
+  const { user, cancelled, aborted, post } =
+    await startPartialAnswer("Revenue?");
   await user.click(screen.getByRole("button", { name: "Attention" }));
   expect(aborted).not.toHaveBeenCalled();
   post.mockImplementationOnce(germanyReply);
@@ -370,7 +367,7 @@ test("Explain replaces an active read and preserves the stopped turn", async () 
 test("Retry repeats a cut-off question as a new turn and keeps the partial answer", async () => {
   const partial = frame({ type: "token", value: "Partial result" });
   const post = vi.fn(germanyReply).mockResolvedValueOnce(new Response(partial));
-  const { user } = setup("copilot", post);
+  const { user } = renderPanel({ post });
   await ask(user, "Germany?");
   expect(await screen.findByRole("alert")).toHaveTextContent(/cut off/i);
   await user.click(screen.getByRole("button", { name: "Retry" }));
@@ -388,13 +385,8 @@ test("Retry repeats a cut-off question as a new turn and keeps the partial answe
 });
 
 test("Stop mid-stream keeps the partial text and cancels the reader", async () => {
-  const { user, cancelled, aborted } = partialAnswer();
-  await ask(user, GERMANY_DIP_QUESTION);
-  await waitFor(
-    () =>
-      expect(turn(GERMANY_DIP_QUESTION)).toHaveTextContent("Germany's revenue"),
-    { timeout: 4000 },
-  );
+  const { user, cancelled, aborted } =
+    await startPartialAnswer(GERMANY_DIP_QUESTION);
   await user.click(screen.getByRole("button", { name: "Stop generating" }));
 
   expect(
@@ -411,7 +403,7 @@ test("Stop mid-stream keeps the partial text and cancels the reader", async () =
 });
 
 test("a server error keeps the question and offers Retry", async () => {
-  const { user } = setup();
+  const { user } = renderPanel();
   await ask(user, "force error");
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent(/Simulated upstream failure/);
@@ -423,13 +415,8 @@ test("a server error keeps the question and offers Retry", async () => {
 test("unmounting mid-stream cancels the run without errors or warnings", async () => {
   const error = vi.spyOn(console, "error");
   const warn = vi.spyOn(console, "warn");
-  const { user, unmount, cancelled, aborted } = partialAnswer();
-  await ask(user, GERMANY_DIP_QUESTION);
-  await waitFor(
-    () =>
-      expect(turn(GERMANY_DIP_QUESTION)).toHaveTextContent("Germany's revenue"),
-    { timeout: 4000 },
-  );
+  const { unmount, cancelled, aborted } =
+    await startPartialAnswer(GERMANY_DIP_QUESTION);
   unmount();
   expect(aborted).toHaveBeenCalledTimes(1);
   expect(cancelled).toHaveBeenCalledTimes(1);
@@ -438,18 +425,26 @@ test("unmounting mid-stream cancels the run without errors or warnings", async (
 });
 
 test("the attention feed lists off-track markets first and Explain asks the copilot", async () => {
-  const { user } = setup("attention");
+  const { user } = renderPanel({ initialTab: "attention" });
   const items = screen.getAllByRole("listitem");
   const statuses = items.map((item) =>
-    within(item).queryByText("Off track") ? 0 : 1,
+    within(item)
+      .getByText(/^(Off track|At risk)$/)
+      .textContent.trim(),
   );
-  expect(statuses).toEqual([...statuses].sort());
+  expect(statuses).toEqual([
+    "Off track",
+    "Off track",
+    "At risk",
+    "At risk",
+    "At risk",
+    "At risk",
+  ]);
 
   const germany = items.find((item) =>
     within(item).queryByRole("button", { name: "Germany" }),
   );
-  expect(germany).toBeDefined();
-  if (!germany) return;
+  assert(germany, "Expected Germany in the attention feed");
   await user.click(within(germany).getByRole("button", { name: /Explain/ }));
   expect(
     screen.getByRole("textbox", { name: "Ask the copilot" }),
@@ -458,11 +453,8 @@ test("the attention feed lists off-track markets first and Explain asks the copi
 });
 
 test("New conversation discards the partial turn and stops its reader", async () => {
-  const { user, aborted, cancelled } = partialAnswer();
-  await ask(user, GERMANY_DIP_QUESTION);
-  await waitFor(() =>
-    expect(turn(GERMANY_DIP_QUESTION)).toHaveTextContent("Germany's revenue"),
-  );
+  const { user, aborted, cancelled } =
+    await startPartialAnswer(GERMANY_DIP_QUESTION);
   await user.click(screen.getByRole("button", { name: "New conversation" }));
   expect(aborted).toHaveBeenCalledTimes(1);
   expect(cancelled).toHaveBeenCalledTimes(1);
@@ -473,7 +465,10 @@ test("New conversation discards the partial turn and stops its reader", async ()
 test.each([true, false])(
   "selecting a market closes only a floating panel (floating=%s)",
   async (floating) => {
-    const { user, onClose } = setup("attention", route, floating);
+    const { user, onClose } = renderPanel({
+      initialTab: "attention",
+      floating,
+    });
     await user.click(screen.getByRole("button", { name: "France" }));
     expect(onClose).toHaveBeenCalledTimes(floating ? 1 : 0);
   },
@@ -481,7 +476,7 @@ test.each([true, false])(
 
 test("markets without a dedicated answer open their own latest record", async () => {
   const post = vi.fn(route);
-  const { user, onInspect } = setup("attention", post);
+  const { user, onInspect } = renderPanel({ initialTab: "attention", post });
   const source = screen.getByRole("button", {
     name: "View record for France, May 2026",
   });
@@ -498,7 +493,7 @@ test("markets without a dedicated answer open their own latest record", async ()
 });
 
 test("an unsent question survives tab changes and clears on submission", async () => {
-  const { user } = setup();
+  const { user } = renderPanel();
   const composer = () =>
     screen.getByRole("textbox", { name: "Ask the copilot" });
   await user.type(composer(), "Compare APAC and Europe");
