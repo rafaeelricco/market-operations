@@ -1,8 +1,47 @@
-# Front-End Assignment: Starter Pack
+# Market Operations
+
+The initial view shows 24 months of revenue and forecast for the portfolio or one market. Select a market to share the view by URL, or expand **Monthly data** for the exact values.
+
+## Local development
+
+Use Node.js 24+ and the pnpm version in `package.json`. No API keys or environment files are needed.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open [the portfolio](http://localhost:3000) or [Germany](http://localhost:3000/?market=de).
+
+## Checks
+
+```sh
+pnpm check
+pnpm exec playwright install chromium --only-shell
+pnpm test:e2e
+pnpm build
+pnpm start
+```
+
+`pnpm check` runs ESLint, strict TypeScript and Vitest. The Playwright suite starts its own Next.js development server on port 3100. Stop the development server on port 3000 before running `pnpm start` there.
+
+## Structure
+
+- The App Router page reads the market from the URL. It aggregates the supplied monthly rows on the server and passes the chart only the selected totals. The headline uses the same rows as the table to avoid small rounding differences with the precomputed KPIs.
+- The market selector uses shadcn/ui and nuqs. ECharts renders the trend as SVG. Tailwind theme tokens live in `app/globals.css`.
+- `POST /api/chat` streams fixtures following [the contract](CONTRACT.md). Zod validates the request and final event. The assistant UI and alert form are still pending. React Hook Form and its Zod resolver are installed for the form.
+
+Try the stream with the development server running.
+
+```sh
+curl -N http://localhost:3000/api/chat -H 'Content-Type: application/json' -d '{"question":"What happened in Germany?"}'
+```
+
+## Original starter pack
 
 This pack contains the data and a fake backend for the Market Operations console assignment, so you can spend your time on the front-end rather than on plumbing.
 
-## What's inside
+### What's inside
 
 | File | What it is |
 | --- | --- |
@@ -11,7 +50,7 @@ This pack contains the data and a fake backend for the Market Operations console
 | `reference/chat-route.ts` | A ~40-line Next.js App Router handler that streams a fixture as Server-Sent Events. |
 | `CONTRACT.md` | The streaming event contract and the full shape of `data.json` and `fixtures.json`. Read this first. |
 
-## Using it
+### Using it
 
 1. Read `CONTRACT.md`.
 2. Drop `reference/chat-route.ts` in at `app/api/chat/route.ts` and point its import at your copy of `fixtures.json` (or write your own endpoint that follows the same contract).
