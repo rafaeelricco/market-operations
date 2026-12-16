@@ -43,6 +43,9 @@ describe("recordModel", () => {
       gap: -102095,
       priorYear: 1757641,
       units: 5524,
+      growth: expect.closeTo((1211930 / 1757641 - 1) * 100, 6),
+      attainment: expect.closeTo((1211930 / 1314025) * 100, 6),
+      status: null,
       previous: {
         period: "2026-02",
         change: -452949,
@@ -50,6 +53,13 @@ describe("recordModel", () => {
       },
       rows: 5,
     });
+  });
+
+  test("only a latest market record covering all products carries a status", () => {
+    const germany = { ...base, place: germanyMarch.place };
+    expect(recordModel(germany).status).toBe("off_track");
+    expect(recordModel({ ...germany, product: "veltrix" }).status).toBeNull();
+    expect(recordModel(base).status).toBeNull();
   });
 
   test("the first month has no previous month, not a zero change", () => {

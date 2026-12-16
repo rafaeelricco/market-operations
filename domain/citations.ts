@@ -3,7 +3,7 @@ The connection between a copilot answer and its numbered sources.
 
     citation --> evidenceOf --> absolute scope or an unresolved label
     evidence
-        |-- attachCitations --> sentence matching by product, month, then place
+        |-- attachCitations --> prefer the most specific product, place and month match
         +--> evidenceScope  --> summary of resolved places and periods
 
 An omitted month means the latest period. An omitted product means all products.
@@ -147,13 +147,16 @@ const testsOf = (source: Evidence, catalog: Catalog): Test[] => {
       const productLabel = productNameOf(product, catalog);
       const placeLabel =
         place.type === "portfolio" ? null : placeNameOf(place, catalog);
-      return [
-        ...(productLabel
-          ? [(s: string) => s.includes(productLabel) || /product/i.test(s)]
-          : []),
-        (s: string) => month.test(s),
-        ...(placeLabel ? [(s: string) => s.includes(placeLabel)] : []),
-      ];
+      const tests: Test[] = [];
+      for (const label of [productLabel, placeLabel]) {
+        if (!label) continue;
+        tests.push(
+          (s) => s.includes(label) && month.test(s),
+          (s) => s.includes(label),
+        );
+      }
+      tests.push((s) => month.test(s));
+      return tests;
     }
     default:
       return source satisfies never;
@@ -163,7 +166,10 @@ const testsOf = (source: Evidence, catalog: Catalog): Test[] => {
 const monthPattern = (period: Period): RegExp => {
   const long = formatPeriodLong(period).split(" ")[0];
   const short = formatPeriod(period).split(" ")[0];
-  return new RegExp(`\\b(?:${long}|${short})\\b`);
+  const year = period.slice(0, 4);
+  return new RegExp(
+    `\\b(?:${long}|${short})\\b(?:\\s+${year}\\b|(?!\\s+\\d{4}\\b))`,
+  );
 };
 
 type Resolved = Extract<Evidence, { type: "resolved" }>;

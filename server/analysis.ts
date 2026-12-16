@@ -53,6 +53,7 @@ import {
   type Period,
   type ProductId,
   type RegionId,
+  type Status,
 } from "@domain/ids";
 import { membersOf, metricsOf, productChanges } from "@server/metrics";
 import {
@@ -300,6 +301,9 @@ type RecordModel = {
   gap: number;
   priorYear: number;
   units: number;
+  growth: number;
+  attainment: number;
+  status: Status | null;
   previous: { period: Period; change: number; changePct: number } | null;
   rows: number;
 };
@@ -315,7 +319,8 @@ const changeSince = (
 });
 
 const recordModel = (view: View): RecordModel => {
-  const { actual, forecast, gap, priorYear, units } = metricsOf(view);
+  const { actual, forecast, gap, priorYear, units, growth, attainment } =
+    metricsOf(view);
   const before = previousPeriod(view.period);
   return {
     scopeName: scopeNameOf(view, catalog),
@@ -325,6 +330,12 @@ const recordModel = (view: View): RecordModel => {
     gap,
     priorYear,
     units,
+    growth,
+    attainment,
+    status:
+      view.place.type === "market" && hasSnapshot(view)
+        ? catalog.markets[view.place.id].status
+        : null,
     previous:
       before === null
         ? null

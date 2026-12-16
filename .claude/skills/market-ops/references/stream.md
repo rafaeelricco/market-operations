@@ -43,8 +43,9 @@ A late token from a superseded read and an `ended` after a terminal event both l
 
 1. In `useCopilot.ask`, cancel the old read, allocate the run id and dispatch `ask` before forking
    `readChat(question, post, onEvent)`. The injected `post` has type `typeof fetch`.
-2. The route validates the body and returns HTTP 400 for a missing or blank question. It matches the first
-   fixture by keyword with a fallback and streams JSON events in `data: …\n\n` frames. The error fixture
+2. The route validates the body and returns HTTP 400 for a missing or blank question. It checks explicit
+   dates against the reporting range, then uses the first keyword match or the low-confidence default.
+   It streams JSON events in `data: …\n\n` frames. The error fixture
    emits an `error` event. The contract also allows a `done` event with kind `error`.
 3. Keep decoding inside `readChat`. Stream UTF-8 across chunks, split on blank lines and buffer the incomplete
    tail. For each complete nonempty frame, check the prefix, parse JSON and validate once with
@@ -71,8 +72,8 @@ Keep the dataset on the server ([pages](pages.md)).
   `sameScope(view, source.scope)` hold.
 - An unknown id or month, inconsistent market and region, or a citation with no scope fields stays unresolved.
   Keep its number and label, falling back to “Source N”. Render it as unavailable without a navigation control.
-- `attachCitations` places each number at the first matching sentence, prioritizing product, then month, then
-  place, with a fallback to the final sentence. `evidenceScope` summarizes only resolved sources.
+- `attachCitations` prefers a named product, then a named place, prioritizing a matching month and year
+  within each. It falls back to a matching month, then the last sentence. `evidenceScope` summarizes only resolved sources.
 
 ## Render
 

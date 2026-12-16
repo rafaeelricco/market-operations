@@ -147,10 +147,37 @@ describe("attachCitations", () => {
     ]);
   });
 
+  test("uses the place and year to distinguish claims about the same month", () => {
+    const sources = evidence([
+      { regionId: "apac", period: "2026-05" },
+      { regionId: "eu", period: "2026-05" },
+    ]);
+    const paragraphs = attachCitations(
+      "Europe in May 2025. APAC in May 2026. Europe in May 2026.",
+      sources,
+      catalog,
+    );
+    expect(paragraphs[0]?.sentences.map((s) => s.sources)).toEqual([
+      [],
+      [sources[0]],
+      [sources[1]],
+    ]);
+  });
+
+  test("the quarterly totals and two groups of flags each link to their own records", () => {
+    const { text, citations } = answerOf("at-risk");
+    const sources = evidence(citations);
+    expect(
+      attachCitations(text, sources, catalog)[0]?.sentences.map(
+        (s) => s.sources,
+      ),
+    ).toEqual([sources.slice(0, 2), sources.slice(2, 6), sources.slice(6), []]);
+  });
+
   test("matches a short month name as a whole word only", () => {
     const sources = evidence([{ marketId: "it", period: "2026-03" }]);
     const paragraphs = attachCitations(
-      "Market share held. Sales fell in Mar. Italy closes.",
+      "Market share held. Sales fell in Mar. Results follow.",
       sources,
       catalog,
     );
@@ -202,7 +229,7 @@ describe("evidenceScope", () => {
   test("several places", () => {
     expect(
       evidenceScope(evidence(answerOf("at-risk").citations), catalog),
-    ).toBe("3 places · Mar – May 2026");
+    ).toBe("7 places · Apr – May 2026");
   });
 
   test("a range across years keeps both years", () => {

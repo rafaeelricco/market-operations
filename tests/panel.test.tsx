@@ -11,6 +11,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { POST } from "@/app/api/chat/route";
+import type { ChatEvent } from "@api/chat";
 import { Panel, type PanelTab } from "@desk/panel";
 import { ViewProvider } from "@desk/use-view";
 import { useCopilot } from "@desk/use-copilot";
@@ -23,6 +24,26 @@ import type { Scope } from "@domain/view";
 const route: typeof fetch = async (_input, init) =>
   POST(new Request("http://localhost/api/chat", init));
 const snapshots = snapshotsAt(LATEST_PERIOD);
+
+const frame = (event: ChatEvent): string =>
+  `data: ${JSON.stringify(event)}\n\n`;
+
+function reply(
+  text: string,
+  metadata: Omit<Extract<ChatEvent, { type: "done" }>, "type">,
+): typeof fetch {
+  const body =
+    frame({ type: "token", value: text }) +
+    frame({ type: "done", ...metadata });
+  return async () =>
+    new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+}
+
+const germanyReply = reply("Germany dipped in March.", {
+  kind: "normal",
+  confidence: "high",
+  citations: [{ marketId: "de", period: "2026-03" }],
+});
 
 function Harness({
   initialTab,
@@ -135,25 +156,153 @@ test("Tab takes the suggested question, the answer cites its sources and a sourc
   });
 }, 10_000);
 
+test("a low-confidence answer suggests narrowing the question and links to a record", async () => {
+  const post = reply("Italy is under forecast.", {
+    kind: "low_confidence",
+    confidence: "low",
+    citations: [{ marketId: "it", period: "2026-05" }],
+  });
+  const { user, onInspect } = setup("copilot", post);
+  await ask(user, "Forecast gap?");
+  const answer = within(turn("Forecast gap?"));
+  const records = await answer.findByRole("region", { name: "Sales records" });
+  expect(answer.getByText("Low confidence")).toBeInTheDocument();
+  expect(answer.getByText(/narrow the question/i)).toBeInTheDocument();
+  expect(
+    answer.getByRole("button", { name: /^Source 1, Italy/ }),
+  ).toBeEnabled();
+  expect(answer.getByRole("button", { name: "Retry" })).toBeEnabled();
+  expect(answer.queryByText("No cited data")).not.toBeInTheDocument();
+  await user.click(
+    within(records).getByRole("button", { name: /^Open source 1, Italy/ }),
+  );
+  expect(onInspect).toHaveBeenCalledWith({
+    place: { type: "market", id: "it" },
+    product: null,
+    period: "2026-05",
+  });
+});
+
+test("a low-confidence fallback states that it has no cited data", async () => {
+  const post = reply("Please specify a market.", {
+    kind: "low_confidence",
+    confidence: "low",
+    citations: [],
+  });
+  const { user } = setup("copilot", post);
+  await ask(user, "Anything else?");
+  const answer = within(turn("Anything else?"));
+  expect(await answer.findByText("No cited data")).toBeInTheDocument();
+  expect(answer.getByText("Low confidence")).toBeInTheDocument();
+  expect(answer.getByRole("button", { name: "Retry" })).toBeEnabled();
+  expect(answer.queryByRole("region", { name: "Sales records" })).toBeNull();
+  expect(answer.queryByRole("button", { name: /^Source / })).toBeNull();
+});
+
+test("an abstention shows the covered dates without confidence or citations", async () => {
+  const post = reply("I cannot project next year.", {
+    kind: "abstain",
+    confidence: "high",
+    citations: [{ marketId: "de" }],
+  });
+  const { user } = setup("copilot", post);
+  await ask(user, "Germany in 2027?");
+  const answer = within(turn("Germany in 2027?"));
+  expect(await answer.findByText(/June 2024 to May 2026/)).toBeInTheDocument();
+  expect(answer.getByText("I cannot project next year.")).toBeInTheDocument();
+  expect(answer.queryByText(/confidence|No cited data/i)).toBeNull();
+  expect(answer.queryByRole("region", { name: "Sales records" })).toBeNull();
+  expect(answer.queryByRole("button", { name: /^Source / })).toBeNull();
+  expect(answer.queryByRole("button", { name: "Retry" })).toBeNull();
+});
+
+test("a long answer expands and collapses the third paragraph and its citation", async () => {
+  const text = "Mixed results.\n\nAPAC grew.\n\nGermany dipped in March.";
+  const post = reply(text, {
+    kind: "normal",
+    confidence: "medium",
+    citations: [{ marketId: "de", period: "2026-03" }],
+  });
+  const { user } = setup("copilot", post);
+  await ask(user, "Summary?");
+  const answer = within(turn("Summary?"));
+  const more = await answer.findByRole("button", {
+    name: /Show the full answer.*3 paragraphs/,
+    expanded: false,
+  });
+  expect(answer.getByText("Mixed results.")).toBeInTheDocument();
+  expect(answer.getByText("APAC grew.")).toBeInTheDocument();
+  expect(answer.queryByText("Germany dipped in March.")).toBeNull();
+  expect(answer.queryByRole("button", { name: /^Source 1,/ })).toBeNull();
+  expect(answer.getByRole("button", { name: /^Open source 1,/ })).toBeEnabled();
+
+  await user.click(more);
+  expect(answer.getByText("Germany dipped in March.")).toBeInTheDocument();
+  expect(answer.getByRole("button", { name: /^Source 1,/ })).toBeEnabled();
+  await user.click(
+    answer.getByRole("button", { name: "Show less", expanded: true }),
+  );
+  expect(answer.queryByText("Germany dipped in March.")).toBeNull();
+  expect(answer.queryByRole("button", { name: /^Source 1,/ })).toBeNull();
+  expect(more).toHaveAttribute("aria-expanded", "false");
+});
+
 function partialAnswer() {
   const cancelled = vi.fn();
   const aborted = vi.fn();
-  const post: typeof fetch = async (_, init) => {
+  const post = vi.fn<typeof fetch>(async (_, init) => {
     init?.signal?.addEventListener("abort", aborted);
     return new Response(
       new ReadableStream<Uint8Array>({
         start(controller) {
-          const token = { type: "token", value: "Germany's revenue" };
-          controller.enqueue(
-            new TextEncoder().encode(`data: ${JSON.stringify(token)}\n\n`),
-          );
+          const token = frame({ type: "token", value: "Germany's revenue" });
+          controller.enqueue(new TextEncoder().encode(token));
         },
         cancel: cancelled,
       }),
     );
-  };
-  return { ...setup("copilot", post), cancelled, aborted };
+  });
+  return { ...setup("copilot", post), cancelled, aborted, post };
 }
+
+test("Explain replaces an active read and preserves the stopped turn", async () => {
+  const { user, cancelled, aborted, post } = partialAnswer();
+  await ask(user, "Revenue?");
+  await within(turn("Revenue?")).findByText("Germany's revenue");
+  await user.click(screen.getByRole("button", { name: "Attention" }));
+  expect(aborted).not.toHaveBeenCalled();
+  post.mockImplementationOnce(germanyReply);
+  await user.click(screen.getByRole("button", { name: "Explain" }));
+
+  await within(turn(GERMANY_DIP_QUESTION)).findByText("High confidence");
+  expect(aborted).toHaveBeenCalledOnce();
+  expect(cancelled).toHaveBeenCalledOnce();
+  expect(turn("Revenue?")).toHaveTextContent("Germany's revenue");
+  expect(turn("Revenue?")).toHaveTextContent(/Stopped before sources arrived/);
+  expect(turn(GERMANY_DIP_QUESTION)).toHaveTextContent(
+    "Germany dipped in March.",
+  );
+});
+
+test("Retry repeats a cut-off question as a new turn and keeps the partial answer", async () => {
+  const partial = frame({ type: "token", value: "Partial result" });
+  const post = vi.fn(germanyReply).mockResolvedValueOnce(new Response(partial));
+  const { user } = setup("copilot", post);
+  await ask(user, "Germany?");
+  expect(await screen.findByRole("alert")).toHaveTextContent(/cut off/i);
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  await screen.findByText("High confidence");
+
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(post.mock.calls[1]?.[1]?.body).toBe(
+    JSON.stringify({ question: "Germany?" }),
+  );
+  const turns = screen.getAllByRole("article", { name: "Answer to: Germany?" });
+  expect(turns).toHaveLength(2);
+  expect(turns[0]).toHaveTextContent("Partial result");
+  expect(turns[1]).toHaveTextContent("Germany dipped in March.");
+  expect(turns[1]).not.toHaveTextContent("Partial result");
+});
 
 test("Stop mid-stream keeps the partial text and cancels the reader", async () => {
   const { user, cancelled, aborted } = partialAnswer();

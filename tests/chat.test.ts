@@ -24,18 +24,48 @@ test.each(["{", "{}", '{"question":3}', '{"question":"  "}'])(
   },
 );
 
-test("streams only the error event on a simulated failure", async () => {
-  const response = await send("force error");
-  expect(await response.text()).toMatch(
-    /^data: \{"type":"error","message":".+"\}\n\n$/,
-  );
-});
+test.each(["force error", "force error 2027"])(
+  "streams only the error event for %s",
+  async (question) => {
+    const response = await send(question);
+    expect(await response.text()).toMatch(
+      /^data: \{"type":"error","message":".+"\}\n\n$/,
+    );
+  },
+);
 
 test.each([
   ["What is the weather on Mars?", "default"],
   ["What happened in Germany?", "germany-dip"],
   ["  GERMANY and MARKETS TO WATCH  ", "at-risk"],
   ["Will sales grow next year?", "next-year"],
+  ["Will sales in Germany grow in 2027?", "next-year"],
+  ["Which markets are at risk next quarter?", "next-year"],
+  ["APAC in June 2026", "next-year"],
+  ["Germany May 2024", "next-year"],
+  ["Compare Europe and APAC in 2026-06", "next-year"],
+  ["Germany in 2032", "next-year"],
+  ["Forecast for Germany in Q3 2026?", "next-year"],
+  ["APAC and Europe in 2026 Q4", "next-year"],
+  ["APAC and Europe in Q3 of 2026", "next-year"],
+  ["Germany in the second half of 2026", "next-year"],
+  ["Portfolio summary H2 2026", "next-year"],
+  ["Give me a portfolio summary for H1 2026", "summary-long"],
+  ["Will Germany grow in 06/2026?", "next-year"],
+  ["Germany on 06/01/2026", "next-year"],
+  ["Germany on 05/06/2026", "germany-dip"],
+  ["Germany on 6-1-2026", "next-year"],
+  ["Germany on 2026-05-31", "germany-dip"],
+  ["Germany on 2026-06-01", "next-year"],
+  ["Germany on 05/31/2024", "next-year"],
+  ["Germany on 06/01/2024", "germany-dip"],
+  ["Give me a portfolio summary for June 1, 2026", "next-year"],
+  ["What will Germany earn next week?", "next-year"],
+  ["Which markets are at risk in Q2 2026?", "at-risk"],
+  ["Germany in June 2024", "germany-dip"],
+  ["Germany in 05/2026", "germany-dip"],
+  ["Germany in May 2026", "germany-dip"],
+  ["Compare APAC and Europe", "apac-vs-europe"],
   ["Give me a portfolio summary", "summary-long"],
 ])("streams the exact text and final metadata for %s", async (question, id) => {
   vi.useFakeTimers();
