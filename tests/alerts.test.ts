@@ -1,5 +1,5 @@
 import type { MarketSnapshot } from "@domain/catalog";
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { failure } from "@lib/error";
 import { catalog } from "@server/catalog";
 import {
@@ -274,27 +274,40 @@ describe("visibleRules", () => {
 });
 
 describe("saveAlert", () => {
-  test("resolves with the rule", async () => {
-    await expect(
-      saveAlert(rule(), { fail: false }).promise((f) => f),
-    ).resolves.toEqual(rule());
+  beforeEach(() => {
+    vi.useFakeTimers();
   });
 
-  test("rejects as unavailable when asked to fail", async () => {
-    await expect(
-      saveAlert(rule(), { fail: true }).promise((f) => f),
-    ).rejects.toEqual(failure("unavailable"));
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  test("a cancelled save settles nothing", async () => {
-    const settled: string[] = [];
-    const cancel = saveAlert(rule(), { fail: false }).fork(
-      () => settled.push("failed"),
-      () => settled.push("saved"),
-    );
-    cancel();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(settled).toEqual([]);
-  });
+  test.each([false, true])(
+    "only the active fork settles after 450 ms (fail=%s)",
+    async (fail) => {
+      const original = rule();
+      const save = saveAlert(original, { fail });
+      const cancelled = vi.fn();
+      const rejected = vi.fn();
+      const resolved = vi.fn();
+      expect(vi.getTimerCount()).toBe(0);
+
+      const cancel = save.fork(cancelled, cancelled);
+      save.fork(rejected, resolved);
+      await vi.advanceTimersByTimeAsync(449);
+      expect(rejected).not.toHaveBeenCalled();
+      expect(resolved).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(2);
+      cancel();
+      expect(vi.getTimerCount()).toBe(1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(cancelled).not.toHaveBeenCalled();
+      expect(rejected.mock.calls).toEqual(
+        fail ? [[failure("unavailable")]] : [],
+      );
+      expect(resolved.mock.calls).toEqual(fail ? [] : [[original]]);
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
 });

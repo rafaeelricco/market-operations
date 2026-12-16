@@ -1,6 +1,7 @@
 /*
 The side panel switches between Attention and the Desk's copilot conversation.
 Selecting a market opens its latest all-product view. Explain starts a question in the copilot tab.
+Keep an existing thread mounted across tabs so a reader's scroll position survives the switch.
 */
 
 "use client";
@@ -106,7 +107,7 @@ function Panel({
           <SidebarRight size={16} aria-hidden />
         </button>
       </header>
-      {tab === "attention" ? (
+      {tab === "attention" && (
         <ScrollArea
           className="flex-1"
           contentClassName="p-4"
@@ -131,8 +132,10 @@ function Panel({
             onOpenAlerts={onOpenAlerts}
           />
         </ScrollArea>
-      ) : (
+      )}
+      {(tab === "copilot" || hasConversation) && (
         <Conversation
+          hidden={tab !== "copilot"}
           catalog={catalog}
           copilot={copilot}
           view={view}

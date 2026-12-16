@@ -147,11 +147,24 @@ test("the preview counts the markets the draft would trigger", () => {
 
 test("a failed save shows Saving, then the failure, keeps the draft, and Retry saves it", async () => {
   const { user, onSaved } = sheet({ failSaves: true });
+  const form = alertForm();
+  const status = screen.getByRole("status");
   const threshold = screen.getByRole("textbox", { name: "Threshold" });
+  const simulation = screen.getByRole("checkbox", {
+    name: "Simulate a failed save",
+  });
   await user.clear(threshold);
   await user.type(threshold, "90");
   await user.click(screen.getByRole("button", { name: "Save alert" }));
 
+  expect(form).toHaveAttribute("aria-busy", "true");
+  expect(threshold).toBeDisabled();
+  expect(simulation).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Close alerts" })).toBeDisabled();
+  expect(status).toHaveTextContent(
+    "Saving… Germany · forecast attainment below 90.0%.",
+  );
   expect(screen.getByRole("list", { name: "Active alerts" })).toHaveTextContent(
     "Saving…",
   );
@@ -163,7 +176,11 @@ test("a failed save shows Saving, then the failure, keeps the draft, and Retry s
   expect(
     screen.queryByRole("list", { name: "Active alerts" }),
   ).not.toBeInTheDocument();
+  expect(form).toHaveAttribute("aria-busy", "false");
+  expect(status).toBeEmptyDOMElement();
+  expect(threshold).toBeEnabled();
   expect(threshold).toHaveValue("90");
+  expect(simulation).not.toBeChecked();
   expect(onSaved).not.toHaveBeenCalled();
 
   await user.click(screen.getByRole("button", { name: "Retry" }));
@@ -176,6 +193,9 @@ test("a failed save shows Saving, then the failure, keeps the draft, and Retry s
     scope: "de",
     threshold: 90,
   });
+  expect(status).toHaveTextContent(
+    "Saved. Germany · forecast attainment below 90.0%.",
+  );
 });
 
 test("a successful save calls onSaved once", async () => {
@@ -274,7 +294,7 @@ test("removing only the last saved rule clears its confirmation", async () => {
   expect(screen.getByRole("status")).toHaveTextContent("Saved. Germany");
   await user.click(screen.getByRole("button", { name: /^Remove Germany/ }));
   expect(onRemoved).toHaveBeenCalledWith(rule.id);
-  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByRole("status")).toBeEmptyDOMElement();
 });
 
 const alertForm = () => {

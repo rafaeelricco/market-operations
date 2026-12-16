@@ -26,6 +26,15 @@ outside the catch.
   and a fixed safe case for unrecognized rejections. Avoid casts and assumptions about `.message`.
 - Keep raw exceptions, request data and sensitive text out of user messages and failure payloads.
 
+## Unexpected rendering failures
+
+[Page](../../../../app/error.tsx) and [root](../../../../app/global-error.tsx) fallbacks use Next.js
+`retry` to request the current selection again. Keep the root fallback independent of the failed layout.
+The [local reporter](../../../../components/web-vitals.tsx) emits the boundary name or a finite Web Vital.
+Leave exception objects, navigation URLs, prompts, sales figures and performance entries out of these events.
+Exercise the [fallback actions](../../../../tests/recovery.test.tsx) and the
+[browser reporter](../../../../tests/e2e/web-vitals.spec.ts) when changing either contract.
+
 ## Chat boundaries
 
 Preserve the [wire contract](../../../../CONTRACT.md). Distinguish transport failure from a valid event that

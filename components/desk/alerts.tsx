@@ -101,7 +101,7 @@ function Choice({ children }: { children: ReactNode }) {
   );
 }
 
-function revealNotice(node: HTMLElement | null) {
+function revealNotice(node: HTMLElement | null): void {
   node?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
 }
 
@@ -236,6 +236,7 @@ function AlertSheet({
                 return (
                   <li
                     key={rule.id}
+                    ref={saving ? revealNotice : undefined}
                     className={cn(
                       "flex items-center justify-between gap-2 rounded-control bg-surface-2 px-3 py-2 text-[13px] inset-ring inset-ring-line",
                       saving && "text-ink-2",
@@ -294,20 +295,26 @@ function AlertSheet({
               </button>
             </div>
           )}
-          {submit.status === "saved" && (
-            <p
-              ref={revealNotice}
-              role="status"
-              className="mb-4 flex items-center gap-2 rounded-control bg-positive-bg p-3 text-[13px] text-ink"
-            >
-              <Check
-                size={16}
-                aria-hidden="true"
-                className="flex-none text-positive"
-              />
-              Saved. {describeRule(submit.rule, catalog)}.
-            </p>
-          )}
+          <div role="status">
+            {submit.status === "submitting" && (
+              <span className="sr-only">
+                Saving… {describeRule(submit.rule, catalog)}.
+              </span>
+            )}
+            {submit.status === "saved" && (
+              <p
+                ref={revealNotice}
+                className="mb-4 flex items-center gap-2 rounded-control bg-positive-bg p-3 text-[13px] text-ink"
+              >
+                <Check
+                  size={16}
+                  aria-hidden="true"
+                  className="flex-none text-positive"
+                />
+                Saved. {describeRule(submit.rule, catalog)}.
+              </p>
+            )}
+          </div>
 
           <form
             noValidate
