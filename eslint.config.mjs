@@ -42,7 +42,7 @@ export default defineConfig([
   boundary(["lib/**/*.{ts,tsx}"], ["lib"], [], ["lib/revenue.ts"]),
   boundary(["api/**/*.{ts,tsx}"], ["api", "lib"]),
   boundary(["domain/**/*.{ts,tsx}"], ["domain", "lib"], ["api"]),
-  boundary(["components/ui/**/*.{ts,tsx}"], ["ui", "lib"], [], ["components/ui/native-select.tsx"]),
+  boundary(["components/ui/**/*.{ts,tsx}"], ["ui", "lib"]),
   boundary(
     ["components/desk/**/*.{ts,tsx}"],
     ["desk", "ui", "lib", "domain", "api"],

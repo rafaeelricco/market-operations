@@ -1,23 +1,240 @@
 @import "tailwindcss";
 
+/* Desk tokens: gray frames with white insets, graphite ink and one lime accent that only
+   means "selected" or "cited". Reference: .claude/skills/market-ops/references/design-system.md. */
 @theme {
-  --font-sans: "Inter Variable", sans-serif;
-  --color-background: #f7f8fb;
-  --color-foreground: #172035;
-  --color-card: #fff;
-  --color-muted-foreground: #59647a;
-  --color-border: #e1e5ed;
-  --color-input: #cbd2df;
-  --color-primary: #414ccc;
-  --color-primary-foreground: #fff;
-  --color-ring: #414ccc;
-  --color-destructive: #b42318;
   --color-chart-1: #414ccc;
   --color-chart-2: #64748b;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display:
+    "Geist Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #f5f5f4;
+  --color-surface: #fff;
+  --color-surface-2: #f7f7f7;
+  --color-recessed: #f0f0ef;
+  --color-line: #e8e8e6;
+  --color-line-strong: #dadad7;
+  --color-ink: #151517;
+  --color-ink-2: #5e6065;
+  --color-muted: #6b6d72;
+  --color-action: #191a1d;
+  --color-graphite: #272729;
+  --color-selected: #edeeeb;
+  --color-lime: #d4fa64;
+  --color-lime-soft: #effbcf;
+  --color-lime-ink: #28340d;
+  --color-positive: #44745c;
+  --color-positive-bg: #eaf3ed;
+  --color-negative: #af5145;
+  --color-negative-bg: #f9ece9;
+  --color-warning: #96631f;
+  --color-warning-bg: #faf1df;
+  --color-bar: #e4e4e1;
+  --color-land: #e4e4e1;
+  --color-hover: rgb(21 21 23 / 0.04);
+
+  /* shadcn names mapped onto the Desk palette, for registry components. */
+  --color-background: var(--color-canvas);
+  --color-foreground: var(--color-ink);
+  --color-card: var(--color-surface);
+  --color-popover: var(--color-surface);
+  --color-primary: var(--color-action);
+  --color-primary-foreground: #fff;
+  --color-muted-foreground: var(--color-muted);
+  --color-border: var(--color-line);
+  --color-input: var(--color-line-strong);
+  --color-ring: var(--color-ink);
+  --color-destructive: var(--color-negative);
+
+  /* Concentric corners: frame 14, its inset 10, controls 8, chips 6. */
+  --radius-frame: 14px;
+  --radius-inset: max(
+    calc(var(--radius-frame) / 2),
+    calc(var(--radius-frame) - 4px)
+  );
+  --radius-control: 8px;
+  --radius-chip: max(
+    calc(var(--radius-inset) / 2),
+    calc(var(--radius-inset) - 4px)
+  );
+
+  --shadow-ring: 0 0 0 1px var(--color-line);
+  --shadow-raised:
+    0 0 0 1px rgb(21 21 23 / 0.06), 0 1px 2px rgb(21 21 23 / 0.06);
+  --shadow-floating:
+    0 0 0 1px rgb(21 21 23 / 0.06), 0 16px 40px -12px rgb(21 21 23 / 0.28);
+
+  /* Shell layout: 60px icon rail from `rail`, full sidebar from `desk`, docked panel from `rail`. */
+  --breakpoint-rail: 68.75rem;
+  --breakpoint-desk: 85rem;
+
+  --ease-desk: cubic-bezier(0.2, 0, 0, 1);
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @layer base {
-  * { @apply border-border; }
-  body { @apply bg-background text-foreground font-sans antialiased text-pretty; }
-  :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
+  * {
+    @apply border-line;
+  }
+  html,
+  body {
+    @apply h-full overscroll-none;
+  }
+  body {
+    @apply bg-canvas text-ink font-sans text-[13px]/normal font-[450] tabular-nums antialiased text-pretty;
+    font-feature-settings: "cv11", "ss01";
+  }
+  button,
+  [role="button"] {
+    @apply touch-manipulation select-none;
+  }
+  button:not(:disabled) {
+    @apply cursor-pointer;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ink;
+  }
+  ::selection {
+    @apply bg-lime text-lime-ink;
+  }
+}
+
+/* Keyboard-opened surfaces appear immediately, including command-menu handoffs. */
+[data-input="keyboard"] :is(.desk-overlay, .desk-indicator) {
+  transition: none;
+}
+
+/* Give compact controls a small press. Keep text and figures at their native size. */
+[data-input="pointer"] button:enabled:is(.rounded-control, .rounded-chip) {
+  transition-property: background-color, color, box-shadow, scale, clip-path;
+  transition-duration: 120ms, 120ms, 120ms, 180ms, 180ms;
+}
+[data-input="pointer"]
+  button:enabled:is(.rounded-control, .rounded-chip):active {
+  background-image: linear-gradient(rgb(128 128 128 / 14%) 0 0);
+  transition-duration: 80ms;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-input="pointer"] button.size-8:enabled:active {
+    scale: 0.97;
+  }
+  [data-input="pointer"] button.bg-action:enabled:not(.size-8) {
+    clip-path: inset(0 round var(--radius-control));
+  }
+  [data-input="pointer"] button.bg-action:enabled:not(.size-8):active {
+    clip-path: inset(1px round calc(var(--radius-control) - 1px));
+  }
+}
+
+/* Cell fills keep pinned labels opaque. A separate rule stays straight at rounded ends. */
+.glide-rows tbody tr > td {
+  position: relative;
+}
+.glide-rows tbody tr > :is(th, td) {
+  transition: background-color 120ms var(--ease-desk);
+}
+.glide-rows tbody tr:not(:last-child) > :is(th, td)::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: var(--color-line);
+  pointer-events: none;
+}
+.glide-rows tbody tr > :first-child {
+  border-start-start-radius: var(--radius-chip);
+  border-end-start-radius: var(--radius-chip);
+}
+.glide-rows tbody tr > :last-child {
+  border-start-end-radius: var(--radius-chip);
+  border-end-end-radius: var(--radius-chip);
+}
+.glide-rows tbody tr[aria-current="true"] > * {
+  background-color: var(--color-lime-soft);
+}
+@media (hover: hover) and (pointer: fine) {
+  .glide-rows tbody tr:not([aria-current="true"]):has(button):hover > * {
+    background-color: var(--color-surface-2);
+  }
+}
+
+/* Keep pinned labels crisp. Only soften the trailing edge when more columns exist. */
+.scroll-columns[data-overflow-x-end]:not(:focus-within) {
+  mask-image: linear-gradient(
+    to right,
+    black calc(100% - min(48px, var(--scroll-area-overflow-x-end))),
+    transparent
+  );
+}
+.scroll-columns[data-overflow-x-start] tr > th:first-child.sticky,
+.scroll-columns[data-overflow-x-start] tr > th:first-child[scope="col"] {
+  box-shadow: 1px 0 var(--color-line);
+}
+
+@media (pointer: coarse) {
+  /* Prevent automatic zoom on focus without restricting pinch zoom. */
+  input:not([type="checkbox"], [type="radio"]),
+  textarea,
+  select {
+    font-size: max(1rem, 16px);
+  }
+  [data-slot="scroll-area-viewport"].base-ui-disable-scrollbar {
+    scrollbar-width: auto;
+  }
+  [data-slot="scroll-area-viewport"].base-ui-disable-scrollbar::-webkit-scrollbar {
+    display: revert;
+  }
+}
+
+/* The native viewport handles swipes. The wider drag target is for fine pointers. */
+[data-slot="scroll-area-scrollbar"] {
+  opacity: 0;
+  transition: opacity 120ms var(--ease-desk) 160ms;
+}
+[data-slot="scroll-area-scrollbar"]:is(
+  [data-hovering],
+  [data-scrolling],
+  :hover,
+  :active
+) {
+  opacity: 1;
+  transition-duration: 160ms;
+  transition-delay: 0ms;
+}
+[data-slot="scroll-area-thumb"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-ink);
+  opacity: 0.08;
+  transition:
+    opacity 80ms var(--ease-desk),
+    scale 80ms var(--ease-desk);
+}
+[data-orientation="vertical"] > [data-slot="scroll-area-thumb"]::before {
+  transform-origin: right;
+  scale: 0.667 1;
+}
+[data-orientation="horizontal"] > [data-slot="scroll-area-thumb"]::before {
+  transform-origin: bottom;
+  scale: 1 0.667;
+}
+[data-slot="scroll-area-scrollbar"]:is(:hover, :active)
+  > [data-slot="scroll-area-thumb"]::before {
+  opacity: 0.12;
+  scale: 1;
+}
+[data-slot="scroll-area-scrollbar"]:active
+  > [data-slot="scroll-area-thumb"]::before {
+  opacity: 0.16;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="scroll-area-scrollbar"],
+  [data-slot="scroll-area-thumb"]::before {
+    transition: none;
+  }
 }
