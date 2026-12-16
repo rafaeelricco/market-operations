@@ -2,23 +2,11 @@
 The market table filters and orders a copy of the supplied rows.
 */
 
-export {
-  DEFAULT_SORT,
-  MARKET_LABELS,
-  marketColumns,
-  effectiveMarketSort,
-  nextMarketSort,
-  visibleRows,
-};
+export { DEFAULT_SORT, MARKET_LABELS, marketColumns, effectiveMarketSort, nextMarketSort, visibleRows }
 
-import { isFlagged } from "@domain/market-status";
-import {
-  MARKET_KEYS,
-  type MarketKey,
-  type MarketShow,
-  type MarketSort,
-} from "@domain/view";
-import type { MarketRow } from "@server/overview";
+import { isFlagged } from "@domain/market-status"
+import { MARKET_KEYS, type MarketKey, type MarketShow, type MarketSort } from "@domain/view"
+import type { MarketRow } from "@server/overview"
 
 const MARKET_LABELS = {
   name: "Market",
@@ -30,38 +18,34 @@ const MARKET_LABELS = {
   attainment: "Attainment",
   units: "Units",
   marketShare: "Mkt share",
-} satisfies Record<MarketKey, string>;
+} satisfies Record<MarketKey, string>
 
-const DEFAULT_SORT: MarketSort = { key: "gap", direction: "ascending" };
+const DEFAULT_SORT: MarketSort = { key: "gap", direction: "ascending" }
 
 const marketColumns = (dense: boolean, snapshot: boolean): MarketKey[] => {
-  if (!dense) return ["name", "actual", "gap", "growth", "attainment"];
-  return MARKET_KEYS.filter((key) => snapshot || key !== "marketShare");
-};
+  if (!dense) return ["name", "actual", "gap", "growth", "attainment"]
+  return MARKET_KEYS.filter((key) => snapshot || key !== "marketShare")
+}
 
-const effectiveMarketSort = (
-  requested: MarketSort,
-  columns: readonly MarketKey[],
-): MarketSort => (columns.includes(requested.key) ? requested : DEFAULT_SORT);
+const effectiveMarketSort = (requested: MarketSort, columns: readonly MarketKey[]): MarketSort => (columns.includes(requested.key) ? requested : DEFAULT_SORT)
 
 const nextMarketSort = (sort: MarketSort, key: MarketKey): MarketSort =>
-  sort.key === key
-    ? {
-        key,
-        direction: sort.direction === "ascending" ? "descending" : "ascending",
-      }
-    : { key, direction: key === "name" ? "ascending" : "descending" };
+  sort.key === key ?
+    {
+      key,
+      direction: sort.direction === "ascending" ? "descending" : "ascending",
+    }
+  : { key, direction: key === "name" ? "ascending" : "descending" }
 
 const compareBy =
   (key: MarketKey) =>
   (a: MarketRow, b: MarketRow): number => {
     switch (key) {
       case "name":
-        return a.name.localeCompare(b.name);
+        return a.name.localeCompare(b.name)
       case "marketShare":
-        if (a.marketShare === null || b.marketShare === null)
-          throw new Error("Market share sorting requires snapshot rows");
-        return a.marketShare - b.marketShare;
+        if (a.marketShare === null || b.marketShare === null) throw new Error("Market share sorting requires snapshot rows")
+        return a.marketShare - b.marketShare
       case "actual":
       case "forecast":
       case "gap":
@@ -69,24 +53,20 @@ const compareBy =
       case "growth":
       case "attainment":
       case "units":
-        return a[key] - b[key];
+        return a[key] - b[key]
       default:
-        return key satisfies never;
+        return key satisfies never
     }
-  };
+  }
 
-const matches = (row: MarketRow, query: string): boolean =>
-  query === "" || `${row.name} ${row.iso2}`.toLowerCase().includes(query);
+const matches = (row: MarketRow, query: string): boolean => query === "" || `${row.name} ${row.iso2}`.toLowerCase().includes(query)
 
-const visibleRows = (
-  rows: readonly MarketRow[],
-  { show, query, sort }: { show: MarketShow; query: string; sort: MarketSort },
-): MarketRow[] => {
-  const needle = query.trim().toLowerCase();
-  const sign = sort.direction === "ascending" ? 1 : -1;
-  const compare = compareBy(sort.key);
+const visibleRows = (rows: readonly MarketRow[], { show, query, sort }: { show: MarketShow; query: string; sort: MarketSort }): MarketRow[] => {
+  const needle = query.trim().toLowerCase()
+  const sign = sort.direction === "ascending" ? 1 : -1
+  const compare = compareBy(sort.key)
   return rows
     .filter((row) => show === "All" || isFlagged(row.status))
     .filter((row) => matches(row, needle))
-    .sort((a, b) => compare(a, b) * sign);
-};
+    .sort((a, b) => compare(a, b) * sign)
+}

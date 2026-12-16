@@ -1,56 +1,46 @@
-import { afterEach, assert, expect, test, vi } from "vitest";
-import { POST } from "@/app/api/chat/route";
-import { fixtureById } from "@/tests/chat-fixtures";
-import { chatEvent } from "@api/chat";
+import { afterEach, assert, expect, test, vi } from "vitest"
+import { POST } from "@/app/api/chat/route"
+import { fixtureById } from "@/tests/chat-fixtures"
+import { chatEvent } from "@api/chat"
 
-const post = (body: string, signal: AbortSignal | null = null) =>
-  POST(
-    new Request("http://localhost/api/chat", { method: "POST", body, signal }),
-  );
+const post = (body: string, signal: AbortSignal | null = null) => POST(new Request("http://localhost/api/chat", { method: "POST", body, signal }))
 
-const send = (question: string, signal: AbortSignal | null = null) =>
-  post(JSON.stringify({ question }), signal);
+const send = (question: string, signal: AbortSignal | null = null) => post(JSON.stringify({ question }), signal)
 
 async function readEvents(question: string) {
-  vi.useFakeTimers();
-  const response = await send(question);
-  expect(response.headers.get("content-type")).toBe("text/event-stream");
-  const body = response.text();
-  await vi.runAllTimersAsync();
+  vi.useFakeTimers()
+  const response = await send(question)
+  expect(response.headers.get("content-type")).toBe("text/event-stream")
+  const body = response.text()
+  await vi.runAllTimersAsync()
 
-  const frames = (await body).split("\n\n");
-  expect(frames.at(-1)).toBe("");
-  const prefix = "data: ";
+  const frames = (await body).split("\n\n")
+  expect(frames.at(-1)).toBe("")
+  const prefix = "data: "
   return frames.slice(0, -1).map((frame) => {
-    expect(frame.startsWith(prefix)).toBe(true);
-    return chatEvent.parse(JSON.parse(frame.slice(prefix.length)));
-  });
+    expect(frame.startsWith(prefix)).toBe(true)
+    return chatEvent.parse(JSON.parse(frame.slice(prefix.length)))
+  })
 }
 
 afterEach(() => {
-  vi.useRealTimers();
-});
+  vi.useRealTimers()
+})
 
-test.each(["{", "{}", '{"question":3}', '{"question":"  "}'])(
-  "rejects an invalid body %s before streaming",
-  async (body) => {
-    const response = await post(body);
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: "A question is required." });
-  },
-);
+test.each(["{", "{}", '{"question":3}', '{"question":"  "}'])("rejects an invalid body %s before streaming", async (body) => {
+  const response = await post(body)
+  expect(response.status).toBe(400)
+  expect(await response.json()).toEqual({ error: "A question is required." })
+})
 
-test.each(["force error", "force error 2027"])(
-  "streams only the error event for %s",
-  async (question) => {
-    expect(await readEvents(question)).toEqual([
-      {
-        type: "error",
-        message: expect.stringContaining("Simulated upstream failure"),
-      },
-    ]);
-  },
-);
+test.each(["force error", "force error 2027"])("streams only the error event for %s", async (question) => {
+  expect(await readEvents(question)).toEqual([
+    {
+      type: "error",
+      message: expect.stringContaining("Simulated upstream failure"),
+    },
+  ])
+})
 
 test.each([
   ["What is the weather on Mars?", "default"],
@@ -86,51 +76,46 @@ test.each([
   ["Compare APAC and Europe", "apac-vs-europe"],
   ["Give me a portfolio summary", "summary-long"],
 ])("streams %s using the %s fixture", async (question, id) => {
-  const { kind, answer } = fixtureById(id);
-  const { text, ...metadata } = answer;
-  const events = await readEvents(question);
+  const { kind, answer } = fixtureById(id)
+  const { text, ...metadata } = answer
+  const events = await readEvents(question)
 
   const tokens = events.slice(0, -1).map((event) => {
-    assert(event.type === "token", "Expected only tokens before done");
-    return event.value;
-  });
-  expect(tokens.length).toBeGreaterThan(1);
-  expect(tokens.join("")).toBe(text);
-  expect(events.at(-1)).toEqual({ type: "done", kind, ...metadata });
-});
+    assert(event.type === "token", "Expected only tokens before done")
+    return event.value
+  })
+  expect(tokens.length).toBeGreaterThan(1)
+  expect(tokens.join("")).toBe(text)
+  expect(events.at(-1)).toEqual({ type: "done", kind, ...metadata })
+})
 
 test("an already aborted request emits no frames or timers", async () => {
-  vi.useFakeTimers();
-  const response = await send("Germany", AbortSignal.abort());
-  expect(await response.text()).toBe("");
-  expect(vi.getTimerCount()).toBe(0);
-});
+  vi.useFakeTimers()
+  const response = await send("Germany", AbortSignal.abort())
+  expect(await response.text()).toBe("")
+  expect(vi.getTimerCount()).toBe(0)
+})
 
-test.each(["request abort", "reader cancellation"])(
-  "%s interrupts the 35 ms delay and ends the pending read",
-  async (action) => {
-    vi.useFakeTimers();
-    const controller = new AbortController();
-    const response = await send("Germany", controller.signal);
-    if (!response.body) throw new Error("Expected a streaming response");
-    const reader = response.body.getReader();
-    const first = await reader.read();
-    expect(first.done).toBe(false);
-    const delivered = vi.fn();
-    const second = reader.read().then(delivered);
-    await vi.advanceTimersByTimeAsync(34);
-    expect(delivered).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    await second;
-    expect(delivered).toHaveBeenCalledWith(
-      expect.objectContaining({ done: false }),
-    );
-    const pending = reader.read();
-    expect(vi.getTimerCount()).toBe(1);
-    if (action === "request abort") controller.abort();
-    else await reader.cancel();
-    expect(vi.getTimerCount()).toBe(0);
-    expect((await pending).done).toBe(true);
-    reader.releaseLock();
-  },
-);
+test.each(["request abort", "reader cancellation"])("%s interrupts the 35 ms delay and ends the pending read", async (action) => {
+  vi.useFakeTimers()
+  const controller = new AbortController()
+  const response = await send("Germany", controller.signal)
+  if (!response.body) throw new Error("Expected a streaming response")
+  const reader = response.body.getReader()
+  const first = await reader.read()
+  expect(first.done).toBe(false)
+  const delivered = vi.fn()
+  const second = reader.read().then(delivered)
+  await vi.advanceTimersByTimeAsync(34)
+  expect(delivered).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  await second
+  expect(delivered).toHaveBeenCalledWith(expect.objectContaining({ done: false }))
+  const pending = reader.read()
+  expect(vi.getTimerCount()).toBe(1)
+  if (action === "request abort") controller.abort()
+  else await reader.cancel()
+  expect(vi.getTimerCount()).toBe(0)
+  expect((await pending).done).toBe(true)
+  reader.releaseLock()
+})

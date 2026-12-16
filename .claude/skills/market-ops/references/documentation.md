@@ -68,9 +68,9 @@ Each question gets a fresh run id, even when the user repeats the same question.
 Stop keeps the partial text. Reset clears the thread. Both cancel the active read.
 */
 
-"use client";
+"use client"
 
-export { type Copilot, useCopilot };
+export { type Copilot, useCopilot }
 ```
 
 ## Check

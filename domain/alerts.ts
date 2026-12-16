@@ -29,24 +29,24 @@ export {
   alertSaveMessage,
   submitStep,
   visibleRules,
-};
+}
 
-import { z } from "zod";
-import type { Failure } from "@lib/error";
-import type { Catalog, MarketSnapshot } from "@domain/catalog";
-import { compact, percent } from "@domain/format";
-import { MARKET_IDS, REGION_IDS, isMarketId } from "@domain/ids";
+import { z } from "zod"
+import type { Failure } from "@lib/error"
+import type { Catalog, MarketSnapshot } from "@domain/catalog"
+import { compact, percent } from "@domain/format"
+import { MARKET_IDS, REGION_IDS, isMarketId } from "@domain/ids"
 
-const MEASURE_IDS = ["attainment", "growth", "gap"] as const;
-type Measure = (typeof MEASURE_IDS)[number];
+const MEASURE_IDS = ["attainment", "growth", "gap"] as const
+type Measure = (typeof MEASURE_IDS)[number]
 
 type MeasureSpec = {
-  label: string;
-  unit: "%" | "$";
-  min: number;
-  max: number;
-  start: number;
-};
+  label: string
+  unit: "%" | "$"
+  min: number
+  max: number
+  start: number
+}
 
 const MEASURES: Record<Measure, MeasureSpec> = {
   attainment: {
@@ -70,44 +70,41 @@ const MEASURES: Record<Measure, MeasureSpec> = {
     max: 2_000_000,
     start: -50_000,
   },
-};
+}
 
-const SCOPE_IDS = ["all", ...MARKET_IDS, ...REGION_IDS] as const;
-type AlertScope = (typeof SCOPE_IDS)[number];
+const SCOPE_IDS = ["all", ...MARKET_IDS, ...REGION_IDS] as const
+type AlertScope = (typeof SCOPE_IDS)[number]
 
 const formatThreshold = (measure: Measure, n: number): string => {
   switch (measure) {
     case "attainment":
-      return percent(n);
+      return percent(n)
     case "growth":
-      return percent(n, true);
+      return percent(n, true)
     case "gap":
-      return compact(n, true);
+      return compact(n, true)
     default:
-      return measure satisfies never;
+      return measure satisfies never
   }
-};
+}
 
-const thresholdInRange = (
-  draft: { measure: Measure; threshold: number },
-  ctx: z.RefinementCtx,
-): void => {
-  const spec = MEASURES[draft.measure];
+const thresholdInRange = (draft: { measure: Measure; threshold: number }, ctx: z.RefinementCtx): void => {
+  const spec = MEASURES[draft.measure]
   if (draft.threshold < spec.min || draft.threshold > spec.max) {
     ctx.addIssue({
       code: "custom",
       path: ["threshold"],
       message: `Choose a value from ${formatThreshold(draft.measure, spec.min)} to ${formatThreshold(draft.measure, spec.max)}`,
-    });
+    })
   }
   if (draft.measure === "gap" && !Number.isInteger(draft.threshold / 1000)) {
     ctx.addIssue({
       code: "custom",
       path: ["threshold"],
       message: "Use whole thousands of dollars",
-    });
+    })
   }
-};
+}
 
 const alertDraft = z
   .object({
@@ -121,130 +118,86 @@ const alertDraft = z
       .pipe(z.coerce.number<string>({ error: "Enter a number" })),
     frequency: z.enum(["month-end", "weekly"]),
   })
-  .superRefine(thresholdInRange);
+  .superRefine(thresholdInRange)
 
-type AlertDraftInput = z.input<typeof alertDraft>;
-type AlertDraft = z.output<typeof alertDraft>;
-type AlertRule = AlertDraft & { id: string };
+type AlertDraftInput = z.input<typeof alertDraft>
+type AlertDraft = z.output<typeof alertDraft>
+type AlertRule = AlertDraft & { id: string }
 
-type Condition = Pick<
-  AlertDraft,
-  "scope" | "measure" | "direction" | "threshold"
->;
+type Condition = Pick<AlertDraft, "scope" | "measure" | "direction" | "threshold">
 
-const marketsInScope = (
-  scope: AlertScope,
-  snapshots: readonly MarketSnapshot[],
-): readonly MarketSnapshot[] => {
-  if (scope === "all") return snapshots;
-  return isMarketId(scope)
-    ? snapshots.filter((market) => market.id === scope)
-    : snapshots.filter((market) => market.regionId === scope);
-};
+const marketsInScope = (scope: AlertScope, snapshots: readonly MarketSnapshot[]): readonly MarketSnapshot[] => {
+  if (scope === "all") return snapshots
+  return isMarketId(scope) ? snapshots.filter((market) => market.id === scope) : snapshots.filter((market) => market.regionId === scope)
+}
 
 const crosses = (rule: Condition, value: number): boolean => {
   switch (rule.direction) {
     case "below":
-      return value < rule.threshold;
+      return value < rule.threshold
     case "above":
-      return value > rule.threshold;
+      return value > rule.threshold
     default:
-      return rule.direction satisfies never;
+      return rule.direction satisfies never
   }
-};
+}
 
-const matchingMarkets = (
-  rule: Condition,
-  snapshots: readonly MarketSnapshot[],
-): MarketSnapshot[] =>
-  marketsInScope(rule.scope, snapshots).filter((market) =>
-    crosses(rule, market[rule.measure]),
-  );
+const matchingMarkets = (rule: Condition, snapshots: readonly MarketSnapshot[]): MarketSnapshot[] => marketsInScope(rule.scope, snapshots).filter((market) => crosses(rule, market[rule.measure]))
 
 const scopeName = (scope: AlertScope, catalog: Catalog): string => {
-  if (scope === "all") return "All markets";
-  return isMarketId(scope)
-    ? catalog.markets[scope].name
-    : catalog.regions[scope].name;
-};
+  if (scope === "all") return "All markets"
+  return isMarketId(scope) ? catalog.markets[scope].name : catalog.regions[scope].name
+}
 
 const describeRule = (rule: Condition, catalog: Catalog): string =>
-  `${scopeName(rule.scope, catalog)} · ${MEASURES[rule.measure].label.toLowerCase()} ${rule.direction} ${formatThreshold(rule.measure, rule.threshold)}`;
+  `${scopeName(rule.scope, catalog)} · ${MEASURES[rule.measure].label.toLowerCase()} ${rule.direction} ${formatThreshold(rule.measure, rule.threshold)}`
 
-const isDuplicate = (
-  saved: readonly AlertRule[],
-  draft: Pick<AlertDraft, "scope" | "measure" | "direction">,
-): boolean =>
-  saved.some(
-    (rule) =>
-      rule.scope === draft.scope &&
-      rule.measure === draft.measure &&
-      rule.direction === draft.direction,
-  );
+const isDuplicate = (saved: readonly AlertRule[], draft: Pick<AlertDraft, "scope" | "measure" | "direction">): boolean =>
+  saved.some((rule) => rule.scope === draft.scope && rule.measure === draft.measure && rule.direction === draft.direction)
 
-const DUPLICATE_ALERT_MESSAGE =
-  "You already watch this measure and direction for this scope. Change one of them.";
+const DUPLICATE_ALERT_MESSAGE = "You already watch this measure and direction for this scope. Change one of them."
 
-type AlertSaveFailure = Failure<"unavailable">;
+type AlertSaveFailure = Failure<"unavailable">
 
 const alertSaveMessage = (failure: AlertSaveFailure): string => {
   switch (failure.type) {
     case "unavailable":
-      return "Alerts are unavailable right now. Your rule was not saved; try again.";
+      return "Alerts are unavailable right now. Your rule was not saved; try again."
     default:
-      return failure.type satisfies never;
+      return failure.type satisfies never
   }
-};
+}
 
 type AlertSubmit =
-  | { status: "idle" }
-  | { status: "submitting"; attempt: number; rule: AlertRule }
-  | { status: "failed"; rule: AlertRule; failure: AlertSaveFailure }
-  | { status: "saved"; rule: AlertRule };
+  { status: "idle" } | { status: "submitting"; attempt: number; rule: AlertRule } | { status: "failed"; rule: AlertRule; failure: AlertSaveFailure } | { status: "saved"; rule: AlertRule }
 
 type AlertSubmitEvent =
-  | { type: "submit"; attempt: number; rule: AlertRule }
-  | { type: "succeeded"; attempt: number }
-  | { type: "failed"; attempt: number; failure: AlertSaveFailure }
-  | { type: "reset" };
+  { type: "submit"; attempt: number; rule: AlertRule } | { type: "succeeded"; attempt: number } | { type: "failed"; attempt: number; failure: AlertSaveFailure } | { type: "reset" }
 
-const submitStep = (
-  state: AlertSubmit,
-  event: AlertSubmitEvent,
-): AlertSubmit => {
+const submitStep = (state: AlertSubmit, event: AlertSubmitEvent): AlertSubmit => {
   switch (event.type) {
     case "submit":
-      return state.status === "submitting"
-        ? state
-        : { status: "submitting", attempt: event.attempt, rule: event.rule };
+      return state.status === "submitting" ? state : { status: "submitting", attempt: event.attempt, rule: event.rule }
     case "succeeded":
     case "failed":
-      if (state.status !== "submitting" || state.attempt !== event.attempt)
-        return state;
-      return event.type === "succeeded"
-        ? { status: "saved", rule: state.rule }
-        : { status: "failed", rule: state.rule, failure: event.failure };
+      if (state.status !== "submitting" || state.attempt !== event.attempt) return state
+      return event.type === "succeeded" ? { status: "saved", rule: state.rule } : { status: "failed", rule: state.rule, failure: event.failure }
     case "reset":
-      return { status: "idle" };
+      return { status: "idle" }
     default:
-      return event satisfies never;
+      return event satisfies never
   }
-};
+}
 
-const visibleRules = (
-  saved: readonly AlertRule[],
-  submit: AlertSubmit,
-): readonly AlertRule[] => {
+const visibleRules = (saved: readonly AlertRule[], submit: AlertSubmit): readonly AlertRule[] => {
   switch (submit.status) {
     case "submitting":
-      return saved.some((rule) => rule.id === submit.rule.id)
-        ? saved
-        : [...saved, submit.rule];
+      return saved.some((rule) => rule.id === submit.rule.id) ? saved : [...saved, submit.rule]
     case "idle":
     case "failed":
     case "saved":
-      return saved;
+      return saved
     default:
-      return submit satisfies never;
+      return submit satisfies never
   }
-};
+}

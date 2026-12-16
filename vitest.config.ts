@@ -1,12 +1,10 @@
-import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { fileURLToPath } from "node:url"
+import { defineConfig } from "vitest/config"
 
 export default defineConfig({
   resolve: {
     alias: {
-      "server-only": fileURLToPath(
-        new URL("./tests/server-only.ts", import.meta.url),
-      ),
+      "server-only": fileURLToPath(new URL("./tests/server-only.ts", import.meta.url)),
       "@lib": fileURLToPath(new URL("./lib", import.meta.url)),
       "@domain": fileURLToPath(new URL("./domain", import.meta.url)),
       "@server": fileURLToPath(new URL("./server", import.meta.url)),
@@ -20,4 +18,4 @@ export default defineConfig({
     include: ["tests/**/*.test.{ts,tsx}"],
     setupFiles: ["./tests/setup.ts"],
   },
-});
+})

@@ -8,31 +8,30 @@
 // Place this at: app/api/chat/route.ts
 // Adjust the import below to wherever you put fixtures.json.
 
-import fixtures from "@/data/fixtures.json";
+import fixtures from "@/data/fixtures.json"
 
-export const runtime = "nodejs";
+export const runtime = "nodejs"
 
 type Fixture = {
-  id: string;
-  keywords?: string[];
-  kind: "normal" | "low_confidence" | "abstain" | "error";
-  answer: { text: string; citations: unknown[]; confidence: string };
-  error?: string;
-};
+  id: string
+  keywords?: string[]
+  kind: "normal" | "low_confidence" | "abstain" | "error"
+  answer: { text: string; citations: unknown[]; confidence: string }
+  error?: string
+}
 
 function pickFixture(question: string): Fixture {
-  const q = question.toLowerCase();
-  const list = fixtures.fixtures as Fixture[];
-  const hit = list.find((f) => (f.keywords ?? []).some((k) => q.includes(k)));
-  return hit ?? (fixtures.default as Fixture);
+  const q = question.toLowerCase()
+  const list = fixtures.fixtures as Fixture[]
+  const hit = list.find((f) => (f.keywords ?? []).some((k) => q.includes(k)))
+  return hit ?? (fixtures.default as Fixture)
 }
 
 export async function POST(req: Request) {
-  const { question = "" } = (await req.json()) as { question?: string };
-  const fixture = pickFixture(question);
-  const encoder = new TextEncoder();
-  const send = (obj: unknown) =>
-    encoder.encode(`data: ${JSON.stringify(obj)}\n\n`);
+  const { question = "" } = (await req.json()) as { question?: string }
+  const fixture = pickFixture(question)
+  const encoder = new TextEncoder()
+  const send = (obj: unknown) => encoder.encode(`data: ${JSON.stringify(obj)}\n\n`)
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -42,17 +41,17 @@ export async function POST(req: Request) {
           send({
             type: "error",
             message: fixture.error ?? "Something went wrong.",
-          }),
-        );
-        controller.close();
-        return;
+          })
+        )
+        controller.close()
+        return
       }
 
       // Stream the answer one whitespace-delimited token at a time.
-      const tokens = fixture.answer.text.match(/\S+\s*/g) ?? [];
+      const tokens = fixture.answer.text.match(/\S+\s*/g) ?? []
       for (const value of tokens) {
-        controller.enqueue(send({ type: "token", value }));
-        await new Promise((r) => setTimeout(r, 35)); // simulate token latency
+        controller.enqueue(send({ type: "token", value }))
+        await new Promise((r) => setTimeout(r, 35)) // simulate token latency
       }
 
       // Final event carries the metadata the trust surface renders.
@@ -62,11 +61,11 @@ export async function POST(req: Request) {
           kind: fixture.kind,
           citations: fixture.answer.citations,
           confidence: fixture.answer.confidence,
-        }),
-      );
-      controller.close();
+        })
+      )
+      controller.close()
     },
-  });
+  })
 
   return new Response(stream, {
     headers: {
@@ -74,5 +73,5 @@ export async function POST(req: Request) {
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
     },
-  });
+  })
 }

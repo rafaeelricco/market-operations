@@ -316,9 +316,7 @@ The complete token block from `desk.css`. Each value is literal and ready to cop
   --dk-hover: rgb(21 21 23 / 0.04);
 
   --dk-font: "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif;
-  --dk-display:
-    "Geist Variable", Geist, "Inter Variable", ui-sans-serif, system-ui,
-    sans-serif;
+  --dk-display: "Geist Variable", Geist, "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 
   /* Concentric corners: frame 14, its inset 10, controls 8, chips 6. */
   --dk-r-frame: 14px;
@@ -329,8 +327,7 @@ The complete token block from `desk.css`. Each value is literal and ready to cop
   --dk-h-compact: 28px;
   --dk-ring: 0 0 0 1px var(--dk-line);
   --dk-raised: 0 0 0 1px rgb(21 21 23 / 0.06), 0 1px 2px rgb(21 21 23 / 0.06);
-  --dk-floating:
-    0 0 0 1px rgb(21 21 23 / 0.06), 0 16px 40px -12px rgb(21 21 23 / 0.28);
+  --dk-floating: 0 0 0 1px rgb(21 21 23 / 0.06), 0 16px 40px -12px rgb(21 21 23 / 0.28);
 
   --dk-ease: cubic-bezier(0.2, 0, 0, 1);
   --dk-fast: 120ms;

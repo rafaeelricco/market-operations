@@ -4,21 +4,21 @@ A breakdown of each product's share of revenue in the selected place.
 Selecting a row filters the board to that product. Selecting it again restores all products.
 */
 
-"use client";
+"use client"
 
-export { ProductsFrame };
+export { ProductsFrame }
 
-import { ScrollArea } from "@ui/scroll-area";
-import { Delta, Frame } from "@desk/frame";
-import { useView } from "@desk/use-view";
-import { glideRows } from "@ui/glide-list";
-import { compact, dollars, formatPeriod, percent } from "@domain/format";
-import type { ProductsModel } from "@server/overview";
-import { cn } from "@ui/utils";
+import { ScrollArea } from "@ui/scroll-area"
+import { Delta, Frame } from "@desk/frame"
+import { useView } from "@desk/use-view"
+import { glideRows } from "@ui/glide-list"
+import { compact, dollars, formatPeriod, percent } from "@domain/format"
+import type { ProductsModel } from "@server/overview"
+import { cn } from "@ui/utils"
 
 function ProductsFrame({ model }: { model: ProductsModel }) {
-  const { update } = useView();
-  const money = model.exact ? dollars : compact;
+  const { update } = useView()
+  const money = model.exact ? dollars : compact
   return (
     <Frame
       title="Products"
@@ -36,13 +36,10 @@ function ProductsFrame({ model }: { model: ProductsModel }) {
         contentClassName={cn(
           "grid grid-cols-[repeat(2,minmax(max-content,1fr))_repeat(3,max-content)] gap-x-6 whitespace-nowrap",
           "@max-md:grid-cols-[repeat(2,minmax(max-content,1fr))_repeat(2,max-content)] @max-md:gap-x-3",
-          "@max-[21.25rem]:gap-x-1.5 @max-[21.25rem]:text-xs",
+          "@max-[21.25rem]:gap-x-1.5 @max-[21.25rem]:text-xs"
         )}
       >
-        <div
-          aria-hidden="true"
-          className="col-span-full grid h-8 grid-cols-subgrid items-center rounded-chip bg-surface-2 px-3 text-xs font-medium text-muted"
-        >
+        <div aria-hidden="true" className="col-span-full grid h-8 grid-cols-subgrid items-center rounded-chip bg-surface-2 px-3 text-xs font-medium text-muted">
           <span>Product</span>
           <span className="@max-[21.25rem]:text-end">Share</span>
           <span className="text-end">Revenue</span>
@@ -51,7 +48,7 @@ function ProductsFrame({ model }: { model: ProductsModel }) {
         </div>
         <div className="col-span-full grid grid-cols-subgrid">
           {model.rows.map((row) => {
-            const pressed = model.selected === row.id;
+            const pressed = model.selected === row.id
             return (
               <button
                 key={row.id}
@@ -66,23 +63,15 @@ function ProductsFrame({ model }: { model: ProductsModel }) {
                 onClick={() => update({ product: pressed ? null : row.id })}
                 className={cn(
                   "relative col-span-full grid h-10 grid-cols-subgrid items-center rounded-chip px-3 text-left focus-visible:-outline-offset-2 @max-md:h-14 @max-md:content-center @max-md:gap-y-0.5",
-                  "after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-line last:after:hidden",
+                  "after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-line last:after:hidden"
                 )}
               >
                 <span className="font-medium">{row.name}</span>
                 <span className="flex items-center justify-end gap-2">
                   <span className="h-2 min-w-0 flex-1 @max-[21.25rem]:hidden">
-                    <i
-                      className={cn(
-                        "block h-full rounded-xs transition-colors",
-                        pressed ? "bg-ink" : "bg-line-strong",
-                      )}
-                      style={{ width: `${row.bar}%` }}
-                    />
+                    <i className={cn("block h-full rounded-xs transition-colors", pressed ? "bg-ink" : "bg-line-strong")} style={{ width: `${row.bar}%` }} />
                   </span>
-                  <em className="text-end text-xs text-muted not-italic @min-[21.25rem]:w-11">
-                    {percent(row.share)}
-                  </em>
+                  <em className="text-end text-xs text-muted not-italic @min-[21.25rem]:w-11">{percent(row.share)}</em>
                 </span>
                 <span className="text-end">{money(row.actual)}</span>
                 <span className="text-end">
@@ -93,10 +82,10 @@ function ProductsFrame({ model }: { model: ProductsModel }) {
                   <Delta value={row.growth} format={(v) => percent(v, true)} />
                 </span>
               </button>
-            );
+            )
           })}
         </div>
       </ScrollArea>
     </Frame>
-  );
+  )
 }

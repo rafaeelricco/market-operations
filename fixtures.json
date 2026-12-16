@@ -23,17 +23,7 @@
     },
     {
       "id": "next-year",
-      "keywords": [
-        "next year",
-        "next quarter",
-        "next month",
-        "next week",
-        "tomorrow",
-        "will sales",
-        "predict",
-        "forecast for next",
-        "beyond the"
-      ],
+      "keywords": ["next year", "next quarter", "next month", "next week", "tomorrow", "will sales", "predict", "forecast for next", "beyond the"],
       "kind": "abstain",
       "answer": {
         "text": "I can’t answer that from these records. They cover June 2024 through May 2026 and include no projections beyond that range.",
@@ -43,13 +33,7 @@
     },
     {
       "id": "at-risk",
-      "keywords": [
-        "at risk",
-        "at-risk",
-        "risk this quarter",
-        "which markets",
-        "markets to watch"
-      ],
+      "keywords": ["at risk", "at-risk", "risk this quarter", "which markets", "markets to watch"],
       "kind": "normal",
       "answer": {
         "text": "For April and May 2026, the two available months of Q2, the portfolio was $121,110 above forecast. The May snapshot marks the United Kingdom, France, Italy and Brazil at risk. Germany and Spain are off track. These flags describe May only, and the records don’t establish causes.",
@@ -82,13 +66,7 @@
     },
     {
       "id": "apac-vs-europe",
-      "keywords": [
-        "apac",
-        "compare apac",
-        "apac and europe",
-        "europe and apac",
-        "europe vs"
-      ],
+      "keywords": ["apac", "compare apac", "apac and europe", "europe and apac", "europe vs"],
       "kind": "normal",
       "answer": {
         "text": "In May 2026, APAC grew 11.5% year over year and reached 104.9% of forecast. Europe grew 1.7% year over year and reached 95.4% of forecast. Both regions grew, but only APAC exceeded its target.",
@@ -101,36 +79,17 @@
     },
     {
       "id": "forecast-miss",
-      "keywords": [
-        "forecast miss",
-        "driving the",
-        "missing forecast",
-        "under forecast",
-        "forecast gap",
-        "portfolio's forecast"
-      ],
+      "keywords": ["forecast miss", "driving the", "missing forecast", "under forecast", "forecast gap", "portfolio's forecast"],
       "kind": "low_confidence",
       "answer": {
         "text": "In May 2026, the portfolio finished $101,971 above forecast on $22,850,419 of revenue against a $22,748,448 target. The largest shortfalls were in Germany ($141,058 below), the United Kingdom ($117,597 below) and Italy ($61,722 below). Gains elsewhere offset these misses. The figures don’t tell us what caused them.",
-        "citations": [
-          { "period": "2026-05" },
-          { "marketId": "de", "period": "2026-05" },
-          { "marketId": "gb", "period": "2026-05" },
-          { "marketId": "it", "period": "2026-05" }
-        ],
+        "citations": [{ "period": "2026-05" }, { "marketId": "de", "period": "2026-05" }, { "marketId": "gb", "period": "2026-05" }, { "marketId": "it", "period": "2026-05" }],
         "confidence": "low"
       }
     },
     {
       "id": "summary-long",
-      "keywords": [
-        "summary",
-        "overview",
-        "how is the portfolio",
-        "portfolio health",
-        "full picture",
-        "give me a full"
-      ],
+      "keywords": ["summary", "overview", "how is the portfolio", "portfolio health", "full picture", "give me a full"],
       "kind": "normal",
       "answer": {
         "text": "In May 2026, portfolio revenue was $22,850,419, up 7.3% year over year and $101,971 above forecast.\n\nChina was the largest market at $3,776,883. The United States followed at $2,949,131.\n\nAPAC beat forecast by $440,302. North America added another $42,524 above forecast.\n\nEurope finished $341,426 below forecast despite growing year over year. LATAM also grew, but fell $39,429 short of forecast.",

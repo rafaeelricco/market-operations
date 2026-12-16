@@ -3,25 +3,10 @@ A visual placeholder while the copilot prepares its first token.
 The panel owns live announcements for the conversation.
 */
 
-export { Thinking };
+export { Thinking }
 
-import { cn } from "@ui/utils";
+import { cn } from "@ui/utils"
 
-function Thinking({
-  label = "Reading sales records",
-  className,
-}: {
-  label?: string;
-  className?: string;
-}) {
-  return (
-    <span
-      className={cn(
-        "whitespace-nowrap text-muted animate-pulse motion-reduce:animate-none",
-        className,
-      )}
-    >
-      {label}…
-    </span>
-  );
+function Thinking({ label = "Reading sales records", className }: { label?: string; className?: string }) {
+  return <span className={cn("animate-pulse whitespace-nowrap text-muted motion-reduce:animate-none", className)}>{label}…</span>
 }
