@@ -1,45 +1,118 @@
+/*
+The fixture-backed chat endpoint streams one answer per question.
+
+    POST
+        |-- 1. chatRequest --> trimmed question or HTTP 400
+        |-- 2. fixtureFor  --> first keyword match or the default fixture
+        |-- 3. eventsOf    --> tokens followed by `done`, or a single `error`
+        +--> 4. eventStream --> paced server-sent events
+
+Request abort and response cancellation both stop the iterator and release the pacing timer.
+*/
+
+export { POST };
+
+import { z } from "zod";
 import fixtures from "@/fixtures.json";
-import { chatEvent, chatRequest, type ChatEvent } from "@/lib/chat";
+import { type ChatEvent, chatRequest, doneEvent } from "@api/chat";
+
+const TOKEN_DELAY_MS = 35;
+
+const keywords = z.array(z.string().toLowerCase()).default([]);
+const fixture = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("error"), keywords, error: z.string() }),
+  z.object({
+    kind: z.enum(["normal", "low_confidence", "abstain"]),
+    keywords,
+    answer: doneEvent
+      .pick({ citations: true, confidence: true })
+      .extend({ text: z.string() }),
+  }),
+]);
+type Fixture = z.infer<typeof fixture>;
+
+const catalog = z
+  .object({ default: fixture, fixtures: z.array(fixture) })
+  .parse(fixtures);
+
+async function POST(request: Request): Promise<Response> {
+  const body: unknown = await request.json().catch((error: unknown) => {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  });
+  const input = chatRequest.safeParse(body);
+  if (!input.success)
+    return Response.json({ error: "A question is required." }, { status: 400 });
+  const match = fixtureFor(input.data.question);
+  return eventStream(eventsOf(match), request.signal);
+}
+
+function fixtureFor(question: string): Fixture {
+  const asked = question.toLowerCase();
+  return (
+    catalog.fixtures.find(({ keywords }) =>
+      keywords.some((keyword) => asked.includes(keyword)),
+    ) ?? catalog.default
+  );
+}
+
+function* eventsOf(fixture: Fixture): Generator<ChatEvent, void> {
+  switch (fixture.kind) {
+    case "error":
+      yield { type: "error", message: fixture.error };
+      return;
+    case "normal":
+    case "low_confidence":
+    case "abstain": {
+      const { text, ...metadata } = fixture.answer;
+      for (const [value] of text.matchAll(/\s*\S+\s*|\s+/g))
+        yield { type: "token", value };
+      yield { type: "done", kind: fixture.kind, ...metadata };
+      return;
+    }
+    default:
+      return fixture satisfies never;
+  }
+}
 
 const encoder = new TextEncoder();
 
-function encode(event: ChatEvent) {
-  return encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
-}
-
-export async function POST(request: Request) {
-  const input = chatRequest.safeParse(await request.json().catch(() => null));
-  if (!input.success) {
-    return Response.json({ error: "A question is required." }, { status: 400 });
-  }
-
-  const question = input.data.question.toLowerCase();
-  const fixture = fixtures.fixtures.find(({ keywords }) =>
-    keywords.some((keyword) => question.includes(keyword)),
-  ) ?? fixtures.default;
-
-  const { text, citations, confidence } = fixture.answer;
-  const finalEvent = chatEvent.parse(
-    "error" in fixture && fixture.kind === "error"
-      ? { type: "error", message: fixture.error }
-      : { type: "done", kind: fixture.kind, citations, confidence },
-  );
-  const tokens = text.matchAll(/\S+\s*/g);
-
-  const stream = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const token = tokens.next();
-      if (token.done || finalEvent.type === "error") {
-        controller.enqueue(encode(finalEvent));
-        controller.close();
-        return;
-      }
-      controller.enqueue(encode({ type: "token", value: token.value[0] }));
-      await new Promise((resolve) => setTimeout(resolve, 35));
+function eventStream(
+  events: Generator<ChatEvent, void>,
+  signal: AbortSignal,
+): Response {
+  let cancelDelay: (() => void) | undefined;
+  const stop = () => {
+    signal.removeEventListener("abort", stop);
+    events.return();
+    cancelDelay?.();
+  };
+  const body = new ReadableStream<Uint8Array>({
+    start() {
+      if (signal.aborted) stop();
+      else signal.addEventListener("abort", stop);
     },
+    pull(controller) {
+      const next = events.next();
+      if (next.done) {
+        stop();
+        return controller.close();
+      }
+      controller.enqueue(
+        encoder.encode(`data: ${JSON.stringify(next.value)}\n\n`),
+      );
+      if (next.value.type !== "token") return;
+      return new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, TOKEN_DELAY_MS);
+        cancelDelay = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+    },
+    cancel: stop,
   });
-
-  return new Response(stream, {
+  return new Response(body, {
     headers: {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",

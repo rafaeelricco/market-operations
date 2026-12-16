@@ -1,6 +1,10 @@
 /*
 The server entry for the Market Operations Desk.
 
+    searchParams
+        |-- loadView  --> viewOf --> Board for the selected scope
+
+The board follows the selected period. The shell always receives the latest snapshots across all products.
 */
 
 export { Home as default };
@@ -10,8 +14,8 @@ import { Board } from "@desk/board";
 import { Desk } from "@desk/desk";
 import { ViewProvider } from "@desk/use-view";
 import { catalog } from "@server/catalog";
-
-
+import { LATEST_PERIOD } from "@domain/ids";
+import { snapshotsAt } from "@server/metrics";
 import { viewOf, viewParsers } from "@desk/query";
 
 const loadView = createLoader(viewParsers);
@@ -23,6 +27,7 @@ async function Home({ searchParams }: PageProps<"/">) {
     <ViewProvider>
       <Desk
         catalog={catalog}
+        snapshots={snapshotsAt(LATEST_PERIOD)}
       >
         <Board view={view} />
       </Desk>

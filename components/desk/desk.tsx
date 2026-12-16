@@ -1,6 +1,15 @@
 /*
 The interactive shell around the server-rendered board.
 
+The shell owns overlays, panel visibility, and the conversation across view changes.
+The panel can dock alongside the board or float as the active overlay.
+
+    inspect(scope)
+        |-- 1. remember the previous view on entry to evidence
+        |-- 2. open the cited place, product and month together
+        +--> 3. close the panel if it floats
+
+Back restores the filters saved on entry when available and keeps the current mode.
 */
 
 "use client";
@@ -11,20 +20,27 @@ import { ScrollArea } from "@ui/scroll-area";
 import {
   useCallback,
   useEffect,
+  useId,
   useReducer,
   useRef,
+  useState,
   useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
 } from "react";
+import { CommandMenu } from "@desk/command";
 import { BrandMark } from "@desk/frame";
+import { Panel, type PanelTab } from "@desk/panel";
+import { useCopilot } from "@desk/use-copilot";
 import { useView, type UpdateView } from "@desk/use-view";
 import {
   CalendarDays,
+  ChatRoundLine,
   Check,
   ChevronRight,
   DataTable,
+  Flag,
   Globe,
   Grid,
   Home,
@@ -33,9 +49,11 @@ import {
   Menu,
   Package,
   Radar,
+  Search,
   Undo,
   X,
 } from "@ui/icons";
+import { Kbd, isCommandShortcut } from "@ui/kbd";
 import {
   NativeSelect,
   NativeSelectOptGroup,
@@ -45,8 +63,10 @@ import { Toggle } from "@ui/toggle";
 import { useCopy } from "@ui/use-copy";
 import { Tooltips } from "@ui/tooltip";
 import {
+  attentionMarketsOf,
   placeNameOf,
   type Catalog,
+  type MarketSnapshot,
 } from "@domain/catalog";
 import { count, formatPeriod, formatPeriodLong } from "@domain/format";
 import {
@@ -61,6 +81,7 @@ import {
   NO_SURFACE,
   announcementOf,
   crumbsOf,
+  isPanelShown,
   placeOfValue,
   placeValueOf,
   productOfValue,
@@ -76,6 +97,7 @@ import {
   MODES,
   type Mode,
   type Place,
+  type Scope,
   type View,
 } from "@domain/view";
 import { cn } from "@ui/utils";
@@ -88,6 +110,7 @@ const COVERAGE = `${formatPeriodLong(PERIODS[0])} – ${formatPeriodLong(LATEST_
 )} market-product months`;
 
 const PHONE = "(max-width: 767.98px)";
+const FLOATING = "(max-width: 1099.98px)";
 
 const NAV_LABEL = "truncate md:sr-only desk:not-sr-only";
 const iconButton =
@@ -110,6 +133,15 @@ function useMediaQuery(query: string): boolean {
     subscribe,
     () => window.matchMedia(query).matches,
     () => false,
+  );
+}
+
+const subscribeNever = () => () => {};
+function useModifierKey(): string {
+  return useSyncExternalStore(
+    subscribeNever,
+    () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl"),
+    () => "Ctrl",
   );
 }
 
@@ -161,27 +193,48 @@ function revealSection(main: HTMLElement, section: Section) {
 
 function Desk({
   catalog,
+  snapshots,
   children,
 }: {
   catalog: Catalog;
+  snapshots: MarketSnapshot[];
   children: ReactNode;
 }) {
   const { view, update, pending, evidenceOrigin } = useView();
+  const copilot = useCopilot(catalog);
 
   const [surface, send] = useReducer(surfaceStep, NO_SURFACE);
+  const [docked, setDocked] = useState(true);
+  const [tab, setTab] = useState<PanelTab>("attention");
 
   const phone = useMediaQuery(PHONE);
+  const floating = useMediaQuery(FLOATING);
   const main = useRef<HTMLElement>(null);
   const pendingSection = useRef<Section | null>(null);
+  const panelId = useId();
 
+  const activeTab = isPanelShown(surface, docked, floating) ? tab : null;
   const controls: DeskControls = {
     phone,
     surface,
     send,
+    panelId,
+    attention: attentionMarketsOf(catalog, snapshots).length,
   };
   const drawerOpen = surface === "drawer";
-  const floatingPanelOpen = false;
-  const { nav } = useOverlayFocus(
+  const floatingPanelOpen = floating && surface === "panel";
+
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (!isCommandShortcut(event)) return;
+      event.preventDefault();
+      send({ type: "shortcut" });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  const { nav, panel } = useOverlayFocus(
     phone && drawerOpen,
     floatingPanelOpen,
   );
@@ -195,6 +248,33 @@ function Desk({
     }
   }, [pending, drawerOpen, children]);
 
+  function openPanel(next: PanelTab) {
+    setTab(next);
+    if (floating) send({ type: "open", surface: "panel" });
+    else setDocked(true);
+  }
+  function closePanel() {
+    if (floating) send({ type: "closed", surface: "panel" });
+    else setDocked(false);
+  }
+  function togglePanel(next: PanelTab) {
+    if (activeTab === next) closePanel();
+    else openPanel(next);
+  }
+  function ask(question: string) {
+    openPanel("copilot");
+    if (question) copilot.ask(question);
+  }
+  function inspect(scope: Scope) {
+    main.current?.scrollTo({ top: 0, behavior: "instant" });
+    update({
+      place: scope.place,
+      product: scope.product,
+      period: scope.period,
+      evidence: true,
+    });
+    if (floating) send({ type: "closed", surface: "panel" });
+  }
   function back() {
     update(
       evidenceOrigin
@@ -238,7 +318,9 @@ function Desk({
         controls={controls}
         nav={nav}
         floatingPanelOpen={floatingPanelOpen}
+        activeTab={activeTab}
         jump={jump}
+        togglePanel={togglePanel}
       />
 
       <div
@@ -246,6 +328,7 @@ function Desk({
         className={cn(
           "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface",
           "md:my-2 md:mr-2 md:rounded-frame md:shadow-ring",
+          docked && "rail:mr-0",
         )}
       >
         <DeskHeader
@@ -253,6 +336,8 @@ function Desk({
           catalog={catalog}
           view={view}
           update={update}
+          docked={docked}
+          onOpenPanel={() => openPanel(tab)}
         />
 
         <ScrollArea
@@ -285,6 +370,40 @@ function Desk({
         </ScrollArea>
       </div>
 
+      <div
+        ref={panel}
+        tabIndex={-1}
+        id={panelId}
+        role={floatingPanelOpen ? "dialog" : undefined}
+        aria-modal={floatingPanelOpen || undefined}
+        aria-label={floatingPanelOpen ? "Attention and copilot" : undefined}
+        className={cn(
+          "fixed inset-0 z-40 min-h-0 min-w-0 md:inset-y-2 md:right-2 md:left-auto md:w-95 md:rounded-frame md:shadow-floating",
+          surface === "panel" ? "flex" : "hidden",
+          "rail:static rail:z-auto rail:my-2 rail:mr-2 rail:ml-2 rail:w-84 rail:flex-none rail:shadow-none",
+          docked ? "rail:flex" : "rail:hidden",
+        )}
+      >
+        <Panel
+          floating={floating}
+          catalog={catalog}
+          snapshots={snapshots}
+          copilot={copilot}
+          tab={tab}
+          onTabChange={setTab}
+          onClose={closePanel}
+          onInspect={inspect}
+        />
+      </div>
+
+      {surface === "command" && (
+        <CommandMenu
+          catalog={catalog}
+          snapshots={snapshots}
+          onClose={() => send({ type: "closed", surface: "command" })}
+          onAsk={ask}
+        />
+      )}
       <p role="status" className="sr-only">
         {announcementOf(view, catalog)}
       </p>
@@ -297,20 +416,26 @@ type DeskControls = {
   phone: boolean;
   surface: Surface;
   send(event: SurfaceEvent): void;
+  panelId: string;
+  attention: number;
 };
 
 function Navigation({
   controls,
   nav,
   floatingPanelOpen,
+  activeTab,
   jump,
+  togglePanel,
 }: {
   controls: DeskControls;
   nav: RefObject<HTMLElement | null>;
   floatingPanelOpen: boolean;
+  activeTab: PanelTab | null;
   jump(section: Section): void;
+  togglePanel(next: PanelTab): void;
 }) {
-  const { phone, surface, send } = controls;
+  const { phone, surface, send, panelId, attention } = controls;
   const drawerOpen = surface === "drawer";
   const viewport = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -367,6 +492,9 @@ function Navigation({
               <X aria-hidden />
             </button>
           </div>
+          <SearchButton
+            onOpen={() => send({ type: "open", surface: "command" })}
+          />
           <NavGroup label="Workspace">
             <NavItem
               icon={<Home size={16} aria-hidden />}
@@ -387,6 +515,23 @@ function Navigation({
               icon={<Radar size={16} aria-hidden />}
               label="Comparisons"
               onClick={() => jump("comparisons")}
+            />
+          </NavGroup>
+          <NavGroup label="Monitor">
+            <NavItem
+              icon={<Flag size={16} aria-hidden />}
+              label="Attention"
+              badge={attention}
+              controls={panelId}
+              pressed={activeTab === "attention"}
+              onClick={() => togglePanel("attention")}
+            />
+            <NavItem
+              icon={<ChatRoundLine size={16} aria-hidden />}
+              label="Copilot"
+              controls={panelId}
+              pressed={activeTab === "copilot"}
+              onClick={() => togglePanel("copilot")}
             />
           </NavGroup>
           <div className="mt-auto flex items-center gap-2 border-t px-1 pt-3 md:justify-center md:px-0 desk:justify-start desk:px-1">
@@ -416,13 +561,17 @@ function DeskHeader({
   catalog,
   view,
   update,
+  docked,
+  onOpenPanel,
 }: {
   controls: DeskControls;
   catalog: Catalog;
   view: View;
   update: UpdateView;
+  docked: boolean;
+  onOpenPanel(): void;
 }) {
-  const { phone, send } = controls;
+  const { phone, surface, send, panelId, attention } = controls;
   return (
     <header className="flex h-14 min-w-0 flex-none items-center gap-1 border-b px-2 md:gap-3 md:pr-3 md:pl-6">
       <button
@@ -455,8 +604,55 @@ function DeskHeader({
           }
         />
         <CopyLink />
+        <button
+          type="button"
+          aria-controls={panelId}
+          aria-expanded="false"
+          data-tip="Open panel"
+          aria-label={`Open panel, ${attention} need attention`}
+          onClick={onOpenPanel}
+          className={cn(
+            button,
+            "max-md:px-2",
+            surface === "panel" && "hidden",
+            docked ? "rail:hidden" : "rail:inline-flex",
+          )}
+        >
+          <ChatRoundLine size={16} aria-hidden />
+          <span className="max-md:hidden">Copilot</span>
+          <span className={badgeClass} aria-hidden>
+            {attention}
+          </span>
+        </button>
       </div>
     </header>
+  );
+}
+
+function SearchButton({ onOpen }: { onOpen: () => void }) {
+  const modifier = useModifierKey();
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-keyshortcuts="Meta+K Control+K"
+      data-tip="Search"
+      data-tip-key={`${modifier} K`}
+      className={cn(
+        "mb-2 flex h-8 flex-none items-center gap-2 rounded-control bg-surface pr-1 pl-3 text-muted inset-ring inset-ring-line transition-shadow hover:inset-ring-line-strong",
+        "md:justify-center md:px-0 desk:justify-start desk:pr-1 desk:pl-3",
+      )}
+    >
+      <Search size={16} aria-hidden />
+      <span className={NAV_LABEL}>Search</span>
+      <span
+        aria-hidden="true"
+        className="ml-auto flex gap-0.5 md:hidden desk:flex"
+      >
+        <Kbd className="rounded-sm">{modifier}</Kbd>
+        <Kbd className="rounded-sm">K</Kbd>
+      </span>
+    </button>
   );
 }
 
