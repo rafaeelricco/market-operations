@@ -46,8 +46,9 @@ A late token from a superseded read and an `ended` after a terminal event both l
 
 1. In `useCopilot.ask`, cancel the old read, allocate the run id and dispatch `ask` before forking
    `readChat(question, post, onEvent)`. The injected `post` has type `typeof fetch`.
-2. The route validates the body and returns HTTP 400 for a missing or blank question. It checks explicit
-   dates against the reporting range, then uses the first keyword match or the low-confidence default.
+2. The route validates the body and returns HTTP 400 for a missing or blank question. It uses the first
+   matching fixture or the low-confidence default. Out-of-range dates override the result with an
+   abstention unless the selected fixture simulates an error.
    It streams JSON events in `data: …\n\n` frames. The error fixture
    emits an `error` event. The contract also allows a `done` event with kind `error`.
 3. Keep decoding inside `readChat`. Stream UTF-8 across chunks, split on blank lines and buffer the incomplete

@@ -3,7 +3,7 @@ The fixture-backed chat endpoint streams one answer per question.
 
     POST
         |-- 1. chatRequest --> trimmed question or HTTP 400
-        |-- 2. fixtureFor  --> check coverage, then match a canned answer
+        |-- 2. fixtureFor  --> match a fixture, then check coverage unless simulating an error
         |-- 3. eventsOf    --> tokens followed by `done`, or a single `error`
         +--> 4. eventStream --> paced server-sent events
 

@@ -53,7 +53,7 @@ Render `visibleRules(saved, submit)` so the optimistic row disappears automatica
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | New valid draft              | Before generating a rule id check `isDuplicate(saved, parsed)` by scope, measure and direction. Changing only threshold or frequency still counts as a duplicate. |
 | Duplicate                    | Set the scope field error using `DUPLICATE_ALERT_MESSAGE`. Skip id generation and saving.                                                                         |
-| Accepted rule                | Dispatch `submit` before forking `saveAlert(rule, { fail: simulateFailure })`. Reveal the pending row and announce the rule in the mounted status region.           |
+| Accepted rule                | Dispatch `submit` before forking `saveAlert(rule, { fail: simulateFailure })`. Reveal the pending row and announce the rule in the mounted status region.         |
 | Another submit while pending | Return early in the handler. Disable the fieldset, submit and close controls, guard Escape and set `aria-busy`.                                                   |
 | Success                      | Dispatch `succeeded`, call `onSaved` once with the returned rule and announce the `saved` state in a status region.                                               |
 | Unavailable                  | Dispatch `failed`, show `alertSaveMessage` in a `role="alert"` region and keep the draft editable. Retry uses the failed rule and its original id.                |

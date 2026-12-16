@@ -1,5 +1,5 @@
 {
-  "note": "Canned answers for the mock assistant. Out-of-range dates abstain. The first keyword match otherwise wins, with a low-confidence default. Citations point to monthly records in data.json. See CONTRACT.md.",
+  "note": "The first matching fixture wins, with a low-confidence default. Recognized out-of-range dates trigger an abstention unless the fixture simulates an error. Citations point to monthly records in data.json. See CONTRACT.md.",
   "default": {
     "id": "default",
     "kind": "low_confidence",
