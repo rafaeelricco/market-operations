@@ -3,8 +3,6 @@ The market table filters and orders a copy of the supplied rows.
 */
 
 export {
-  type MarketSort,
-  type MarketShow,
   DEFAULT_SORT,
   MARKET_LABELS,
   marketColumns,
@@ -14,6 +12,12 @@ export {
 };
 
 import { isFlagged } from "@domain/market-status";
+import {
+  MARKET_KEYS,
+  type MarketKey,
+  type MarketShow,
+  type MarketSort,
+} from "@domain/view";
 import type { MarketRow } from "@server/overview";
 
 const MARKET_LABELS = {
@@ -26,30 +30,13 @@ const MARKET_LABELS = {
   attainment: "Attainment",
   units: "Units",
   marketShare: "Mkt share",
-} satisfies Partial<Record<keyof MarketRow, string>>;
-
-type MarketKey = keyof typeof MARKET_LABELS;
-type MarketSort = {
-  key: MarketKey;
-  direction: "ascending" | "descending";
-};
-type MarketShow = "Watchlist" | "All";
+} satisfies Record<MarketKey, string>;
 
 const DEFAULT_SORT: MarketSort = { key: "gap", direction: "ascending" };
 
 const marketColumns = (dense: boolean, snapshot: boolean): MarketKey[] => {
   if (!dense) return ["name", "actual", "gap", "growth", "attainment"];
-  const columns: MarketKey[] = [
-    "name",
-    "actual",
-    "forecast",
-    "gap",
-    "priorYear",
-    "growth",
-    "attainment",
-    "units",
-  ];
-  return snapshot ? [...columns, "marketShare"] : columns;
+  return MARKET_KEYS.filter((key) => snapshot || key !== "marketShare");
 };
 
 const effectiveMarketSort = (

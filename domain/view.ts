@@ -1,16 +1,20 @@
 /*
-Market selection and month windows. Selecting a visible month keeps its window in place.
+Reporting selections, table preferences and month windows. Selecting a visible month keeps its window in place.
 */
 
 export {
   type Place,
   type Mode,
   type Metric,
+  type MarketShow,
+  type MarketSort,
+  type MarketKey,
   type Scope,
   type View,
   MONTHS,
   MODES,
   METRICS,
+  MARKET_KEYS,
   PORTFOLIO,
   monthWindow,
   windowPeriods,
@@ -39,6 +43,21 @@ type Mode = (typeof MODES)[number];
 type Metric = (typeof METRICS)[number];
 type Months = (typeof MONTHS)[number];
 
+const MARKET_KEYS = [
+  "name",
+  "actual",
+  "forecast",
+  "gap",
+  "priorYear",
+  "growth",
+  "attainment",
+  "units",
+  "marketShare",
+] as const;
+type MarketKey = (typeof MARKET_KEYS)[number];
+type MarketSort = { key: MarketKey; direction: "ascending" | "descending" };
+type MarketShow = "Watchlist" | "All";
+
 type Scope = { place: Place; product: ProductId | null; period: Period };
 type View = Scope & {
   months: Months;
@@ -46,6 +65,10 @@ type View = Scope & {
   mode: Mode;
   metric: Metric;
   compare: MarketId | null;
+  compare2: MarketId | null;
+  search: string;
+  show: MarketShow | null;
+  sort: MarketSort | null;
   evidence: boolean;
 };
 

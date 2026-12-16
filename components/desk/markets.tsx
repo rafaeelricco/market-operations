@@ -1,7 +1,7 @@
 /*
 The market table shows the watchlist or all markets in scope.
 
-Search, sort and watchlist filters stay local to the table. Selecting a market changes the shared view.
+Search, sorting and row selection follow the URL without changing the underlying sales figures.
 */
 
 "use client";
@@ -9,7 +9,7 @@ Search, sort and watchlist filters stay local to the table. Selecting a market c
 export { MarketsFrame };
 
 import { ScrollArea } from "@ui/scroll-area";
-import { useState } from "react";
+import type { MarketShow, MarketSort } from "@domain/view";
 import { Delta, Frame, Spark, MarketStatusMark } from "@desk/frame";
 import { useView } from "@desk/use-view";
 import { glideRows } from "@ui/glide-list";
@@ -24,8 +24,6 @@ import {
   marketColumns,
   nextMarketSort,
   visibleRows,
-  type MarketShow,
-  type MarketSort,
 } from "@desk/market-rows";
 import { cn } from "@ui/utils";
 
@@ -38,12 +36,11 @@ function MarketsFrame({
   model: MarketsModel;
   dense?: boolean;
 }) {
-  const { update } = useView();
-  const [requestedSort, setRequestedSort] = useState<MarketSort>(DEFAULT_SORT);
-  const [show, setShow] = useState<MarketShow>(dense ? "All" : "Watchlist");
-  const [query, setQuery] = useState("");
+  const { view, update } = useView();
+  const show = view.show ?? (dense ? "All" : "Watchlist");
+  const query = view.search;
   const columns = marketColumns(dense, model.snapshot);
-  const sort = effectiveMarketSort(requestedSort, columns);
+  const sort = effectiveMarketSort(view.sort ?? DEFAULT_SORT, columns);
   const rows = visibleRows(model.rows, { show, query, sort });
 
   const toggle = (row: MarketRow) =>
@@ -73,7 +70,7 @@ function MarketsFrame({
               placeholder="Filter markets"
               aria-label="Filter markets by name"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => update({ search: event.target.value })}
               className="h-full min-w-0 flex-1 bg-transparent text-xs text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
             />
           </label>
@@ -81,7 +78,7 @@ function MarketsFrame({
             label="Rows"
             values={SHOWS}
             value={show}
-            onChange={setShow}
+            onChange={(show) => update({ show })}
             className="@max-[23rem]/markets:[&_button]:px-2 pointer-coarse:[&_button]:h-7"
           />
         </>
@@ -108,7 +105,7 @@ function MarketsFrame({
                   label={MARKET_LABELS[key]}
                   align={key === "name" ? "start" : "end"}
                   direction={sort.key === key ? sort.direction : undefined}
-                  onSort={() => setRequestedSort(nextMarketSort(sort, key))}
+                  onSort={() => update({ sort: nextMarketSort(sort, key) })}
                 />
               ))}
               <th scope="col" className="w-22 text-start">

@@ -25,6 +25,10 @@ const base: View = viewOf({
   mode: "analyst",
   metric: "attainment",
   compare: null,
+  compare2: null,
+  search: "",
+  show: null,
+  sort: null,
   evidence: false,
 });
 const germanyMarch: View = {
@@ -162,6 +166,27 @@ describe("heatmapModel", () => {
     expect(march?.step).toBe(0);
   });
 
+  test("a region and a market within it show the same regional peers", () => {
+    const region = heatmapModel({
+      ...base,
+      place: { type: "region", id: "apac" },
+    });
+    const market = heatmapModel({
+      ...base,
+      place: { type: "market", id: "jp" },
+    });
+    expect(region.groups.map((group) => group.id)).toEqual(["apac"]);
+    expect(region.groups[0]?.rows.map((row) => row.id)).toEqual([
+      "jp",
+      "cn",
+      "in",
+      "au",
+    ]);
+    expect(region.selected).toBeNull();
+    expect(market.groups).toEqual(region.groups);
+    expect(market.selected).toBe("jp");
+  });
+
   test("seven diverging steps", () => {
     expect([-8, -3, -1, 0, 1, 3, 8].map(heatStep)).toEqual([
       0, 1, 2, 3, 4, 5, 6,
@@ -203,6 +228,37 @@ describe("radarModel", () => {
 
   test("ties share a rank", () => {
     expect(ranksOf([5, 9, 9, 1])).toEqual([3, 1, 1, 4]);
+  });
+
+  test("regional defaults follow catalog order and allow cross-region comparisons", () => {
+    const place = { type: "region", id: "latam" } as const;
+    expect(radarPair(place, null)).toEqual({
+      primary: "br",
+      comparison: "mx",
+    });
+    expect(radarPair(place, "br").comparison).toBe("mx");
+    const model = radarModel({ ...base, place, compare: "jp", compare2: "us" });
+    expect([model.primary.id, model.comparison.id, model.third?.id]).toEqual([
+      "br",
+      "jp",
+      "us",
+    ]);
+    expect(model.markets).toEqual(radarModel(base).markets);
+    expect(model.third).toEqual(model.markets.find((m) => m.id === "us"));
+  });
+
+  test("the third market must differ from both resolved markets", () => {
+    expect(radarModel(base).third).toBeNull();
+    expect(radarModel({ ...base, compare2: "de" }).third).toBeNull();
+    expect(radarModel({ ...base, compare2: "cn" }).third).toBeNull();
+    expect(
+      radarModel({
+        ...base,
+        place: { type: "market", id: "cn" },
+        compare: "cn",
+        compare2: "us",
+      }).third,
+    ).toBeNull();
   });
 
   test("default pair is Germany against China, never a market against itself", () => {

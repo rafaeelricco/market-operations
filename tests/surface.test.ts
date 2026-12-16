@@ -28,6 +28,10 @@ const view = (changes: Partial<View> = {}): View => ({
   mode: "executive",
   metric: "attainment",
   compare: null,
+  compare2: null,
+  search: "",
+  show: null,
+  sort: null,
   evidence: false,
   ...changes,
 });

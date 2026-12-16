@@ -2,6 +2,8 @@
 A keyboard grid of forecast gaps by market and month.
 
 Arrow keys, Home and End move focus within the grid. Activating a cell selects its market and month together.
+The tab stop follows those identities across changes to the visible rows and columns.
+Only a selection, window change or resize reveals the reporting period again after a manual swipe.
 */
 
 "use client";
@@ -29,6 +31,7 @@ const STEP_CLASS: Record<HeatStep, string> = {
 };
 
 type Cell = { row: number; col: number };
+type FocusedCell = { market: MarketId; period: Period };
 
 const heatMove = (
   key: string,
@@ -62,27 +65,25 @@ function HeatmapFrame({ model }: { model: HeatmapModel }) {
   const { update } = useView();
   const viewport = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
-  const [focused, setFocused] = useState<Cell | null>(null);
+  const [focused, setFocused] = useState<FocusedCell | null>(null);
   const rows = model.groups.flatMap((g) => g.rows);
   const cols = model.periods.length;
-  const selected: Cell = {
-    row: Math.max(
-      0,
-      rows.findIndex((r) => r.id === model.selected),
-    ),
-    col: Math.max(0, model.periods.indexOf(model.period)),
-  };
-  const tabbable = clampCell(focused ?? selected, rows.length, cols);
+  const selectedColumn = model.periods.indexOf(model.period);
+  const tabbableMarket =
+    rows.find((row) => row.id === focused?.market)?.id ??
+    model.selected ??
+    rows[0]?.id;
+  const tabbablePeriod =
+    focused && model.periods.includes(focused.period)
+      ? focused.period
+      : model.period;
 
-  // Reveal the reporting period on first load, a new window or a resize.
-  // A manual swipe should never cause the grid to snap back.
   useLayoutEffect(() => {
     const area = viewport.current;
     const grid = table.current;
-    const column = grid?.tHead?.rows[0]?.cells[selected.col + 1];
+    const column = grid?.tHead?.rows[0]?.cells[selectedColumn + 1];
     if (!area || !grid || !column) return;
     const reveal = () => {
-      // Keep the active month clear of the fade at the trailing edge.
       revealColumn(area, column, 48);
       const picked = grid.querySelector('[aria-pressed="true"]');
       if (!picked || area.scrollHeight <= area.clientHeight) return;
@@ -98,7 +99,7 @@ function HeatmapFrame({ model }: { model: HeatmapModel }) {
     observer.observe(area);
     observer.observe(grid);
     return () => observer.disconnect();
-  }, [model.period, model.selected, cols, selected.col]);
+  }, [model.period, model.selected, cols, selectedColumn]);
 
   function moveFocus(event: KeyboardEvent<HTMLButtonElement>, at: Cell) {
     const next = heatMove(event.key, at, rows.length, cols);
@@ -129,7 +130,11 @@ function HeatmapFrame({ model }: { model: HeatmapModel }) {
         orientation="both"
         className="max-md:max-h-[68dvh]"
         viewportClassName="scroll-pl-32 scroll-pt-8"
-        viewportProps={{ ref: viewport, "aria-label": "Forecast gap grid" }}
+        viewportProps={{
+          ref: viewport,
+          tabIndex: -1,
+          "aria-label": "Forecast gap grid",
+        }}
       >
         <table
           ref={table}
@@ -183,7 +188,9 @@ function HeatmapFrame({ model }: { model: HeatmapModel }) {
                   row={row}
                   index={rows.indexOf(row)}
                   model={model}
-                  tabbable={tabbable}
+                  tabbablePeriod={
+                    row.id === tabbableMarket ? tabbablePeriod : null
+                  }
                   onFocusCell={setFocused}
                   onMove={moveFocus}
                   onSelect={select}
@@ -211,16 +218,11 @@ function HeatmapFrame({ model }: { model: HeatmapModel }) {
   );
 }
 
-const clampCell = (cell: Cell, rows: number, cols: number): Cell => ({
-  row: Math.min(cell.row, rows - 1),
-  col: Math.min(cell.col, cols - 1),
-});
-
 function HeatmapRow({
   row,
   index,
   model,
-  tabbable,
+  tabbablePeriod,
   onFocusCell,
   onMove,
   onSelect,
@@ -228,8 +230,8 @@ function HeatmapRow({
   row: HeatRow;
   index: number;
   model: HeatmapModel;
-  tabbable: Cell;
-  onFocusCell: (cell: Cell) => void;
+  tabbablePeriod: Period | null;
+  onFocusCell: (cell: FocusedCell) => void;
   onMove: (event: KeyboardEvent<HTMLButtonElement>, at: Cell) => void;
   onSelect: (market: MarketId, period: Period) => void;
 }) {
@@ -252,10 +254,12 @@ function HeatmapRow({
             <button
               type="button"
               data-cell={`${index}-${col}`}
-              tabIndex={tabbable.row === index && tabbable.col === col ? 0 : -1}
+              tabIndex={tabbablePeriod === cell.period ? 0 : -1}
               aria-pressed={picked && cell.period === model.period}
               aria-label={`${row.name}, ${formatPeriodLong(cell.period)}, ${points(cell.gap)} versus forecast`}
-              onFocus={() => onFocusCell(at)}
+              onFocus={() =>
+                onFocusCell({ market: row.id, period: cell.period })
+              }
               onKeyDown={(event) => onMove(event, at)}
               onClick={() => onSelect(row.id, cell.period)}
               className={cn(

@@ -19,6 +19,11 @@ ratios. A mean of monthly percentages gives each month the same weight regardles
 
 - A window ending in May can have March selected. The March KPI and selected bar must agree. The revenue
   header still totals the full window.
+- Rank up to three movers by absolute year-over-year change, retaining its sign. Within one market the
+  candidates are products. Otherwise they are the markets in scope.
+- Limit the heatmap to the map's peers and keep the keyboard target by market and month. Compare two or
+  three distinct markets on the radar. Default to regional peers for a region while allowing explicit
+  cross-region comparisons. Rank every series against the full portfolio.
 - [`hasSnapshot`](../../../../domain/market-status.ts) limits the dataset's market status and market share to the latest all-products snapshot. Elsewhere
   distinguish performance against plan from that status. The radar computes share of portfolio revenue separately.
 - `metricsOf` expects rows for every valid scope. Missing rows there violate a [tested invariant](../../../../tests/metrics.test.ts).
@@ -58,7 +63,8 @@ announce view changes through a polite status region.
 - Use a semantic table with a caption, column and row headers with `scope`, stable row keys and tabular figures.
   Align quantities and their headers right. Keep identifiers and labels left. Name units once.
 - Put sorting controls in header buttons and set `aria-sort` on the active header. For markets, reuse
-  `nextSort` and `visibleRows` in [market-rows](../../../../components/desk/market-rows.ts). Sort a copy by the typed
-  value and derive visible rows and counts together from the filters.
+  `nextMarketSort` and `visibleRows` in [market-rows](../../../../components/desk/market-rows.ts). Resolve the
+  requested sort against visible columns with `effectiveMarketSort` before sorting. Search and row preferences
+  belong to the shared URL. Apply them to a copy of the rows without changing financial totals.
 - Give row actions a keyboard-operable button or link. Preserve focus and selection when switching views.
   [Verify](verify.md) keyboard use, narrow layouts and agreement between chart, table and record.
