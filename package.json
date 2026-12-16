@@ -52,6 +52,8 @@
     "eslint-plugin-sonarjs": "4.0.3",
     "jsdom": "^31.3.0",
     "postcss": "^8.5.35",
+    "prettier": "3.9.10",
+    "prettier-plugin-tailwindcss": "0.8.1",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "typescript-eslint": "8.76.0",
