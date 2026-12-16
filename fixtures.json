@@ -1,26 +1,67 @@
 {
-  "note": "Canned answers for the mock assistant. The reference endpoint matches an incoming question against each fixture's `keywords` (first match wins, in array order), falls back to `default`, then streams `answer.text` token-by-token followed by a final event carrying `citations` and `confidence`. Citations reference real ids in data.json. See CONTRACT.md.",
+  "note": "Canned answers for the mock assistant. Out-of-range dates abstain. The first keyword match otherwise wins, with a low-confidence default. Citations point to monthly records in data.json. See CONTRACT.md.",
   "default": {
     "id": "default",
     "kind": "low_confidence",
     "answer": {
-      "text": "I don't have enough in this dataset to answer that precisely. From what's here, the portfolio is mixed: a few markets are tracking below forecast while others are growing. Try asking about a specific market, region, or KPI.",
+      "text": "I don't have a matching answer for that question. Try the portfolio summary, Germany’s March dip, or a comparison of APAC and Europe.",
       "citations": [],
       "confidence": "low"
     }
   },
   "fixtures": [
     {
+      "id": "error",
+      "keywords": ["force error", "__error__", "trigger error"],
+      "kind": "error",
+      "answer": {
+        "text": "",
+        "citations": [],
+        "confidence": "low"
+      },
+      "error": "Simulated upstream failure: the model service timed out. Ask anything containing the phrase 'force error' to exercise your error state."
+    },
+    {
+      "id": "next-year",
+      "keywords": [
+        "next year",
+        "next quarter",
+        "next month",
+        "next week",
+        "tomorrow",
+        "will sales",
+        "predict",
+        "forecast for next",
+        "beyond the"
+      ],
+      "kind": "abstain",
+      "answer": {
+        "text": "I can’t answer that from these records. They cover June 2024 through May 2026 and include no projections beyond that range.",
+        "citations": [],
+        "confidence": "low"
+      }
+    },
+    {
       "id": "at-risk",
-      "keywords": ["at risk", "at-risk", "risk this quarter", "which markets", "markets to watch"],
+      "keywords": [
+        "at risk",
+        "at-risk",
+        "risk this quarter",
+        "which markets",
+        "markets to watch"
+      ],
       "kind": "normal",
       "answer": {
-        "text": "Three markets stand out as at risk. Germany is the clearest concern: it's below forecast and down year on year, with a sharp dip in March. Italy is tracking under its forecast on softening demand, and Brazil's growth has stalled near flat. The rest of the portfolio is on or near plan.",
+        "text": "For April and May 2026, the two available months of Q2, the portfolio was $121,110 above forecast. The May snapshot marks the United Kingdom, France, Italy and Brazil at risk. Germany and Spain are off track. These flags describe May only, and the records don’t establish causes.",
         "citations": [
-          {"marketId": "de", "period": "2026-05", "label": "Germany, latest period"},
-          {"marketId": "de", "period": "2026-03", "label": "Germany, March dip"},
-          {"marketId": "it", "period": "2026-05", "label": "Italy, latest period"},
-          {"marketId": "br", "period": "2026-05", "label": "Brazil, latest period"}
+          { "period": "2026-04" },
+          { "period": "2026-05" },
+          { "marketId": "gb", "period": "2026-05" },
+          { "marketId": "fr", "period": "2026-05" },
+          { "marketId": "it", "period": "2026-05" },
+          { "marketId": "br", "period": "2026-05" },
+          { "marketId": "de", "period": "2026-05" },
+          { "marketId": "es", "period": "2026-05" }
         ],
         "confidence": "high"
       }
@@ -30,77 +71,80 @@
       "keywords": ["germany", "german"],
       "kind": "normal",
       "answer": {
-        "text": "Germany's revenue fell in early 2026, with the steepest drop in March. The decline runs across the product portfolio there, and actuals came in well under forecast for those months, which is what pulled the market into off-track territory. It has steadied since, but is still tracking below the prior year.",
+        "text": "Germany’s revenue fell $452,949 from $1,664,879 in February to $1,211,930 in March 2026. All five products declined, and Veltrix fell $138,898. The sales records show the size of the decline but cannot establish why it happened.",
         "citations": [
-          {"marketId": "de", "period": "2026-02", "label": "Germany, Feb 2026"},
-          {"marketId": "de", "period": "2026-03", "label": "Germany, Mar 2026 (largest dip)"},
-          {"marketId": "de", "productId": "veltrix", "period": "2026-03", "label": "Veltrix in Germany, Mar 2026"}
+          { "marketId": "de", "period": "2026-02" },
+          { "marketId": "de", "period": "2026-03" },
+          { "marketId": "de", "productId": "veltrix", "period": "2026-03" }
         ],
         "confidence": "high"
       }
     },
     {
       "id": "apac-vs-europe",
-      "keywords": ["apac", "compare apac", "apac and europe", "europe and apac", "europe vs"],
+      "keywords": [
+        "apac",
+        "compare apac",
+        "apac and europe",
+        "europe and apac",
+        "europe vs"
+      ],
       "kind": "normal",
       "answer": {
-        "text": "APAC is outgrowing Europe this period. APAC's larger markets, China and Japan, are running ahead of forecast and posting strong year-on-year growth, while Europe is dragged down by Germany and Italy tracking under plan. On forecast attainment, APAC sits comfortably above 100% in aggregate; Europe is hovering just below.",
+        "text": "In May 2026, APAC grew 11.5% year over year and reached 104.9% of forecast. Europe grew 1.7% year over year and reached 95.4% of forecast. Both regions grew, but only APAC exceeded its target.",
         "citations": [
-          {"regionId": "apac", "period": "2026-05", "label": "APAC, latest period"},
-          {"marketId": "cn", "period": "2026-05", "label": "China"},
-          {"marketId": "jp", "period": "2026-05", "label": "Japan"},
-          {"regionId": "eu", "period": "2026-05", "label": "Europe, latest period"}
+          { "regionId": "apac", "period": "2026-05" },
+          { "regionId": "eu", "period": "2026-05" }
         ],
         "confidence": "medium"
       }
     },
     {
       "id": "forecast-miss",
-      "keywords": ["forecast miss", "driving the", "missing forecast", "under forecast", "forecast gap", "portfolio's forecast"],
+      "keywords": [
+        "forecast miss",
+        "driving the",
+        "missing forecast",
+        "under forecast",
+        "forecast gap",
+        "portfolio's forecast"
+      ],
       "kind": "low_confidence",
       "answer": {
-        "text": "The shortfall against forecast is concentrated in a few markets rather than being broad-based. Germany and Italy are the largest contributors, both running under plan, with Brazil adding a smaller drag. I can't fully attribute the gap from this data alone, since it doesn't break out the drivers behind each market's forecast, so treat this as directional.",
+        "text": "In May 2026, the portfolio finished $101,971 above forecast on $22,850,419 of revenue against a $22,748,448 target. The largest shortfalls were in Germany ($141,058 below), the United Kingdom ($117,597 below) and Italy ($61,722 below). Gains elsewhere offset these misses. The figures don’t tell us what caused them.",
         "citations": [
-          {"marketId": "de", "period": "2026-05", "label": "Germany"},
-          {"marketId": "it", "period": "2026-05", "label": "Italy"},
-          {"marketId": "br", "period": "2026-05", "label": "Brazil"}
+          { "period": "2026-05" },
+          { "marketId": "de", "period": "2026-05" },
+          { "marketId": "gb", "period": "2026-05" },
+          { "marketId": "it", "period": "2026-05" }
         ],
-        "confidence": "low"
-      }
-    },
-    {
-      "id": "next-year",
-      "keywords": ["next year", "will sales", "predict", "2027", "forecast for next", "beyond the"],
-      "kind": "abstain",
-      "answer": {
-        "text": "I can't answer that. The dataset only covers actuals and forecasts through the current horizon, which ends 2026-05, so I have no basis for projecting next year. If forward forecast data is loaded, I can summarise it.",
-        "citations": [],
         "confidence": "low"
       }
     },
     {
       "id": "summary-long",
-      "keywords": ["summary", "overview", "how is the portfolio", "portfolio health", "full picture", "give me a full"],
+      "keywords": [
+        "summary",
+        "overview",
+        "how is the portfolio",
+        "portfolio health",
+        "full picture",
+        "give me a full"
+      ],
       "kind": "normal",
       "answer": {
-        "text": "Here's the portfolio at a glance.\n\nOverall the book is mixed but broadly stable. Total revenue in the latest period is up against the prior year, carried by APAC and North America. North America remains the anchor: the United States is the single largest market and is tracking on plan, with Canada steady behind it.\n\nAPAC is the growth story. China and Japan are both well ahead of forecast and growing strongly year on year, and India is improving off a smaller base. Australia is roughly flat but on plan.\n\nEurope is the soft spot. Germany fell sharply in early 2026, worst in March, and is still below the prior year despite steadying; Italy is tracking under forecast; the United Kingdom, France, and Spain are close to plan. LATAM is split, with Mexico steady and Brazil's growth stalled.\n\nIn short: APAC and North America are doing the work, Europe is the drag, and the markets to watch are Germany, Italy, and Brazil. Ask me about any of them for the detail behind these numbers.",
+        "text": "In May 2026, portfolio revenue was $22,850,419, up 7.3% year over year and $101,971 above forecast.\n\nChina was the largest market at $3,776,883. The United States followed at $2,949,131.\n\nAPAC beat forecast by $440,302. North America added another $42,524 above forecast.\n\nEurope finished $341,426 below forecast despite growing year over year. LATAM also grew, but fell $39,429 short of forecast.",
         "citations": [
-          {"regionId": "na", "period": "2026-05", "label": "North America"},
-          {"regionId": "apac", "period": "2026-05", "label": "APAC"},
-          {"regionId": "eu", "period": "2026-05", "label": "Europe"},
-          {"marketId": "us", "period": "2026-05", "label": "United States"},
-          {"marketId": "cn", "period": "2026-05", "label": "China"},
-          {"marketId": "de", "period": "2026-03", "label": "Germany, March dip"}
+          { "period": "2026-05" },
+          { "marketId": "cn", "period": "2026-05" },
+          { "marketId": "us", "period": "2026-05" },
+          { "regionId": "apac", "period": "2026-05" },
+          { "regionId": "na", "period": "2026-05" },
+          { "regionId": "eu", "period": "2026-05" },
+          { "regionId": "latam", "period": "2026-05" }
         ],
         "confidence": "medium"
       }
-    },
-    {
-      "id": "error",
-      "keywords": ["force error", "__error__", "trigger error"],
-      "kind": "error",
-      "answer": {"text": "", "citations": [], "confidence": "low"},
-      "error": "Simulated upstream failure: the model service timed out. Ask anything containing the phrase 'force error' to exercise your error state."
     }
   ]
 }

@@ -10,7 +10,7 @@ even when the record covers a single product. The first month has no previous mo
 export { RecordFrame, BridgeFrame };
 
 import type { ReactNode } from "react";
-import { Frame } from "@desk/frame";
+import { Frame, StatusMark } from "@desk/frame";
 import { useView } from "@desk/use-view";
 import { Database } from "@ui/icons";
 import type {
@@ -88,6 +88,21 @@ function RecordFrame({
           </Figure>
         )}
       </dl>
+      {source && (
+        <div className="mx-3 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-2 pb-1 text-xs text-ink-2">
+          <span>
+            Year over year <strong>{percent(model.growth, true)}</strong>
+          </span>
+          <span>
+            Forecast attainment <strong>{percent(model.attainment)}</strong>
+          </span>
+          {model.status && (
+            <span className="inline-flex gap-1.5">
+              Snapshot <StatusMark status={model.status} />
+            </span>
+          )}
+        </div>
+      )}
       {source && (
         <p className="mx-3 mt-1 mb-2 border-t border-dashed border-line-strong pt-3 text-xs text-muted">
           {model.scopeName} · {formatPeriod(model.period)} · {count(model.rows)}{" "}

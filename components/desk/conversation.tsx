@@ -106,9 +106,11 @@ function Conversation({
                 Ask about revenue, forecast and growth
               </h3>
               <p className="mt-2 text-ink-2">
-                Answers cite sales records from {formatPeriodLong(PERIODS[0])}{" "}
-                to {formatPeriodLong(LATEST_PERIOD)}. Select a number to bring
-                that record into focus.
+                This demo matches your question to prepared answers. Dashboard
+                filters don’t change them. Records cover{" "}
+                {formatPeriodLong(PERIODS[0])} to{" "}
+                {formatPeriodLong(LATEST_PERIOD)}. Select a number to inspect
+                its source.
               </p>
             </div>
           )}
@@ -161,7 +163,7 @@ function Conversation({
             enterKeyHint="send"
             aria-label="Ask the copilot"
             aria-describedby={offer ? "copilot-offer" : undefined}
-            placeholder={offer ? "" : `Ask about ${scope}`}
+            placeholder={offer ? "" : "Ask a question"}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={keyDown}
@@ -198,10 +200,15 @@ function Conversation({
           )}
         </div>
         <div className="flex items-center justify-between gap-2 pt-1 pl-2">
-          <span className="inline-flex min-w-0 items-center gap-1 truncate text-xs text-muted">
-            <Database size={14} aria-hidden />
-            {scope} · {formatPeriod(view.period)}
-          </span>
+          <div className="min-w-0 text-xs text-muted">
+            <div className="flex items-center gap-1">
+              <Database size={14} aria-hidden className="shrink-0" />
+              <span className="truncate">
+                Dashboard · {scope} · {formatPeriod(view.period)}
+              </span>
+            </div>
+            Only your question is sent.
+          </div>
           <button
             type="submit"
             aria-label={busy ? "Stop generating" : "Send question"}
