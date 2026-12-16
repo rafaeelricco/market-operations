@@ -10,7 +10,7 @@ export default defineConfig({
       "@lib": fileURLToPath(new URL("./lib", import.meta.url)),
       "@domain": fileURLToPath(new URL("./domain", import.meta.url)),
       "@server": fileURLToPath(new URL("./server", import.meta.url)),
-      "@api": fileURLToPath(new URL("./api", import.meta.url)),
+      "@api": fileURLToPath(new URL("./src/api", import.meta.url)),
       "@desk": fileURLToPath(new URL("./components/desk", import.meta.url)),
       "@ui": fileURLToPath(new URL("./components/ui", import.meta.url)),
       "@": fileURLToPath(new URL(".", import.meta.url)),

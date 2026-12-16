@@ -1,13 +1,13 @@
 # Stream
 
-The [wire contract](../../../../CONTRACT.md) and [chat schemas](../../../../api/chat.ts) define
+The [wire contract](../../../../CONTRACT.md) and [chat schemas](../../../../src/api/chat.ts) define
 `POST /api/chat`. Reuse `chatRequest`, `chatEvent`, `doneEvent` and the inferred `ChatEvent`. When changing
 the contract, check both the [route](../../../../app/api/chat/route.ts) and the reader.
 
 ## State
 
 [domain/chat.ts](../../../../domain/chat.ts) owns the thread, the pure `chatStep(state, input)`
-transition. [The reader](../../../../api/read-chat.ts) owns transport and decoding. [Desk](../../../../components/desk/desk.tsx) calls
+transition. [The reader](../../../../src/api/read-chat.ts) owns transport and decoding. [Desk](../../../../components/desk/desk.tsx) calls
 [useCopilot](../../../../components/desk/use-copilot.ts) once to own the reducer and active read.
 [Conversation](../../../../components/desk/conversation.tsx) renders the thread and dispatches actions through the hook.
 Closing the panel leaves the conversation mounted. Stop, reset and unmount have separate semantics.

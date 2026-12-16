@@ -23,7 +23,7 @@ Use `Failure<"network">` for a cause without a payload. See [errors](errors.md) 
 
 [`Result<E, T>`](../../../../lib/result.ts) is either `{ ok: true, value: T }` or `{ ok: false, error: E }`.
 `andThen(result, next)` passes success to another fallible decision and preserves the first error.
-The [chat reader](../../../../api/read-chat.ts) uses it to decode and validate frames.
+The [chat reader](../../../../src/api/read-chat.ts) uses it to decode and validate frames.
 
 ## Future
 

@@ -26,7 +26,7 @@
       "@lib/*": ["./lib/*"],
       "@domain/*": ["./domain/*"],
       "@server/*": ["./server/*"],
-      "@api/*": ["./api/*"],
+      "@api/*": ["./src/api/*"],
       "@desk/*": ["./components/desk/*"],
       "@ui/*": ["./components/ui/*"]
     },

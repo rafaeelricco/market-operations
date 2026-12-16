@@ -4,7 +4,7 @@ A reader should understand the module's role and execution before reaching its e
 
 ## Where
 
-Give every TypeScript and JavaScript source module in `app/`, `components/`, `api/`, `server/`, `domain/` and `lib/` a header. The app entry, tests and files outside these source folders may omit the header.
+Give every TypeScript and JavaScript source module in `app/`, `components/`, `src/api/`, `server/`, `domain/` and `lib/` a header. The app entry, tests and files outside these source folders may omit the header.
 
 The header is the only prose comment in project JavaScript and TypeScript. This includes declarations,
 tests, tools, configuration, prototypes and embedded scripts. Preserve upstream attribution and functional

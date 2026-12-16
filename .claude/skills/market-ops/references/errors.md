@@ -19,7 +19,7 @@ Treat caught values as `unknown`. Limit each catch to the platform or library ca
 documented failure there and let programming errors surface. Keep pure decisions and result-returning parsers
 outside the catch.
 
-- [`jsonOf`](../../../../api/read-chat.ts) wraps `JSON.parse`. `eventOf` then validates the decoded value with
+- [`jsonOf`](../../../../src/api/read-chat.ts) wraps `JSON.parse`. `eventOf` then validates the decoded value with
   `chatEvent.safeParse`. A malformed frame ends the read. Skipping it could silently remove part of the answer.
 - When a promise rejection or async iterator can carry a typed failure, decode the value at the receiving
   [edge](edge.md). One adapter handles the feature's known failure shape, the library's documented errors
@@ -29,7 +29,7 @@ outside the catch.
 ## Chat boundaries
 
 Preserve the [wire contract](../../../../CONTRACT.md). Distinguish transport failure from a valid event that
-reports a failed answer. [`readChat`](../../../../api/read-chat.ts) and [`chatStep`](../../../../domain/chat.ts) handle different parts of the flow.
+reports a failed answer. [`readChat`](../../../../src/api/read-chat.ts) and [`chatStep`](../../../../domain/chat.ts) handle different parts of the flow.
 
 | Input                                                               | Outcome                                                                                                            |
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
