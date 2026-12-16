@@ -12,56 +12,41 @@ import {
   windowTotals,
   type Mover,
 } from "@server/overview";
-import { viewOf } from "@desk/query";
-import type { View } from "@domain/view";
-
-const may: View = viewOf({
-  market: null,
-  region: null,
-  product: null,
-  period: "2026-05",
-  months: 12,
-  from: null,
-  mode: "executive",
-  metric: "attainment",
-  compare: null,
-  compare2: null,
-  search: "",
-  show: null,
-  sort: null,
-  evidence: false,
-});
-const germanyMarch: View = {
-  ...may,
-  place: { type: "market", id: "de" },
-  period: "2026-03",
-};
+import { germanyMarch, mayPortfolio } from "@/tests/views";
 
 describe("kpisModel", () => {
-  test("May 2026 portfolio figures name their comparisons", () => {
-    const kpis = kpisModel(may);
-    expect(kpis.revenue.actual).toBe(22850419);
-    expect(kpis.revenue.change).toEqual({
+  test("May revenue compares with April and selects the latest point", () => {
+    const { revenue, sparkSelected } = kpisModel(mayPortfolio);
+    expect(revenue.actual).toBe(22_850_419);
+    expect(revenue.change).toEqual({
       type: "previous",
       period: "2026-04",
-      delta: 765073,
+      delta: 765_073,
     });
-    expect(kpis.attainment.gap).toBe(101971);
-    expect(compact(kpis.attainment.gap, true)).toBe("+$102K");
-    expect(kpis.attainment.attainment).toBeCloseTo(100.45, 2);
-    expect(kpis.growth.growth).toBeCloseTo(7.31, 2);
-    expect(kpis.growth.priorYear).toBe(21294644);
-    expect(kpis.growth.movers).toMatchObject([
+    expect(revenue.spark).toHaveLength(12);
+    expect(sparkSelected).toBe(11);
+  });
+
+  test("May revenue beats forecast by $101,971", () => {
+    const { attainment, gap } = kpisModel(mayPortfolio).attainment;
+    expect(gap).toBe(101_971);
+    expect(compact(gap, true)).toBe("+$102K");
+    expect(attainment).toBeCloseTo(100.45, 2);
+  });
+
+  test("May growth uses prior-year revenue and ranks market movers", () => {
+    const { growth, priorYear, movers } = kpisModel(mayPortfolio).growth;
+    expect(growth).toBeCloseTo(7.31, 2);
+    expect(priorYear).toBe(21_294_644);
+    expect(movers).toMatchObject([
       { type: "market", id: "cn" },
       { type: "market", id: "fr" },
       { type: "market", id: "ca" },
     ]);
-    expect(kpis.revenue.spark).toHaveLength(12);
-    expect(kpis.sparkSelected).toBe(11);
   });
 
-  test("May 2026 all products reads the snapshot statuses, worst first", () => {
-    const { attention } = kpisModel(may);
+  test("the May portfolio lists snapshot statuses worst first", () => {
+    const { attention } = kpisModel(mayPortfolio);
     expect(attention).toMatchObject({
       type: "snapshot",
       count: 6,
@@ -76,13 +61,11 @@ describe("kpisModel", () => {
     ]);
   });
 
-  test("a product filter or another month leaves the snapshot for plan attainment", () => {
-    expect(kpisModel({ ...may, product: "veltrix" }).attention.type).toBe(
-      "plan",
-    );
-    expect(kpisModel({ ...may, period: "2026-03" }).attention.type).toBe(
-      "plan",
-    );
+  test("filtering by product or changing the month uses plan attainment", () => {
+    const veltrix = kpisModel({ ...mayPortfolio, product: "veltrix" });
+    const march = kpisModel({ ...mayPortfolio, period: "2026-03" });
+    expect(veltrix.attention.type).toBe("plan");
+    expect(march.attention.type).toBe("plan");
   });
 
   test("inside one market the card counts products below forecast", () => {
@@ -92,6 +75,9 @@ describe("kpisModel", () => {
       of: 5,
       market: "Germany",
     });
+  });
+
+  test("a single market ranks its products by growth swings", () => {
     expect(kpisModel(germanyMarch).growth.movers).toMatchObject([
       { type: "product", id: "zephyra" },
       { type: "product", id: "calyx" },
@@ -101,7 +87,7 @@ describe("kpisModel", () => {
 
   test("regional movers use the selected month and product", () => {
     const { growth } = kpisModel({
-      ...may,
+      ...mayPortfolio,
       place: { type: "region", id: "eu" },
       period: "2026-03",
       product: "veltrix",
@@ -113,16 +99,15 @@ describe("kpisModel", () => {
 
   test("a small region never borrows movers from elsewhere", () => {
     const { growth } = kpisModel({
-      ...may,
+      ...mayPortfolio,
       place: { type: "region", id: "na" },
     });
     expect(growth.movers.map((mover) => mover.id)).toEqual(["ca", "us"]);
   });
 
   test("the first month has no previous-month change", () => {
-    expect(kpisModel({ ...may, period: "2024-06" }).revenue.change).toEqual({
-      type: "first",
-    });
+    const { revenue } = kpisModel({ ...mayPortfolio, period: "2024-06" });
+    expect(revenue.change).toEqual({ type: "first" });
   });
 });
 
@@ -162,13 +147,13 @@ describe("revenueModel", () => {
     expect(revenue.points[0]?.period).toBe("2025-06");
     expect(revenue.points[revenue.selectedIndex]).toMatchObject({
       period: "2026-03",
-      actual: 1211930,
-      forecast: 1314025,
-      priorYear: 1757641,
-      gap: -102095,
+      actual: 1_211_930,
+      forecast: 1_314_025,
+      priorYear: 1_757_641,
+      gap: -102_095,
     });
-    expect(revenue.totals.actual).toBe(21732261);
-    expect(revenue.totals.gap).toBe(-1897756);
+    expect(revenue.totals.actual).toBe(21_732_261);
+    expect(revenue.totals.gap).toBe(-1_897_756);
   });
 
   test("window growth sums dollars before the ratio", () => {
@@ -189,34 +174,34 @@ describe("revenueModel", () => {
 
 describe("productsModel", () => {
   test("only evidence uses exact product figures", () => {
-    expect(productsModel(may).exact).toBe(false);
-    expect(productsModel({ ...may, evidence: true }).exact).toBe(true);
+    expect(productsModel(mayPortfolio).exact).toBe(false);
+    expect(productsModel({ ...mayPortfolio, evidence: true }).exact).toBe(true);
   });
 
   test("shares sum to 100 and the leader fills the bar", () => {
-    for (const view of [may, germanyMarch]) {
+    for (const view of [mayPortfolio, germanyMarch]) {
       const { rows } = productsModel(view);
       expect(rows.reduce((total, row) => total + row.share, 0)).toBeCloseTo(
         100,
         9,
       );
       expect(rows[0]?.bar).toBe(100);
-      expect(rows.map((row) => row.actual)).toEqual(
-        [...rows.map((row) => row.actual)].sort((a, b) => b - a),
-      );
+      const revenues = rows.map((row) => row.actual);
+      expect(revenues).toEqual(revenues.toSorted((a, b) => b - a));
     }
   });
 });
 
 describe("marketStatusOf", () => {
   test("the latest portfolio uses catalog status even above forecast", () => {
-    const status = marketStatusOf(may, "at_risk", 101);
+    const status = marketStatusOf(mayPortfolio, "at_risk", 101);
     expect(status).toEqual({ type: "snapshot", status: "at_risk" });
     expect(isFlagged(status)).toBe(true);
   });
 
   test("other months and filtered products use unrounded attainment", () => {
-    for (const scope of [germanyMarch, { ...may, product: "calyx" } as const]) {
+    const calyx = { ...mayPortfolio, product: "calyx" } as const;
+    for (const scope of [germanyMarch, calyx]) {
       const below = marketStatusOf(scope, "on_track", 99.99);
       const met = marketStatusOf(scope, "off_track", 100);
       expect(below).toEqual({ type: "plan", met: false });
@@ -229,7 +214,7 @@ describe("marketStatusOf", () => {
 
 describe("marketsModel", () => {
   test("a product filter excludes market share and snapshot status", () => {
-    const markets = marketsModel({ ...may, product: "calyx" });
+    const markets = marketsModel({ ...mayPortfolio, product: "calyx" });
     expect(markets.snapshot).toBe(false);
     for (const row of markets.rows) {
       expect(row.status).toEqual({ type: "plan", met: row.attainment >= 100 });
@@ -249,18 +234,17 @@ describe("marketsModel", () => {
       "it",
       "es",
     ]);
-    expect(
-      markets.rows.every(
-        (row) => row.marketShare === null && row.spark.length === 12,
-      ),
-    ).toBe(true);
+    for (const row of markets.rows) {
+      expect(row.marketShare).toBeNull();
+      expect(row.spark).toHaveLength(12);
+    }
     expect(markets.rows.find((row) => row.id === "es")).toMatchObject({
       status: { type: "plan", met: true },
     });
   });
 
   test("the May 2026 snapshot carries status and market share", () => {
-    const markets = marketsModel(may);
+    const markets = marketsModel(mayPortfolio);
     expect(markets.rows).toHaveLength(13);
     expect(markets.rows.find((row) => row.id === "de")).toMatchObject({
       marketShare: 8.9,

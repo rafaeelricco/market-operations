@@ -29,15 +29,17 @@ test("LATAM starts with its peers and a phone can add a distinct third market", 
   ).toHaveCount(0);
   await expect(page.getByLabel("Region or market")).toHaveValue("latam");
   await expect(rows).toHaveText(["Brazil", "Mexico"]);
-  const fits = await frame.evaluate((section) => {
+  const clipped = await frame.evaluate((section) => {
     const bounds = section.getBoundingClientRect();
     const elements = section.querySelectorAll("button, select, svg text");
-    return [...elements].every((node) => {
-      const rect = node.getBoundingClientRect();
-      return rect.left >= bounds.left && rect.right <= bounds.right;
-    });
+    return [...elements]
+      .filter((node) => {
+        const rect = node.getBoundingClientRect();
+        return rect.left < bounds.left || rect.right > bounds.right;
+      })
+      .map((node) => node.getAttribute("aria-label") ?? node.textContent);
   });
-  expect(fits).toBe(true);
+  expect(clipped).toEqual([]);
   await page.reload();
   await expect(third).toHaveValue("gb");
   await frame.getByRole("button", { name: "Remove comparison" }).click();

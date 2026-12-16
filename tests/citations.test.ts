@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import fixtures from "@/fixtures.json";
+import { fixtureById } from "@/tests/chat-fixtures";
 import { catalog } from "@server/catalog";
 import {
   type Citation,
@@ -17,11 +18,6 @@ import {
 
 const evidence = (citations: Citation[]): Evidence[] =>
   citations.map((c, i) => evidenceOf(c, i + 1, catalog));
-const answerOf = (id: string) => {
-  const found = fixtures.fixtures.find((f) => f.id === id);
-  if (!found || !("answer" in found)) throw new Error(`fixture ${id} missing`);
-  return found.answer;
-};
 
 describe("evidenceOf", () => {
   test("resolves a market and month", () => {
@@ -54,9 +50,9 @@ describe("evidenceOf", () => {
 
   test("a market wins over its own region", () => {
     const source = evidenceOf({ marketId: "de", regionId: "eu" }, 1, catalog);
-    expect(source.type === "resolved" && source.scope.place).toEqual({
-      type: "market",
-      id: "de",
+    expect(source).toMatchObject({
+      type: "resolved",
+      scope: { place: { type: "market", id: "de" } },
     });
   });
 
@@ -66,7 +62,11 @@ describe("evidenceOf", () => {
       1,
       catalog,
     );
-    expect(source.type === "resolved" && source.label).toBe("APAC · May 2026");
+    expect(source).toMatchObject({
+      type: "resolved",
+      scope: { place: { type: "region", id: "apac" } },
+      label: "APAC · May 2026",
+    });
   });
 
   test.each<[string, Citation]>([
@@ -107,7 +107,7 @@ describe("evidenceOf", () => {
     const citations = [
       ...fixtures.fixtures,
       fixtures.default,
-    ].flatMap<Citation>((f) => ("answer" in f ? f.answer.citations : []));
+    ].flatMap<Citation>((fixture) => fixture.answer.citations);
     expect(citations.length).toBeGreaterThan(0);
     expect(
       evidence(citations).filter((source) => source.type === "unresolved"),
@@ -117,7 +117,7 @@ describe("evidenceOf", () => {
 
 describe("attachCitations", () => {
   test("places the Germany sources on the sentences that name them", () => {
-    const { text, citations } = answerOf("germany-dip");
+    const { text, citations } = fixtureById("germany-dip").answer;
     const sources = evidence(citations);
     const paragraphs = attachCitations(text, sources, catalog);
     expect(
@@ -165,13 +165,15 @@ describe("attachCitations", () => {
   });
 
   test("the quarterly totals and two groups of flags each link to their own records", () => {
-    const { text, citations } = answerOf("at-risk");
+    const { text, citations } = fixtureById("at-risk").answer;
     const sources = evidence(citations);
-    expect(
-      attachCitations(text, sources, catalog)[0]?.sentences.map(
-        (s) => s.sources,
-      ),
-    ).toEqual([sources.slice(0, 2), sources.slice(2, 6), sources.slice(6), []]);
+    const paragraphs = attachCitations(text, sources, catalog);
+    expect(paragraphs[0]?.sentences.map((s) => s.sources)).toEqual([
+      sources.slice(0, 2),
+      sources.slice(2, 6),
+      sources.slice(6),
+      [],
+    ]);
   });
 
   test("matches a short month name as a whole word only", () => {
@@ -221,27 +223,23 @@ describe("attachCitations", () => {
 
 describe("evidenceScope", () => {
   test("one place over two months", () => {
-    expect(
-      evidenceScope(evidence(answerOf("germany-dip").citations), catalog),
-    ).toBe("Germany · Feb – Mar 2026");
+    const sources = evidence(fixtureById("germany-dip").answer.citations);
+    expect(evidenceScope(sources, catalog)).toBe("Germany · Feb – Mar 2026");
   });
 
   test("several places", () => {
-    expect(
-      evidenceScope(evidence(answerOf("at-risk").citations), catalog),
-    ).toBe("7 places · Apr – May 2026");
+    const sources = evidence(fixtureById("at-risk").answer.citations);
+    expect(evidenceScope(sources, catalog)).toBe("7 places · Apr – May 2026");
   });
 
   test("a range across years keeps both years", () => {
-    expect(
-      evidenceScope(
-        evidence([
-          { marketId: "de", period: "2025-12" },
-          { marketId: "de", period: "2026-02" },
-        ]),
-        catalog,
-      ),
-    ).toBe("Germany · Dec 2025 – Feb 2026");
+    const sources = evidence([
+      { marketId: "de", period: "2025-12" },
+      { marketId: "de", period: "2026-02" },
+    ]);
+    expect(evidenceScope(sources, catalog)).toBe(
+      "Germany · Dec 2025 – Feb 2026",
+    );
   });
 
   test("nothing resolved", () => {
@@ -251,6 +249,8 @@ describe("evidenceScope", () => {
 });
 
 describe("questions", () => {
+  const portfolio = { type: "portfolio" } as const;
+
   test("only markets with a dedicated answer offer Explain", () => {
     expect(explainQuestion(catalog.markets.de)).toBe(GERMANY_DIP_QUESTION);
     for (const market of Object.values(catalog.markets)) {
@@ -258,8 +258,7 @@ describe("questions", () => {
     }
   });
 
-  test("suggestions use supported, unasked questions in the current context", () => {
-    const portfolio = { type: "portfolio" } as const;
+  test("only Germany and portfolio views suggest the Germany question", () => {
     const italy = suggestions([], { type: "market", id: "it" });
     expect(italy[0]).toBe("Give me a portfolio summary");
     expect(italy).not.toContain(GERMANY_DIP_QUESTION);
@@ -267,14 +266,16 @@ describe("questions", () => {
       GERMANY_DIP_QUESTION,
     );
     expect(suggestions([], portfolio)[0]).toBe(GERMANY_DIP_QUESTION);
+  });
+
+  test("suggestions skip questions already asked", () => {
     expect(suggestions([GERMANY_DIP_QUESTION], portfolio)[0]).toBe(STARTERS[1]);
     expect(suggestions(STARTERS, portfolio)).toEqual([]);
-    for (const question of STARTERS) {
-      expect(
-        fixtures.fixtures.some(({ keywords }) =>
-          keywords.some((word) => question.toLowerCase().includes(word)),
-        ),
-      ).toBe(true);
-    }
+  });
+
+  test.each(STARTERS)("a fixture supports %s", (question) => {
+    const keywords = fixtures.fixtures.flatMap((fixture) => fixture.keywords);
+    const asked = question.toLowerCase();
+    expect(keywords.some((word) => asked.includes(word))).toBe(true);
   });
 });

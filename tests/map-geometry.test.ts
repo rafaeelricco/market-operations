@@ -44,10 +44,14 @@ describe("frames", () => {
   );
 
   test("the projection fits the frame, centred", () => {
-    const p = projectionOf({ x: 100, y: 50, w: 200, h: 100 }, 400, 400);
-    expect(p.scale).toBe(2);
-    expect(project(p, [100, 50])).toEqual({ x: 0, y: 100 });
-    expect(project(p, [300, 150])).toEqual({ x: 400, y: 300 });
+    const projection = projectionOf(
+      { x: 100, y: 50, w: 200, h: 100 },
+      400,
+      400,
+    );
+    expect(projection.scale).toBe(2);
+    expect(project(projection, [100, 50])).toEqual({ x: 0, y: 100 });
+    expect(project(projection, [300, 150])).toEqual({ x: 400, y: 300 });
   });
 
   test.each([
@@ -59,13 +63,14 @@ describe("frames", () => {
     "all market anchors fit both the world and regional frames at %i × %i",
     (width, height) => {
       for (const id of MARKET_IDS) {
-        for (const frame of [FRAMES.world, FRAMES[regionOf(id)]]) {
-          const projection = projectionOf(frame, width, height);
+        for (const frame of ["world", regionOf(id)] as const) {
+          const projection = projectionOf(FRAMES[frame], width, height);
           const { x, y } = project(projection, world.markets[id].anchor);
-          expect(x).toBeGreaterThan(0);
-          expect(x).toBeLessThan(width);
-          expect(y).toBeGreaterThan(0);
-          expect(y).toBeLessThan(height);
+          const label = `${id} on the ${frame} map`;
+          expect(x, label).toBeGreaterThan(0);
+          expect(x, label).toBeLessThan(width);
+          expect(y, label).toBeGreaterThan(0);
+          expect(y, label).toBeLessThan(height);
         }
       }
     },
@@ -92,7 +97,7 @@ describe("frames", () => {
 });
 
 describe("bins", () => {
-  test("attainment reads against plan, growth against flat", () => {
+  test("map bins center attainment on 100% and growth on zero", () => {
     expect([90, 97, 100, 103, 110].map((v) => mapBin(v, "attainment"))).toEqual(
       [0, 1, 2, 3, 4],
     );

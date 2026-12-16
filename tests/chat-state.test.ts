@@ -183,7 +183,7 @@ describe("chatStep", () => {
     });
   });
 
-  test("only the active run accepts events, even for identical questions", () => {
+  describe("run identity", () => {
     const retry = chatStep(writing, { type: "ask", run: 2, question: "Why?" });
     const stopped = chatStep(writing, { type: "stop", run: 1 });
     const answered = chatStep(writing, {
@@ -199,11 +199,23 @@ describe("chatStep", () => {
       { type: "ended", run: 1, failure: null },
       { type: "stop", run: 1 },
     ];
-    for (const state of [EMPTY_CHAT, retry, stopped, answered, failed]) {
-      for (const input of stale) expect(chatStep(state, input)).toBe(state);
-    }
-    const token = chatInputOf({ type: "token", value: "new" }, 2, catalog);
-    expect(chatStep(retry, token).active?.text).toBe("new");
+
+    test.each<[string, ChatState]>([
+      ["empty", EMPTY_CHAT],
+      ["retrying the same question", retry],
+      ["stopped", stopped],
+      ["answered", answered],
+      ["failed", failed],
+    ])("ignores events from run 1 when %s", (_, state) => {
+      for (const input of stale) {
+        expect(chatStep(state, input), input.type).toBe(state);
+      }
+    });
+
+    test("accepts tokens for the new run of the same question", () => {
+      const token = chatInputOf({ type: "token", value: "new" }, 2, catalog);
+      expect(chatStep(retry, token).active?.text).toBe("new");
+    });
   });
 
   test("reset clears both history and the active turn", () => {
@@ -215,27 +227,21 @@ describe("chatStep", () => {
 });
 
 describe("failures", () => {
-  const all: ChatFailure[] = [
-    failure("rejected", { status: 400 }),
-    failure("server", { message: "Model timed out" }),
-    failure("answer_failed"),
-    failure("malformed"),
-    failure("cut_off"),
-    failure("network"),
-  ];
+  const serverError = failure("server", { message: "Model timed out" });
 
-  test("each has a message; the server one is shown as given", () => {
-    all.forEach((reason) => expect(failureMessage(reason)).not.toBe(""));
-    expect(
-      failureMessage(failure("server", { message: "Model timed out" })),
-    ).toBe("Model timed out");
+  test.each<[ChatFailure, boolean]>([
+    [failure("rejected", { status: 400 }), false],
+    [serverError, true],
+    [failure("answer_failed"), false],
+    [failure("malformed"), false],
+    [failure("cut_off"), true],
+    [failure("network"), true],
+  ])("%j has a message and retry is %s", (reason, retryable) => {
+    expect(failureMessage(reason)).not.toBe("");
+    expect(canRetry(reason)).toBe(retryable);
   });
 
-  test("retry only where it may help", () => {
-    expect(all.filter(canRetry).map((reason) => reason.type)).toEqual([
-      "server",
-      "cut_off",
-      "network",
-    ]);
+  test("shows the server message as given", () => {
+    expect(failureMessage(serverError)).toBe("Model timed out");
   });
 });

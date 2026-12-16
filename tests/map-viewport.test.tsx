@@ -53,7 +53,7 @@ afterEach(() => {
 
 const plot = () => screen.getByRole("group", { name: / map,/ });
 const markets = () => within(plot()).getAllByRole("button");
-const stop = () => plot().querySelectorAll('[tabindex="0"]');
+const tabStops = () => plot().querySelectorAll('[tabindex="0"]');
 
 test("all thirteen markets have named country shapes before the first measurement", () => {
   const markup = renderToString(map());
@@ -64,8 +64,8 @@ test("all thirteen markets have named country shapes before the first measuremen
   expect(plot()).toHaveAccessibleDescription(
     /13 markets, from 92.2% in Germany to 106.6% in China.*arrow keys/,
   );
-  expect(stop()).toHaveLength(1);
-  expect(stop()[0]).toHaveAttribute("d", world.markets.de.d);
+  expect(tabStops()).toHaveLength(1);
+  expect(tabStops()[0]).toHaveAttribute("d", world.markets.de.d);
   observer.resize(0);
   observer.resize(1);
   expect(markets()).toHaveLength(13);
@@ -98,8 +98,8 @@ test("regional and compact changes preserve the focused country and its measured
   rerender(map("?market=it", true));
   expect(italy).toHaveFocus();
   expect(italy).toHaveAttribute("aria-pressed", "true");
-  expect(stop()).toHaveLength(1);
-  expect(stop()[0]).toBe(italy);
+  expect(tabStops()).toHaveLength(1);
+  expect(tabStops()[0]).toBe(italy);
   expect(markets()).toHaveLength(5);
   expect(plot()).toHaveAttribute("viewBox", "0 0 410 212");
   expect(italy.parentElement?.getAttribute("transform")).not.toBe(projection);
@@ -119,7 +119,7 @@ test("a detached plot ignores late sizes after the board remounts", () => {
   observer.resize(380, 214);
   first.resize(500, 300);
   expect(plot()).toHaveAttribute("viewBox", "0 0 380 214");
-  expect(stop()[0]).toHaveAccessibleName(/^Germany,/);
+  expect(tabStops()[0]).toHaveAccessibleName(/^Germany,/);
 });
 
 test("a regional growth map labels only its peers and replaces a pointer preview on keyboard focus", async () => {

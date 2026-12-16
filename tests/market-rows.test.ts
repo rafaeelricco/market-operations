@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import type { MarketShow } from "@domain/view";
 import type { MarketRow } from "@server/overview";
 import {
   DEFAULT_SORT,
@@ -25,62 +26,45 @@ const row = (id: MarketRow["id"], name: string, gap: number): MarketRow => ({
   spark: [],
   status: { type: "plan", met: gap >= 0 },
 });
-const rows = [
-  row("de", "Germany", -50),
-  row("fr", "France", -10),
-  row("es", "Spain", 20),
-];
+const france = row("fr", "France", -10);
+const spain = row("es", "Spain", 20);
+const germany = row("de", "Germany", -50);
+const rows = [france, spain, germany];
+
+const ids = (markets: MarketRow[]) => markets.map((market) => market.id);
 
 describe("visibleRows", () => {
-  test("the watchlist keeps flagged markets, worst gap first by default", () => {
-    expect(
-      visibleRows(rows, {
-        show: "Watchlist",
-        query: "",
-        sort: DEFAULT_SORT,
-      }).map((r) => r.id),
-    ).toEqual(["de", "fr"]);
+  const matches = (query: string, show: MarketShow = "All") =>
+    ids(visibleRows(rows, { show, query, sort: DEFAULT_SORT }));
+
+  test("the watchlist keeps flagged markets, worst gap first", () => {
+    expect(matches("", "Watchlist")).toEqual(["de", "fr"]);
+    expect(matches("spain", "Watchlist")).toEqual([]);
   });
 
-  test("search matches the name or ISO code, ignoring case and spaces", () => {
-    expect(
-      visibleRows(rows, {
-        show: "All",
-        query: " spa ",
-        sort: DEFAULT_SORT,
-      }).map((r) => r.id),
-    ).toEqual(["es"]);
-    expect(
-      visibleRows(rows, { show: "All", query: "fr", sort: DEFAULT_SORT }).map(
-        (r) => r.id,
-      ),
-    ).toEqual(["fr"]);
-    expect(
-      visibleRows(rows, {
-        show: "Watchlist",
-        query: "spain",
-        sort: DEFAULT_SORT,
-      }),
-    ).toEqual([]);
+  test("search ignores case and surrounding spaces in market names", () => {
+    expect(matches(" spa ")).toEqual(["es"]);
   });
 
-  test("sorts by name or figure in either direction without touching the input", () => {
-    const copy = [...rows];
-    expect(
-      visibleRows(rows, {
-        show: "All",
-        query: "",
-        sort: { key: "name", direction: "ascending" },
-      }).map((r) => r.id),
-    ).toEqual(["fr", "de", "es"]);
-    expect(
-      visibleRows(rows, {
-        show: "All",
-        query: "",
-        sort: { key: "gap", direction: "descending" },
-      }).map((r) => r.id),
-    ).toEqual(["es", "fr", "de"]);
-    expect(rows).toEqual(copy);
+  test("an ISO code matches even when absent from the market name", () => {
+    expect(matches("DE")).toEqual(["de"]);
+  });
+
+  test("sorting by name or gap leaves the input order intact", () => {
+    const all = { show: "All", query: "" } as const;
+    const byName = { key: "name", direction: "ascending" } as const;
+    const byGap = { key: "gap", direction: "descending" } as const;
+    expect(ids(visibleRows(rows, { ...all, sort: byName }))).toEqual([
+      "fr",
+      "de",
+      "es",
+    ]);
+    expect(ids(visibleRows(rows, { ...all, sort: byGap }))).toEqual([
+      "es",
+      "fr",
+      "de",
+    ]);
+    expect(rows).toEqual([france, spain, germany]);
   });
 });
 
@@ -104,29 +88,28 @@ describe("nextMarketSort", () => {
 describe("effectiveMarketSort", () => {
   test("share sorting follows the column and preserves a measured zero", () => {
     const requested = nextMarketSort(DEFAULT_SORT, "marketShare");
-    const snapshots = rows.map((row, index): MarketRow => ({
-      ...row,
-      status: { type: "snapshot", status: "on_track" },
-      marketShare: index * 2,
-    }));
+    const status = { type: "snapshot", status: "on_track" } as const;
+    const snapshots = [
+      { ...france, status, marketShare: 2 },
+      { ...spain, status, marketShare: 4 },
+      { ...germany, status, marketShare: 0 },
+    ];
     const sort = effectiveMarketSort(requested, marketColumns(true, true));
     expect(sort).toEqual(requested);
-    expect(
-      visibleRows(snapshots, { show: "All", query: "", sort }).map(
-        (row) => row.id,
-      ),
-    ).toEqual(["es", "fr", "de"]);
+    const sorted = visibleRows(snapshots, { show: "All", query: "", sort });
+    expect(ids(sorted)).toEqual(["es", "fr", "de"]);
+  });
+
+  test("a hidden market share column falls back to gap sorting", () => {
+    const requested = nextMarketSort(DEFAULT_SORT, "marketShare");
     for (const columns of [
       marketColumns(true, false),
       marketColumns(false, true),
     ]) {
-      const fallback = effectiveMarketSort(requested, columns);
-      expect(fallback).toEqual(DEFAULT_SORT);
-      expect(
-        visibleRows(rows, { show: "All", query: "a", sort: fallback }).map(
-          (row) => row.id,
-        ),
-      ).toEqual(["de", "fr", "es"]);
+      const sort = effectiveMarketSort(requested, columns);
+      expect(sort).toEqual(DEFAULT_SORT);
+      const sorted = visibleRows(rows, { show: "All", query: "a", sort });
+      expect(ids(sorted)).toEqual(["de", "fr", "es"]);
     }
   });
 

@@ -23,14 +23,15 @@ test("a narrow chart can be stepped without targeting individual bars", async ({
   ).toBeVisible();
 });
 
-test("Geography sizes the plot to its neighboring frame", async ({ page }) => {
-  for (const [width, query, title] of [
-    [1280, "?mode=analyst&market=gb&compare=in", "Market comparison"],
-    [1440, "?mode=analyst&market=gb&compare=in", "Market comparison"],
-    [1866, "", "Products"],
-  ] as const) {
+const comparison = "/?mode=analyst&market=gb&compare=in";
+for (const { width, url, title } of [
+  { width: 1280, url: comparison, title: "Market comparison" },
+  { width: 1440, url: comparison, title: "Market comparison" },
+  { width: 1866, url: "/", title: "Products" },
+]) {
+  test(`Geography aligns with ${title} at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 860 });
-    await page.goto("/" + query);
+    await page.goto(url);
     const geography = page.getByRole("region", { name: "Geography" });
     await expect(geography.getByRole("group", { name: / map,/ })).toBeVisible();
     const neighbor = page.getByRole("region", { name: title, exact: true });
@@ -47,8 +48,8 @@ test("Geography sizes the plot to its neighboring frame", async ({ page }) => {
         el.evaluate((node) => node.getBoundingClientRect().top);
       expect(await top(selects.first())).toBe(await top(selects.last()));
     }
-  }
-});
+  });
+}
 
 test("regional hit targets stay inside the map", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 1000 });

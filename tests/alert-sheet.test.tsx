@@ -7,22 +7,24 @@ import {
   screen,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { failure } from "@lib/error";
 import type { Future } from "@lib/future";
 import { AlertSheet } from "@desk/alerts";
 import { catalog } from "@server/catalog";
 import type { AlertRule, AlertSaveFailure } from "@domain/alerts";
 import type { MarketSnapshot } from "@domain/catalog";
+import type { Place } from "@domain/view";
 
-type Pending = {
+type SaveAttempt = {
   rule: AlertRule;
-  settle(): void;
+  simulateFailure: boolean;
   succeed(): void;
   fail(): void;
   cancel(): void;
 };
-const pending: Pending[] = [];
+
+const saveStarted = vi.fn<(save: SaveAttempt) => void>();
 
 vi.mock("@desk/save-alert", () => ({
   saveAlert: (
@@ -30,14 +32,12 @@ vi.mock("@desk/save-alert", () => ({
     options: { fail: boolean },
   ): Pick<Future<AlertSaveFailure, AlertRule>, "fork"> => ({
     fork(reject, resolve) {
-      const succeed = () => resolve(rule);
-      const fail = () => reject(failure("unavailable"));
       const cancel = vi.fn();
-      pending.push({
+      saveStarted({
         rule,
-        settle: options.fail ? fail : succeed,
-        succeed,
-        fail,
+        simulateFailure: options.fail,
+        succeed: () => resolve(rule),
+        fail: () => reject(failure("unavailable")),
         cancel,
       });
       return cancel;
@@ -45,10 +45,10 @@ vi.mock("@desk/save-alert", () => ({
   }),
 }));
 
-function activeSave(): Pending {
-  const save = pending.at(-1);
-  if (!save) throw new Error("Expected an active alert save");
-  return save;
+function saveAttempt(number: number): SaveAttempt {
+  const attempt = saveStarted.mock.calls[number - 1]?.[0];
+  if (!attempt) throw new Error(`Expected alert save attempt ${number}`);
+  return attempt;
 }
 
 beforeAll(() => {
@@ -62,19 +62,11 @@ beforeAll(() => {
   };
 });
 
-beforeEach(() => {
-  pending.length = 0;
-});
-
 afterEach(() => {
   cleanup();
+  saveStarted.mockClear();
   vi.restoreAllMocks();
 });
-
-const settleAll = () =>
-  act(() => {
-    pending.splice(0).forEach((p) => p.settle());
-  });
 
 const snapshots: MarketSnapshot[] = [
   {
@@ -95,34 +87,43 @@ const snapshots: MarketSnapshot[] = [
   },
 ];
 
-const sheet = (props: Partial<Parameters<typeof AlertSheet>[0]> = {}) => {
+type SheetOptions = {
+  place?: Place;
+  saved?: AlertRule[];
+  failSaves?: boolean;
+};
+
+function renderSheet({
+  place = { type: "market", id: "de" },
+  saved = [],
+  failSaves = false,
+}: SheetOptions = {}) {
   const onSaved = vi.fn<(rule: AlertRule) => void>();
   const onRemoved = vi.fn<(id: string) => void>();
-  const dialog = (saved: AlertRule[]) => (
+  const dialog = (rules: AlertRule[]) => (
     <AlertSheet
       catalog={catalog}
       snapshots={snapshots}
-      place={{ type: "market", id: "de" }}
-      saved={saved}
+      place={place}
+      saved={rules}
       onSaved={onSaved}
       onRemoved={onRemoved}
-      failSaves={false}
+      failSaves={failSaves}
       onClose={vi.fn()}
-      {...props}
     />
   );
-  const { rerender, unmount } = render(dialog([]));
+  const { rerender, unmount } = render(dialog(saved));
   return {
     onSaved,
     onRemoved,
     unmount,
-    showSaved: (saved: AlertRule[]) => rerender(dialog(saved)),
+    showSaved: (rules: AlertRule[]) => rerender(dialog(rules)),
     user: userEvent.setup(),
   };
-};
+}
 
 test("a threshold of 180 for attainment shows the range error on the field", async () => {
-  const { user } = sheet();
+  const { user } = renderSheet();
   const threshold = screen.getByRole("textbox", { name: "Threshold" });
   await user.clear(threshold);
   await user.type(threshold, "180");
@@ -132,11 +133,11 @@ test("a threshold of 180 for attainment shows the range error on the field", asy
     await screen.findByText("Choose a value from 50.0% to 150.0%"),
   ).toBeInTheDocument();
   expect(threshold).toHaveAttribute("aria-invalid", "true");
-  expect(pending).toHaveLength(0);
+  expect(saveStarted).not.toHaveBeenCalled();
 });
 
 test("the preview counts the markets the draft would trigger", () => {
-  sheet({ place: { type: "portfolio" } });
+  renderSheet({ place: { type: "portfolio" } });
   expect(
     screen.getByText(/of 2 markets would trigger in May 2026/),
   ).toHaveTextContent("1 of 2 markets");
@@ -145,8 +146,8 @@ test("the preview counts the markets the draft would trigger", () => {
   ).toHaveTextContent("Germany92.0%");
 });
 
-test("a failed save shows Saving, then the failure, keeps the draft, and Retry saves it", async () => {
-  const { user, onSaved } = sheet({ failSaves: true });
+test("a failed save rolls back the optimistic rule and keeps the draft for retry", async () => {
+  const { user, onSaved } = renderSheet({ failSaves: true });
   const form = alertForm();
   const status = screen.getByRole("status");
   const threshold = screen.getByRole("textbox", { name: "Threshold" });
@@ -168,7 +169,9 @@ test("a failed save shows Saving, then the failure, keeps the draft, and Retry s
   expect(screen.getByRole("list", { name: "Active alerts" })).toHaveTextContent(
     "Saving…",
   );
-  settleAll();
+  const first = saveAttempt(1);
+  expect(first.simulateFailure).toBe(true);
+  act(first.fail);
 
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Alerts are unavailable right now.",
@@ -187,24 +190,26 @@ test("a failed save shows Saving, then the failure, keeps the draft, and Retry s
   expect(screen.getByRole("list", { name: "Active alerts" })).toHaveTextContent(
     "Saving…",
   );
-  settleAll();
-  expect(onSaved).toHaveBeenCalledTimes(1);
-  expect(onSaved.mock.calls[0]?.[0]).toMatchObject({
-    scope: "de",
-    threshold: 90,
-  });
+  const retry = saveAttempt(2);
+  expect(retry.simulateFailure).toBe(false);
+  act(retry.succeed);
+
+  expect(first.rule).toMatchObject({ scope: "de", threshold: 90 });
+  expect(onSaved).toHaveBeenCalledExactlyOnceWith(first.rule);
   expect(status).toHaveTextContent(
     "Saved. Germany · forecast attainment below 90.0%.",
   );
 });
 
 test("a successful save calls onSaved once", async () => {
-  const { user, onSaved } = sheet();
+  const { user, onSaved } = renderSheet();
   await user.click(screen.getByRole("button", { name: "Save alert" }));
-  settleAll();
+  const save = saveAttempt(1);
+  expect(save.simulateFailure).toBe(false);
+  act(save.succeed);
 
-  expect(onSaved).toHaveBeenCalledTimes(1);
-  expect(onSaved.mock.calls[0]?.[0]).toMatchObject({
+  expect(onSaved).toHaveBeenCalledExactlyOnceWith(save.rule);
+  expect(save.rule).toMatchObject({
     scope: "de",
     measure: "attainment",
     direction: "below",
@@ -217,14 +222,14 @@ test("a successful save calls onSaved once", async () => {
 });
 
 test("unmounting during a save prevents a late success from adding a rule", async () => {
-  const { user, onSaved, unmount } = sheet();
+  const { user, onSaved, unmount } = renderSheet();
   await user.click(screen.getByRole("button", { name: "Save alert" }));
-  expect(pending).toHaveLength(1);
+  expect(saveStarted).toHaveBeenCalledOnce();
 
-  const save = activeSave();
+  const save = saveAttempt(1);
   unmount();
   expect(save.cancel).toHaveBeenCalledTimes(1);
-  settleAll();
+  act(save.succeed);
 
   expect(onSaved).not.toHaveBeenCalled();
 });
@@ -238,7 +243,7 @@ test("a duplicate rule sets the scope error and saves nothing", async () => {
     threshold: 90,
     frequency: "weekly",
   };
-  const { user, onSaved } = sheet({ saved: [existing] });
+  const { user, onSaved } = renderSheet({ saved: [existing] });
   const newId = vi.spyOn(crypto, "randomUUID");
   await user.click(screen.getByRole("button", { name: "Save alert" }));
 
@@ -247,23 +252,23 @@ test("a duplicate rule sets the scope error and saves nothing", async () => {
     await screen.findByText(/You already watch this measure and direction/),
   ).toBeInTheDocument();
   expect(scope).toHaveAttribute("aria-invalid", "true");
-  expect(pending).toHaveLength(0);
+  expect(saveStarted).not.toHaveBeenCalled();
   expect(onSaved).not.toHaveBeenCalled();
   expect(newId).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 });
 
 test("late callbacks cannot replace a retry or append a rule twice", async () => {
-  const { user, onSaved } = sheet({ failSaves: true });
+  const { user, onSaved } = renderSheet({ failSaves: true });
   await user.click(screen.getByRole("button", { name: "Save alert" }));
-  const first = activeSave();
-  settleAll();
+  const first = saveAttempt(1);
+  act(first.fail);
 
   const threshold = screen.getByRole("textbox", { name: "Threshold" });
   await user.clear(threshold);
   await user.type(threshold, "80");
   await user.click(screen.getByRole("button", { name: "Retry" }));
-  const retry = activeSave();
+  const retry = saveAttempt(2);
   expect(retry.rule).toEqual(first.rule);
   act(() => {
     first.succeed();
@@ -272,7 +277,7 @@ test("late callbacks cannot replace a retry or append a rule twice", async () =>
   expect(onSaved).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
 
-  settleAll();
+  act(retry.succeed);
   act(() => {
     retry.succeed();
     retry.fail();
@@ -283,10 +288,10 @@ test("late callbacks cannot replace a retry or append a rule twice", async () =>
 });
 
 test("removing only the last saved rule clears its confirmation", async () => {
-  const { user, showSaved, onRemoved } = sheet();
+  const { user, showSaved, onRemoved } = renderSheet();
   await user.click(screen.getByRole("button", { name: "Save alert" }));
-  const { rule } = activeSave();
-  settleAll();
+  const { rule, succeed } = saveAttempt(1);
+  act(succeed);
   showSaved([rule, { ...rule, id: "other", scope: "fr" }]);
 
   await user.click(screen.getByRole("button", { name: /^Remove France/ }));
@@ -305,25 +310,24 @@ const alertForm = () => {
 };
 
 test("two submits before React renders start just one save", async () => {
-  const { onSaved } = sheet();
+  const { onSaved } = renderSheet();
   const form = alertForm();
   await act(async () => {
     fireEvent.submit(form);
     fireEvent.submit(form);
   });
-  expect(pending).toHaveLength(1);
-  settleAll();
+  expect(saveStarted).toHaveBeenCalledOnce();
+  act(saveAttempt(1).succeed);
   expect(onSaved).toHaveBeenCalledTimes(1);
 });
 
 test("closing during validation cannot start a save after unmount", async () => {
-  const { unmount, onSaved } = sheet();
+  const { unmount, onSaved } = renderSheet();
   const form = alertForm();
   await act(async () => {
     fireEvent.submit(form);
     unmount();
   });
-  expect(pending).toHaveLength(0);
-  settleAll();
+  expect(saveStarted).not.toHaveBeenCalled();
   expect(onSaved).not.toHaveBeenCalled();
 });

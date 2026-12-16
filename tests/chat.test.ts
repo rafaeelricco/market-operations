@@ -1,6 +1,6 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, assert, expect, test, vi } from "vitest";
 import { POST } from "@/app/api/chat/route";
-import fixtures from "@/fixtures.json";
+import { fixtureById } from "@/tests/chat-fixtures";
 import { chatEvent } from "@api/chat";
 
 const post = (body: string, signal: AbortSignal | null = null) =>
@@ -10,6 +10,22 @@ const post = (body: string, signal: AbortSignal | null = null) =>
 
 const send = (question: string, signal: AbortSignal | null = null) =>
   post(JSON.stringify({ question }), signal);
+
+async function readEvents(question: string) {
+  vi.useFakeTimers();
+  const response = await send(question);
+  expect(response.headers.get("content-type")).toBe("text/event-stream");
+  const body = response.text();
+  await vi.runAllTimersAsync();
+
+  const frames = (await body).split("\n\n");
+  expect(frames.at(-1)).toBe("");
+  const prefix = "data: ";
+  return frames.slice(0, -1).map((frame) => {
+    expect(frame.startsWith(prefix)).toBe(true);
+    return chatEvent.parse(JSON.parse(frame.slice(prefix.length)));
+  });
+}
 
 afterEach(() => {
   vi.useRealTimers();
@@ -27,10 +43,12 @@ test.each(["{", "{}", '{"question":3}', '{"question":"  "}'])(
 test.each(["force error", "force error 2027"])(
   "streams only the error event for %s",
   async (question) => {
-    const response = await send(question);
-    expect(await response.text()).toMatch(
-      /^data: \{"type":"error","message":".+"\}\n\n$/,
-    );
+    expect(await readEvents(question)).toEqual([
+      {
+        type: "error",
+        message: expect.stringContaining("Simulated upstream failure"),
+      },
+    ]);
   },
 );
 
@@ -67,33 +85,18 @@ test.each([
   ["Germany in May 2026", "germany-dip"],
   ["Compare APAC and Europe", "apac-vs-europe"],
   ["Give me a portfolio summary", "summary-long"],
-])("streams the exact text and final metadata for %s", async (question, id) => {
-  vi.useFakeTimers();
-  const fixture = [fixtures.default, ...fixtures.fixtures].find(
-    (item) => item.id === id,
-  );
-  if (!fixture) throw new Error(`Missing fixture ${id}`);
-  const response = await send(question);
-  expect(response.headers.get("content-type")).toBe("text/event-stream");
-  const body = response.text();
-  await vi.runAllTimersAsync();
-  const frames = (await body).split("\n\n");
-  expect(frames.pop()).toBe("");
-  const events = frames.map((frame) => {
-    expect(frame.startsWith("data: ")).toBe(true);
-    return chatEvent.parse(JSON.parse(frame.slice(6)));
+])("streams %s using the %s fixture", async (question, id) => {
+  const { kind, answer } = fixtureById(id);
+  const { text, ...metadata } = answer;
+  const events = await readEvents(question);
+
+  const tokens = events.slice(0, -1).map((event) => {
+    assert(event.type === "token", "Expected only tokens before done");
+    return event.value;
   });
-  const { text, ...metadata } = fixture.answer;
-  expect(events.pop()).toEqual({
-    type: "done",
-    kind: fixture.kind,
-    ...metadata,
-  });
-  expect(events.length).toBeGreaterThan(1);
-  expect(events.every((event) => event.type === "token")).toBe(true);
-  expect(
-    events.map((event) => event.type === "token" && event.value).join(""),
-  ).toBe(text);
+  expect(tokens.length).toBeGreaterThan(1);
+  expect(tokens.join("")).toBe(text);
+  expect(events.at(-1)).toEqual({ type: "done", kind, ...metadata });
 });
 
 test("an already aborted request emits no frames or timers", async () => {

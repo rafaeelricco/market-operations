@@ -13,29 +13,16 @@ import {
   scopeLineOf,
   surfaceStep,
   titleOf,
-  type Surface,
-  type SurfaceEvent,
 } from "@desk/surface";
 import { commandItems, wrapIndex } from "@desk/command-items";
 import { PORTFOLIO, type View } from "@domain/view";
+import { mayPortfolio } from "@/tests/views";
 
-const view = (changes: Partial<View> = {}): View => ({
-  place: PORTFOLIO,
-  product: null,
-  period: "2026-05",
-  months: 12,
-  from: null,
-  mode: "executive",
-  metric: "attainment",
-  compare: null,
-  compare2: null,
-  search: "",
-  show: null,
-  sort: null,
-  evidence: false,
-  ...changes,
-});
-const germany = { type: "market", id: "de" } as const;
+const germany: View = {
+  ...mayPortfolio,
+  place: { type: "market", id: "de" },
+};
+const veltrix: View = { ...germany, product: "veltrix" };
 
 const snapshot = (id: MarketId, attainment: number): MarketSnapshot => ({
   id,
@@ -49,60 +36,45 @@ const snapshots = MARKET_IDS.map((id) =>
   snapshot(id, id === "de" || id === "jp" ? 92 : 104),
 );
 
-const run = (events: SurfaceEvent[], from: Surface = NO_SURFACE): Surface =>
-  events.reduce(surfaceStep, from);
-
 describe("surfaceStep", () => {
-  test("opening one surface replaces another", () => {
-    expect(
-      run([
-        { type: "open", surface: "drawer" },
-        { type: "open", surface: "command" },
-      ]),
-    ).toEqual("command");
-    expect(
-      run([
-        { type: "open", surface: "panel" },
-        { type: "open", surface: "alerts" },
-      ]),
-    ).toEqual("alerts");
+  test.each(["drawer", "command", "alerts", "panel"] as const)(
+    "opens %s when nothing is open",
+    (surface) => {
+      expect(surfaceStep(NO_SURFACE, { type: "open", surface })).toBe(surface);
+    },
+  );
+
+  test("opening a surface replaces the current one", () => {
+    expect(surfaceStep("drawer", { type: "open", surface: "command" })).toBe(
+      "command",
+    );
+    expect(surfaceStep("panel", { type: "open", surface: "alerts" })).toBe(
+      "alerts",
+    );
   });
 
-  test("Escape closes whatever is on top", () => {
-    for (const surface of ["drawer", "command", "alerts", "panel"] as const)
-      expect(run([{ type: "open", surface }, { type: "escape" }])).toEqual(
-        NO_SURFACE,
-      );
-    expect(run([{ type: "escape" }])).toEqual(NO_SURFACE);
-  });
+  test.each(["drawer", "command", "alerts", "panel", NO_SURFACE] as const)(
+    "Escape leaves no surface open from %s",
+    (surface) => {
+      expect(surfaceStep(surface, { type: "escape" })).toBe(NO_SURFACE);
+    },
+  );
 
-  test("a late close from a replaced surface is ignored", () => {
-    expect(
-      run([
-        { type: "open", surface: "command" },
-        { type: "open", surface: "alerts" },
-        { type: "closed", surface: "command" },
-      ]),
-    ).toEqual("alerts");
-    expect(
-      run([
-        { type: "open", surface: "panel" },
-        { type: "closed", surface: "panel" },
-      ]),
-    ).toEqual(NO_SURFACE);
-  });
-
-  test("the shortcut toggles the command menu but keeps an alert form open", () => {
-    expect(run([{ type: "shortcut" }])).toEqual("command");
-    expect(run([{ type: "shortcut" }, { type: "shortcut" }])).toEqual(
+  test("only the current surface can close itself", () => {
+    expect(surfaceStep("alerts", { type: "closed", surface: "command" })).toBe(
+      "alerts",
+    );
+    expect(surfaceStep("panel", { type: "closed", surface: "panel" })).toBe(
       NO_SURFACE,
     );
-    expect(
-      run([{ type: "open", surface: "drawer" }, { type: "shortcut" }]),
-    ).toEqual("command");
-    expect(
-      run([{ type: "open", surface: "alerts" }, { type: "shortcut" }]),
-    ).toEqual("alerts");
+  });
+
+  test("the shortcut toggles commands and protects the alert form", () => {
+    const shortcut = { type: "shortcut" } as const;
+    expect(surfaceStep(NO_SURFACE, shortcut)).toBe("command");
+    expect(surfaceStep("command", shortcut)).toBe(NO_SURFACE);
+    expect(surfaceStep("drawer", shortcut)).toBe("command");
+    expect(surfaceStep("alerts", shortcut)).toBe("alerts");
   });
 });
 
@@ -115,65 +87,64 @@ test("the floating panel follows the surface; the docked panel follows its flag"
 
 describe("crumbs and titles", () => {
   test("the portfolio is a single current crumb", () => {
-    expect(crumbsOf(view(), catalog)).toEqual([
+    expect(crumbsOf(mayPortfolio, catalog)).toEqual([
       { type: "current", label: "Portfolio" },
     ]);
   });
 
   test("a market drills through its region; a product is the current page", () => {
-    expect(crumbsOf(view({ place: germany }), catalog)).toEqual([
+    expect(crumbsOf(germany, catalog)).toEqual([
       { type: "link", label: "Portfolio", place: PORTFOLIO },
       { type: "link", label: "Europe", place: { type: "region", id: "eu" } },
       { type: "current", label: "Germany" },
     ]);
-    expect(
-      crumbsOf(view({ place: germany, product: "veltrix" }), catalog).map(
-        (c) => c.type,
-      ),
-    ).toEqual(["link", "link", "link", "current"]);
+    const crumbs = crumbsOf(veltrix, catalog);
+    expect(crumbs.map((crumb) => crumb.type)).toEqual([
+      "link",
+      "link",
+      "link",
+      "current",
+    ]);
+    expect(crumbs.at(-1)?.label).toBe("Veltrix");
   });
 
   test("the title is the place, or the full scope in evidence", () => {
-    expect(titleOf(view({ place: germany, product: "veltrix" }), catalog)).toBe(
-      "Germany",
+    const apac: View = {
+      ...mayPortfolio,
+      place: { type: "region", id: "apac" },
+    };
+    expect(titleOf(apac, catalog)).toBe("APAC");
+    expect(titleOf(veltrix, catalog)).toBe("Germany");
+    expect(titleOf({ ...veltrix, evidence: true }, catalog)).toBe(
+      "Germany · Veltrix",
     );
-    expect(
-      titleOf(
-        view({ place: germany, product: "veltrix", evidence: true }),
-        catalog,
-      ),
-    ).toBe("Germany · Veltrix");
-    expect(
-      titleOf(view({ place: { type: "region", id: "apac" } }), catalog),
-    ).toBe("APAC");
   });
 
   test("the scope line counts members or names the market", () => {
-    expect(scopeLineOf(view(), catalog)).toBe(
+    expect(scopeLineOf(mayPortfolio, catalog)).toBe(
       "May 2026 · 13 markets · 5 products · USD",
     );
-    expect(
-      scopeLineOf(view({ place: germany, product: "veltrix" }), catalog),
-    ).toBe("May 2026 · DE · Europe · Veltrix · USD");
-    expect(
-      scopeLineOf(view({ evidence: true, period: "2026-03" }), catalog),
-    ).toBe("Sales record · Mar 2026 · USD");
+    expect(scopeLineOf(veltrix, catalog)).toBe(
+      "May 2026 · DE · Europe · Veltrix · USD",
+    );
+    const record: View = { ...mayPortfolio, evidence: true, period: "2026-03" };
+    expect(scopeLineOf(record, catalog)).toBe("Sales record · Mar 2026 · USD");
   });
 
   test("the announcement names the mode and scope", () => {
-    expect(announcementOf(view({ place: germany }), catalog)).toBe(
+    expect(announcementOf(germany, catalog)).toBe(
       "Executive view of Germany, May 2026",
     );
-    expect(
-      announcementOf(view({ place: germany, evidence: true }), catalog),
-    ).toBe("Showing source data for Germany, May 2026");
+    expect(announcementOf({ ...germany, evidence: true }, catalog)).toBe(
+      "Showing source data for Germany, May 2026",
+    );
   });
 });
 
 test("select values round-trip places and products", () => {
   for (const place of [
     PORTFOLIO,
-    germany,
+    germany.place,
     { type: "region", id: "latam" } as const,
   ])
     expect(placeOfValue(placeValueOf(place))).toEqual(place);
@@ -185,13 +156,10 @@ test("select values round-trip places and products", () => {
 describe("commandItems", () => {
   test("markets below forecast come first, then the rest, then actions", () => {
     const items = commandItems("", catalog, snapshots);
-    expect(items.slice(0, 2).map((i) => i.key)).toEqual([
-      "market-de",
-      "market-jp",
+    expect(items.slice(0, 2)).toMatchObject([
+      { key: "market-de", group: "Below forecast" },
+      { key: "market-jp", group: "Below forecast" },
     ]);
-    expect(items.slice(0, 2).every((i) => i.group === "Below forecast")).toBe(
-      true,
-    );
     expect(items.filter((i) => i.type === "market")).toHaveLength(13);
     expect(items.slice(-2).map((i) => i.type)).toEqual(["ask", "alerts"]);
   });
@@ -205,13 +173,7 @@ describe("commandItems", () => {
     expect(marketKeys("GB")).toEqual(["market-gb"]);
     expect(marketKeys("europe germany")).toEqual(["market-de"]);
     expect(marketKeys("asia germany")).toEqual([]);
-    const offTrack = commandItems("off track", catalog, snapshots).flatMap(
-      (i) => (i.type === "market" ? [i.id] : []),
-    );
-    expect(offTrack.length).toBeGreaterThan(0);
-    expect(
-      offTrack.every((id) => catalog.markets[id].status === "off_track"),
-    ).toBe(true);
+    expect(marketKeys("off track")).toEqual(["market-de", "market-es"]);
   });
 
   test("asking the copilot carries the query and survives any filter", () => {

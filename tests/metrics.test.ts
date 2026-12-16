@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import data from "@/data.json";
 import { catalog, marketsOf, productsOf, regionsOf } from "@server/catalog";
-import { LATEST_PERIOD, PERIODS } from "@domain/ids";
+import { LATEST_PERIOD, PERIODS, type Period } from "@domain/ids";
 import {
   membersOf,
   metricsOf,
@@ -11,8 +11,9 @@ import {
 } from "@server/metrics";
 import { PORTFOLIO, type Place } from "@domain/view";
 
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 const germany: Place = { type: "market", id: "de" };
-const total = (period: (typeof PERIODS)[number], place: Place = PORTFOLIO) =>
+const total = (period: Period, place: Place = PORTFOLIO) =>
   metricsOf({ place, product: null, period }).actual;
 
 describe("totalsFrom", () => {
@@ -43,8 +44,8 @@ describe("metrics", () => {
     const scope = { place: germany, product: "veltrix" } as const;
     const months = monthlyMetricsOf(scope, ["2026-03", "2026-02"]);
     expect(months).toMatchObject([
-      { period: "2026-03", actual: 427196 },
-      { period: "2026-02", actual: 566094 },
+      { period: "2026-03", actual: 427_196 },
+      { period: "2026-02", actual: 566_094 },
     ]);
   });
 
@@ -52,31 +53,32 @@ describe("metrics", () => {
     expect(
       metricsOf({ place: PORTFOLIO, product: null, period: LATEST_PERIOD }),
     ).toMatchObject({
-      actual: 22850419,
-      forecast: 22748448,
-      units: 103868,
-      gap: 101971,
+      actual: 22_850_419,
+      forecast: 22_748_448,
+      units: 103_868,
+      gap: 101_971,
     });
   });
 
-  test("regions, markets and products reconcile with the portfolio in every month", () => {
-    for (const period of PERIODS) {
-      const sum = (places: Place[]) =>
-        places.reduce((n, place) => n + total(period, place), 0);
-      expect(
-        sum(regionsOf(catalog).map((r) => ({ type: "region", id: r.id }))),
-      ).toBe(total(period));
-      expect(
-        sum(marketsOf(catalog).map((m) => ({ type: "market", id: m.id }))),
-      ).toBe(total(period));
-      for (const m of marketsOf(catalog)) {
-        const place: Place = { type: "market", id: m.id };
-        const products = productsOf(catalog).reduce(
-          (n, p) => n + metricsOf({ place, product: p.id, period }).actual,
-          0,
-        );
-        expect(products).toBe(total(period, place));
-      }
+  test.each(PERIODS)("%s regions and markets sum to portfolio revenue", (period) => {
+    const regions = regionsOf(catalog).map(({ id }) =>
+      total(period, { type: "region", id }),
+    );
+    const markets = marketsOf(catalog).map(({ id }) =>
+      total(period, { type: "market", id }),
+    );
+    const portfolio = total(period);
+    expect(sum(regions)).toBe(portfolio);
+    expect(sum(markets)).toBe(portfolio);
+  });
+
+  test.each(PERIODS)("product totals match each market in %s", (period) => {
+    for (const market of marketsOf(catalog)) {
+      const place: Place = { type: "market", id: market.id };
+      const products = productsOf(catalog).map(({ id }) =>
+        metricsOf({ place, product: id, period }).actual,
+      );
+      expect(sum(products), market.name).toBe(total(period, place));
     }
   });
 
@@ -87,13 +89,13 @@ describe("metrics", () => {
       period: "2026-03",
     });
     expect(march).toMatchObject({
-      actual: 1211930,
-      forecast: 1314025,
-      gap: -102095,
-      priorYear: 1757641,
+      actual: 1_211_930,
+      forecast: 1_314_025,
+      gap: -102_095,
+      priorYear: 1_757_641,
       units: 5524,
     });
-    expect(march.actual - total("2026-02", germany)).toBe(-452949);
+    expect(march.actual - total("2026-02", germany)).toBe(-452_949);
   });
 
   test("product changes reconcile to the full monthly change, ignoring a pinned product", () => {
@@ -103,13 +105,16 @@ describe("metrics", () => {
       period: "2026-03",
     });
     expect(changes?.previous).toBe("2026-02");
-    expect(changes?.rows.reduce((n, r) => n + r.delta, 0)).toBe(-452949);
+    expect(changes?.rows.reduce((n, r) => n + r.delta, 0)).toBe(-452_949);
     expect(changes?.rows.every((r) => r.delta < 0)).toBe(true);
     expect(changes?.rows[0]).toMatchObject({
       id: "veltrix",
-      current: 427196,
-      delta: -138898,
+      current: 427_196,
+      delta: -138_898,
     });
+  });
+
+  test("the first month has no product changes", () => {
     expect(
       productChanges({ place: germany, product: null, period: "2024-06" }),
     ).toBeNull();

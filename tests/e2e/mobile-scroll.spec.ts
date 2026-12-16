@@ -1,4 +1,28 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+const edges = (element: Locator) =>
+  element.evaluate((node) => {
+    const { left, right } = node.getBoundingClientRect();
+    return { left, right };
+  });
+
+const marketColumn = (table: Locator) =>
+  table.getByRole("columnheader", { name: "Market", exact: true });
+
+async function expectCurrentMonthInView(grid: Locator, name: string) {
+  const market = marketColumn(grid);
+  const month = grid.getByRole("columnheader", { name, exact: true });
+  await expect(month).toHaveAttribute("aria-current", "date");
+  await expect
+    .poll(async () => {
+      const { left, right } = await edges(month);
+      return {
+        clearsMarket: left >= (await edges(market)).right,
+        fitsGrid: right <= (await edges(grid)).right,
+      };
+    })
+    .toEqual({ clearsMarket: true, fitsGrid: true });
+}
 
 test.describe("phone scrolling", () => {
   test.use({
@@ -12,32 +36,18 @@ test.describe("phone scrolling", () => {
   }) => {
     await page.goto("/?mode=analyst&months=24");
     const grid = page.getByLabel("Forecast gap grid", { exact: true });
-    const visibleMonth = (label: string) =>
-      grid
-        .getByRole("columnheader", { name: label, exact: true })
-        .evaluate((month) => {
-          const area = month.closest<HTMLElement>(
-            '[data-slot="scroll-area-viewport"]',
-          )!;
-          const heading = month.closest("tr")!.cells[0]!;
-          const bounds = month.getBoundingClientRect();
-          return (
-            month.getAttribute("aria-current") === "date" &&
-            bounds.left >= heading.getBoundingClientRect().right &&
-            bounds.right <= area.getBoundingClientRect().right
-          );
-        });
-    await expect.poll(() => visibleMonth("May 2026")).toBe(true);
+    await expectCurrentMonthInView(grid, "May 2026");
     await expect(page.getByRole("main")).toHaveJSProperty("scrollTop", 0);
-    await expect(
-      grid.locator("..").locator('[data-slot="scroll-area-scrollbar"]'),
-    ).toHaveCount(2);
-    await expect(
-      grid.locator("..").locator('[data-slot="scroll-area-scrollbar"]:visible'),
-    ).toHaveCount(0);
+    const scrollbars = grid
+      .locator("..")
+      .locator('[data-slot="scroll-area-scrollbar"]');
+    await expect(scrollbars).toHaveCount(2);
+    await expect(scrollbars.filter({ visible: true })).toHaveCount(0);
+
     await page.getByLabel("Reporting month").selectOption("2025-10");
     await expect(page).toHaveURL(/period=2025-10/);
-    await expect.poll(() => visibleMonth("October 2025")).toBe(true);
+    await expectCurrentMonthInView(grid, "October 2025");
+
     await grid.evaluate((area) => {
       area.scrollLeft = 0;
     });
@@ -50,7 +60,7 @@ test.describe("phone scrolling", () => {
       "Italy",
       "Spain",
     ]);
-    await expect.poll(() => visibleMonth("October 2025")).toBe(true);
+    await expectCurrentMonthInView(grid, "October 2025");
   });
 
   test("keyboard sorting reveals the complete control next to pinned names", async ({
@@ -58,18 +68,15 @@ test.describe("phone scrolling", () => {
   }) => {
     await page.goto("/?mode=analyst");
     const table = page.getByLabel("Market columns", { exact: true });
-    await table.getByRole("button", { name: "Market", exact: true }).focus();
+    const pinned = marketColumn(table);
+    await pinned.getByRole("button").focus();
     for (const name of ["Revenue", "Forecast", "Gap", "Prior year"]) {
       await page.keyboard.press("Tab");
       const target = table.getByRole("button", { name, exact: true });
       await expect(target).toBeFocused();
       await expect(target).toBeInViewport({ ratio: 1 });
-      const overlap = await target.evaluate(
-        (button) =>
-          button.getBoundingClientRect().left <
-          button.closest("tr")!.cells[0]!.getBoundingClientRect().right,
-      );
-      expect(overlap).toBe(false);
+      const { left } = await edges(target);
+      expect(left, name).toBeGreaterThanOrEqual((await edges(pinned)).right);
     }
   });
 
@@ -130,7 +137,10 @@ test("a fine pointer can drag the horizontal thumb without scrolling the board",
   await area.scrollIntoViewIfNeeded();
   await area.hover();
   await expect(thumb).toBeVisible();
-  const start = (await thumb.boundingBox())!;
+  const start = await thumb.evaluate((node) => {
+    const { x, y } = node.getBoundingClientRect();
+    return { x, y };
+  });
   const main = page.getByRole("main");
   const top = await main.evaluate((el) => el.scrollTop);
   await page.mouse.move(start.x + 10, start.y + 3);

@@ -2,28 +2,67 @@ import { expect, test, type Page } from "@playwright/test";
 
 const markets = (page: Page) =>
   page.getByRole("region", { name: "Markets", exact: true });
-const input = (page: Page) =>
+const marketFilter = (page: Page) =>
   page.getByRole("searchbox", { name: "Filter markets by name" });
 const revenue = (page: Page) =>
   markets(page).getByRole("columnheader", { name: "Revenue", exact: true });
+const watchlist = (page: Page) =>
+  markets(page).getByRole("button", { name: "Watchlist", exact: true });
+const copyButton = (page: Page) =>
+  page.getByRole("button", { name: "Copy link to this view" });
 
-test.beforeEach(async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript(() => {
+async function stubClipboard(
+  page: Page,
+  firstWrite: "allow" | "deny" = "allow",
+) {
+  await page.addInitScript((permission) => {
+    let denied = permission === "deny";
+    let copied = "";
     Object.defineProperty(navigator, "clipboard", {
       value: {
-        writeText: async (text: string) => {
-          document.body.dataset.copied = text;
+        async writeText(text: string) {
+          if (denied) {
+            denied = false;
+            throw new Error("Clipboard unavailable");
+          }
+          copied = text;
         },
+        readText: async () => copied,
       },
     });
-  });
+  }, firstWrite);
+}
+
+async function copyLink(page: Page) {
+  await copyButton(page).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Link copied" }),
+  ).toBeAttached();
+  return page.evaluate(() => navigator.clipboard.readText());
+}
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+test("copying a link reports a denied clipboard and allows retry", async ({
+  page,
+}) => {
+  await stubClipboard(page, "deny");
+  await page.goto("/?market=de");
+  await copyButton(page).click();
+  const error = page
+    .getByRole("status")
+    .filter({ hasText: "Could not copy link" });
+  await expect(error).toBeInViewport();
+  await expect(error).not.toHaveCSS("width", "1px");
+
+  expect(await copyLink(page)).toBe(page.url());
 });
 
 test("a copied link reproduces the Watchlist and sort without changing totals", async ({
   page,
   context,
 }) => {
+  await stubClipboard(page);
   await page.goto("/?mode=analyst&fail=1#desk");
   await expect(
     page.getByRole("region", { name: "Figures", exact: true }),
@@ -32,16 +71,12 @@ test("a copied link reproduces the Watchlist and sort without changing totals", 
   page.on("request", (request) => {
     if (request.headers().rsc === "1") requests.push(request.url());
   });
-  const history = await page.evaluate(() => window.history.length);
-  await markets(page)
-    .getByRole("button", { name: "Watchlist", exact: true })
-    .click();
-  await input(page).fill("Germany");
+  const historyLength = await page.evaluate(() => window.history.length);
+
+  await watchlist(page).click();
+  await marketFilter(page).fill("Germany");
   await revenue(page).getByRole("button").click();
-  await page.getByRole("button", { name: "Copy link to this view" }).click();
-  const copy = await page.evaluate(() => document.body.dataset.copied);
-  if (!copy) throw new Error("Missing copied link");
-  const url = new URL(copy);
+  const url = new URL(await copyLink(page));
   expect(Object.fromEntries(url.searchParams)).toMatchObject({
     fail: "1",
     mode: "analyst",
@@ -51,11 +86,13 @@ test("a copied link reproduces the Watchlist and sort without changing totals", 
   });
   expect(url.hash).toBe("#desk");
   await expect(page).toHaveURL(/sort=actual\.desc/);
-  expect(await page.evaluate(() => window.history.length)).toBe(history);
+  expect(await page.evaluate(() => window.history.length)).toBe(historyLength);
   expect(requests).toEqual([]);
+
   const fresh = await context.newPage();
-  await fresh.goto(copy);
-  await expect(input(fresh)).toHaveValue("Germany");
+  await fresh.goto(url.href);
+  await expect(watchlist(fresh)).toHaveAttribute("aria-pressed", "true");
+  await expect(marketFilter(fresh)).toHaveValue("Germany");
   await expect(markets(fresh).getByRole("row")).toHaveCount(2);
   await expect(
     markets(fresh).getByRole("row", { name: /Germany/ }),
@@ -76,33 +113,34 @@ test("typing a space, opening evidence and navigating history preserve the pinne
     .first()
     .click();
   const source = page.getByRole("button", { name: /^Source 2,/ });
-  await expect(source).toBeVisible({ timeout: 15000 });
-  await input(page).pressSequentially("United K");
+  await expect(source).toBeVisible({ timeout: 15_000 });
+  const record = page.getByRole("region", {
+    name: "Sales record",
+    exact: true,
+  });
+
+  await marketFilter(page).pressSequentially("United K");
   await revenue(page).getByRole("button").click();
   await source.click();
-  await expect(
-    page.getByRole("region", { name: "Sales record", exact: true }),
-  ).toBeVisible();
+  await expect(record).toBeVisible();
   await expect(page).toHaveURL(/search=United(\+|%20)K/);
+
   await page.goBack();
-  await expect(input(page)).toHaveValue("United K");
+  await expect(marketFilter(page)).toHaveValue("United K");
   await expect(revenue(page)).toHaveAttribute("aria-sort", "descending");
   await expect(page).toHaveURL(/from=2025-06/);
   await page.goForward();
-  await expect(
-    page.getByRole("region", { name: "Sales record", exact: true }),
-  ).toBeVisible();
+  await expect(record).toBeVisible();
   await page.getByRole("button", { name: "Back to Portfolio" }).click();
-  await expect(input(page)).toHaveValue("United K");
+  await expect(marketFilter(page)).toHaveValue("United K");
   await expect(page).toHaveURL(/from=2025-06/);
   await expect(page).toHaveURL(/period=2025-06/);
   await expect(revenue(page)).toHaveAttribute("aria-sort", "descending");
+
   await page.goBack();
-  await expect(
-    page.getByRole("region", { name: "Sales record", exact: true }),
-  ).toBeVisible();
+  await expect(record).toBeVisible();
   await page.goForward();
-  await expect(input(page)).toHaveValue("United K");
+  await expect(marketFilter(page)).toHaveValue("United K");
   await page.reload();
   await expect(
     markets(page).getByRole("row", { name: /United Kingdom/ }),
@@ -121,11 +159,11 @@ test("a refresh keeps the original window in this tab only", async ({
   await page.getByRole("button", { name: "Explain" }).first().click();
   await page
     .getByRole("button", { name: /^Source 2,/ })
-    .click({ timeout: 15000 });
+    .click({ timeout: 15_000 });
   await expect(
     page.getByRole("region", { name: "Sales record", exact: true }),
   ).toContainText("$1,211,930");
-  const copy = page.url();
+  const evidenceUrl = page.url();
   await expect
     .poll(() => page.evaluate(() => window.history.state?.evidenceOrigin))
     .toContain("from=2025-06");
@@ -133,14 +171,15 @@ test("a refresh keeps the original window in this tab only", async ({
   const back = page.getByRole("button", { name: "Back to Europe" });
   await expect(back).toBeVisible();
   await back.click();
-  await expect(input(page)).toHaveValue("Germany");
+  await expect(marketFilter(page)).toHaveValue("Germany");
   await expect(page).toHaveURL(/period=2025-06/);
   await expect(page).toHaveURL(/from=2025-06/);
   await expect(page).toHaveURL(/region=eu/);
   await expect(page).toHaveURL(/product=calyx/);
   await expect(revenue(page)).toHaveAttribute("aria-sort", "descending");
+
   const separate = await context.newPage();
-  await separate.goto(copy);
+  await separate.goto(evidenceUrl);
   await expect(
     separate.getByRole("button", { name: "Back to Germany" }),
   ).toBeVisible();
@@ -156,20 +195,21 @@ test("native history and immediate reload both keep the last typed character", a
   await expect(
     page.getByRole("region", { name: "Figures", exact: true }),
   ).toBeVisible();
-  await input(page).pressSequentially("United K");
+  await marketFilter(page).pressSequentially("United K");
   await page.goBack();
   await expect(page.getByRole("region", { name: "Top movers" })).toBeVisible();
   await page.goForward();
-  await expect(input(page)).toHaveValue("United K");
-  await input(page).fill("G");
-  await input(page).fill("Germany");
+  await expect(marketFilter(page)).toHaveValue("United K");
+  await marketFilter(page).fill("G");
+  await marketFilter(page).fill("Germany");
   await page.reload();
-  await expect(input(page)).toHaveValue("Germany");
+  await expect(marketFilter(page)).toHaveValue("Germany");
 });
 
 test("a long burst of search edits keeps history writes bounded and copies the latest value", async ({
   page,
 }) => {
+  await stubClipboard(page);
   await page.goto("/?mode=analyst");
   await page.evaluate(() => {
     const replace = history.replaceState.bind(history);
@@ -180,15 +220,14 @@ test("a long burst of search edits keeps history writes bounded and copies the l
       replace(...args);
     };
   });
-  await input(page).pressSequentially("United Kingdom".repeat(8));
-  await input(page).fill("Germany");
-  await page.getByRole("button", { name: "Copy link to this view" }).click();
-  const copy = await page.evaluate(() => document.body.dataset.copied);
-  expect(copy).toContain("search=Germany");
+  await marketFilter(page).pressSequentially("United Kingdom".repeat(8));
+  await marketFilter(page).fill("Germany");
+  const url = new URL(await copyLink(page));
+  expect(url.searchParams.get("search")).toBe("Germany");
   await expect(page).toHaveURL(/search=Germany/);
   const writes = await page.evaluate(() =>
     Number(document.body.dataset.writes),
   );
   expect(writes).toBeLessThan(100);
-  await expect(input(page)).toHaveValue("Germany");
+  await expect(marketFilter(page)).toHaveValue("Germany");
 });

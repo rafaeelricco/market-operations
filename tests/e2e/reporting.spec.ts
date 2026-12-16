@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("the radar distinguishes portfolio share and Markets sorts a visible column", async ({
+test("Germany's portfolio share differs from its market share", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -13,7 +13,14 @@ test("the radar distinguishes portfolio share and Markets sorts a visible column
   await expect(
     page.getByRole("row", { name: /Portfolio share/ }),
   ).toContainText("7.3%");
+});
 
+test("Markets sorts by gap when a historical month hides market share", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?mode=analyst");
+  const markets = page.getByRole("region", { name: "Markets", exact: true });
   const share = markets.getByRole("columnheader", {
     name: /Mkt share|Market share/,
   });
@@ -24,7 +31,16 @@ test("the radar distinguishes portfolio share and Markets sorts a visible column
   await expect(
     markets.getByRole("columnheader", { name: "Gap" }),
   ).toHaveAttribute("aria-sort", "ascending");
+});
+
+test("Markets and Geography agree on Spain's March attainment", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?mode=analyst");
+  await page.getByLabel("Reporting month").selectOption("2026-03");
   await page.getByRole("button", { name: "Show markets as a list" }).click();
+  const markets = page.getByRole("region", { name: "Markets", exact: true });
   const geography = page.getByRole("region", { name: "Geography" });
   for (const region of [markets, geography]) {
     const spain = region.getByRole("row", { name: /Spain/ });
@@ -100,17 +116,15 @@ test("mobile revenue label points to the selected bar at both edges", async ({
       const rect = el.getBoundingClientRect();
       return rect.left + rect.width / 2;
     });
-  for (const index of [23, 0]) {
-    if (index === 0) await bar.press("Home");
-    await expect(bar).toHaveAttribute("data-column", String(index));
-    await expect
-      .poll(async () =>
-        Math.abs(
-          (await center(frame.locator("i.rotate-45"))) - (await center(bar)),
-        ),
-      )
-      .toBeLessThan(1);
-  }
+  const pointer = frame.locator("i.rotate-45");
+  const distance = async () =>
+    Math.abs((await center(pointer)) - (await center(bar)));
+
+  await expect(bar).toHaveAttribute("data-column", "23");
+  await expect.poll(distance).toBeLessThan(1);
+  await bar.press("Home");
+  await expect(bar).toHaveAttribute("data-column", "0");
+  await expect.poll(distance).toBeLessThan(1);
 });
 
 test("chart switches describe the next action and hide plot instructions", async ({

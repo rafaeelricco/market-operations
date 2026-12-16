@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
+const salesRecord = (page: Page) =>
+  page.getByRole("region", { name: "Sales record", exact: true });
+
 async function ask(page: Page, question: string) {
   const input = page.getByRole("textbox", { name: "Ask the copilot" });
   await input.fill(question);
@@ -41,10 +44,7 @@ test("quarter-to-date totals and monthly flags open distinct source records", as
     "Which markets are at risk this quarter, and why?",
   );
   await expect(answer).toContainText("$121,110 above forecast");
-  const record = page.getByRole("region", {
-    name: "Sales record",
-    exact: true,
-  });
+  const record = salesRecord(page);
   await answer
     .getByRole("button", { name: /^Source 3, United Kingdom/ })
     .click();
@@ -56,19 +56,23 @@ test("quarter-to-date totals and monthly flags open distinct source records", as
   await expect(record).not.toContainText("Snapshot");
 });
 
-test("a low-confidence explanation links to the net result and a regional comparison cites both ratios", async ({
+test("a low-confidence answer stays in the conversation after opening its source and asking again", async ({
   page,
 }) => {
   const miss = await ask(page, "What is behind the forecast miss?");
   await expect(miss).toContainText("Low confidence");
   await miss.getByRole("button", { name: /^Source 1, Portfolio/ }).click();
-  const record = page.getByRole("region", {
-    name: "Sales record",
-    exact: true,
-  });
-  await expect(record).toContainText("+$101,971");
+  await expect(salesRecord(page)).toContainText("+$101,971");
+
+  const followUp = await ask(page, "Will sales grow next year?");
+  await expect(followUp).toContainText("No answer");
+  await expect(miss).toBeVisible();
+});
+
+test("a regional comparison cites both ratios for Europe", async ({ page }) => {
   const comparison = await ask(page, "Compare APAC and Europe");
   await comparison.getByRole("button", { name: /^Source 2, Europe/ }).click();
+  const record = salesRecord(page);
   await expect(record).toContainText("+1.7%");
   await expect(record).toContainText("95.4%");
 });
