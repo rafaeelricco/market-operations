@@ -39,7 +39,7 @@ export default defineConfig([
       ],
     },
   },
-  boundary(["lib/**/*.{ts,tsx}"], ["lib"], [], ["lib/revenue.ts"]),
+  boundary(["lib/**/*.{ts,tsx}"], ["lib"]),
   boundary(["api/**/*.{ts,tsx}"], ["api", "lib"]),
   boundary(["domain/**/*.{ts,tsx}"], ["domain", "lib"], ["api"]),
   boundary(["components/ui/**/*.{ts,tsx}"], ["ui", "lib"]),
@@ -74,7 +74,6 @@ export default defineConfig([
   },
   {
     files: ["app/**/*.{ts,tsx}"],
-    ignores: ["app/page.tsx"],
     rules: {
       "no-restricted-imports": ["error", { patterns: ["**/data.json"] }],
     },
