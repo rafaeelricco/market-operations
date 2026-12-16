@@ -40,7 +40,7 @@ export default defineConfig([
     },
   },
   boundary(["lib/**/*.{ts,tsx}"], ["lib"]),
-  boundary(["api/**/*.{ts,tsx}"], ["api", "lib"]),
+  boundary(["src/api/**/*.{ts,tsx}"], ["api", "lib"]),
   boundary(["domain/**/*.{ts,tsx}"], ["domain", "lib"], ["api"]),
   boundary(["components/ui/**/*.{ts,tsx}"], ["ui", "lib"]),
   boundary(

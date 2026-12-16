@@ -21,7 +21,7 @@ Consult the [domain map](domain.md) before adding a helper, schema or store.
 | `components/ui/`   | Reusable primitives and the icon catalog. Accept props and callbacks. Keep feature dependencies out.                              |
 | `domain/`          | Pure market decisions, shared types, labels and reporting rules. API types may be imported with `import type`.                    |
 | `server/`          | Server-only reads and models. Only catalog and metrics read data.json. Board and the page consume runtime values.                 |
-| `api/`             | Shared wire schemas and the cancellable client reader. The route owns fixtures.                                                   |
+| `src/api/`             | Shared wire schemas and the cancellable client reader. The route owns fixtures.                                                   |
 | `lib/`             | Reusable abstractions independent of the product, UI and platform.                                                                |
 | `tests/`           | Vitest decision, integration and component tests. Playwright journeys live in `tests/e2e/`.                                       |
 
