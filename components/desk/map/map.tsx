@@ -304,7 +304,7 @@ function DotMap({
     >
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="absolute inset-0 h-full w-full overflow-visible"
+        className="absolute inset-0 h-full w-full overflow-hidden"
         role="img"
         aria-label={`${METRIC_TITLE[model.metric]}. ${model.list.map((m) => `${m.name} ${valueText(m, model.metric)}`).join(", ")}. Use the list view to select a market with the keyboard.`}
       >

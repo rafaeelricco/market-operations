@@ -49,3 +49,25 @@ test("Geography sizes the plot to its neighboring frame", async ({ page }) => {
     }
   }
 });
+
+test("regional hit targets stay inside the map", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 1000 });
+  await page.goto("/?region=eu");
+  const plot = page.getByRole("region", { name: "Geography" }).getByRole("img");
+  await expect(plot.locator("circle").first()).toBeAttached();
+  await plot.scrollIntoViewIfNeeded();
+  const outside = await plot.evaluate((svg) => {
+    const box = svg.getBoundingClientRect();
+    for (let y = 0; y < innerHeight; y += 8) {
+      for (let x = 0; x < innerWidth; x += 8) {
+        if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom)
+          continue;
+        const hits = document.elementsFromPoint(x, y);
+        if (hits.some((el) => el.matches("path") && svg.contains(el)))
+          return { x, y };
+      }
+    }
+    return null;
+  });
+  expect(outside).toBeNull();
+});
