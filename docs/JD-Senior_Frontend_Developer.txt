@@ -1,0 +1,62 @@
+SENIOR FRONTEND DEVELOPER
+Location: Remote (India, LATAM, EU or Greece) | Type: Full-time
+About Newpage Solutions
+Newpage Solutions is a global digital health innovation company helping people live longer, healthier lives. We partner with life sciences organisations which include, pharmaceutical, biotech and healthcare leaders, to build transformative AI and data driven technologies addressing real-world health challenges.
+From strategy and research to UX design and agile development, we deliver and validate impactful solutions using lean, human-centered practices.
+We are proud to be a ‘Great Place to Work®’ certified company for the last three consecutive years. We also hold a top Glassdoor rating and are named among the "Top 50 Most Promising Healthcare Solution Providers" by CIOReview. As an organisation, we foster creativity, continuous learning and inclusivity, creating an environment where bold ideas thrive and make a measurable difference in people’s lives.
+Your Mission
+We are hiring a Senior Frontend Developer to work directly with our clients. You will collect requirements, collaborate with senior stakeholders and translate business problems into technical solutions.
+You will debug and resolve complex issues, write tests as a standard part of every change, design and build maintainable features, and mentor other engineers. Good communication and the ability to articulate trade-offs clearly are central to this role.
+This is a remote role: you can be based in India, Latin America, the European Union or Greece.
+What You’ll Do
+Engineering and Design
+	•	Design, build and maintain scalable, secure and maintainable features and services.
+	•	Make sound decisions on architecture, data models and APIs for the team's area, and document the reasoning.
+	•	Improve observability (logging, metrics, tracing, alerts) so issues are detected and diagnosed quickly.
+	•	Reduce technical debt deliberately, balancing it against feature delivery.
+	•	Follow and improve secure coding practices, performance standards and coding conventions.
+Debugging and Issue Resolution
+	•	Investigate and resolve complex defects and production incidents across application, API, data and infrastructure layers.
+	•	Perform structured root-cause analysis using logs, metrics, traces, debuggers and profilers, rather than patching symptoms.
+	•	Reproduce issues reliably, isolate the failing component and verify the fix with a regression test.
+	•	Participate in on-call or support rotations; triage and prioritize issues by customer and business impact.
+	•	Write clear post-incident reviews covering cause, fix and preventive actions, and follow those actions through.
+	•	Identify recurring failure patterns and drive permanent fixes (better validation, observability, alerting or design changes).
+Testing and Quality
+	•	Write unit, integration and end-to-end tests as a standard part of every change.
+	•	Apply test-driven or test-first practices where they add value, especially for bug fixes.
+	•	Design tests that are fast, deterministic and meaningful; remove or fix flaky tests.
+	•	Maintain and improve test coverage for critical paths, and add tests to CI/CD pipelines as quality gates.
+	•	Review others' code with a focus on correctness, edge cases, error handling and testability.
+Stakeholder Collaboration
+	•	Work with clients, senior stakeholders, product managers, designers, support and business users to collect and clarify requirements and acceptance criteria before building.
+	•	Translate business problems into technical solutions and explain trade-offs (scope, time, risk, cost) in plain language.
+	•	Coordinate with other engineering teams on dependencies, integrations and shared services.
+	•	Contribute to sprint planning, estimation, backlog refinement and retrospectives.
+	•	Push back constructively when requirements are unclear, risky or unrealistic, and propose alternatives.
+Communication
+	•	Give clear, timely status updates on work, risks and blockers, especially during incidents.
+	•	Tailor communication to the audience: technical detail for engineers, impact and options for non-technical stakeholders.
+	•	Write and maintain technical documentation: design notes, runbooks, API docs, READMEs and troubleshooting guides.
+	•	Raise problems early, with evidence and a proposed next step.
+	•	Share knowledge through code reviews, pairing, demos and internal tech talks.
+Mentorship and Leadership
+	•	Mentor junior and mid-level engineers in debugging, testing and design.
+	•	Set the standard for code quality and engineering practice by example.
+	•	Lead small-to-medium technical initiatives end to end, from design through release.
+What You Bring
+	•	8+ years of experience as a frontend developer.
+	•	Strong proficiency in React, SparkPro and AI tools.
+	•	Strong written and verbal communication skills, with experience working directly with non-technical stakeholders.
+	•	Good communication and articulation skills to interact with clients, collect requirements and collaborate with senior stakeholders.
+	•	Experience in Agile/Scrum or Kanban teams.
+What We Offer
+At Newpage, we’re building a company that works smart and grows with agility, where driven individuals come together to do work that matters. We offer:
+	•	A people-first culture - Supportive peers, open communication and a strong sense of belonging
+	•	Smart, purposeful collaboration - Work with talented colleagues to create technologies that solve meaningful business challenges
+	•	Balance that lasts - We respect your time and support a healthy integration of work and life
+	•	Room to grow - Opportunities for learning, leadership and career development, shaped around you
+	•	Meaningful rewards - Competitive compensation that recognises both contribution and potential
+Ready to Apply?
+Let’s build the future of health together. Apply below or reach out to:
+meenakshi.swansi@newpage.io with any questions.
