@@ -36,13 +36,20 @@ test("explain Germany, open a cited month and go back", async ({ page }) => {
   await expect(page).toHaveURL(/market=de/);
   await expect(page).toHaveURL(/period=2026-03/);
   await expect(page).toHaveURL(/evidence=true/);
-  const record = page.getByRole("region", { name: "Sales record" });
+  const record = page.getByRole("region", {
+    name: "Sales record",
+    exact: true,
+  });
+  await expect(record.getByRole("heading")).toBeFocused();
   await expect(record.getByText("$1,211,930")).toBeVisible();
   await expect(record.getByText("$1,314,025")).toBeVisible();
   await expect(source).toHaveAttribute("aria-current", /.+/);
+  await source.press("Enter");
+  await expect(record.getByRole("heading")).toBeFocused();
 
   await page.getByRole("button", { name: /^Back to/ }).click();
   await expect(page).not.toHaveURL(/evidence/);
+  await expect(source).toBeFocused();
   await expect(
     page.getByRole("heading", { level: 1, name: "Portfolio" }),
   ).toBeVisible();
@@ -84,6 +91,9 @@ test("a direct evidence link returns to its own market", async ({ page }) => {
   await page.goto("/?market=de&period=2026-03&evidence=true");
   await page.getByRole("button", { name: "Back to Germany" }).click();
   await expect(page).not.toHaveURL(/evidence/);
+  await expect(
+    page.getByRole("heading", { name: "Germany", level: 1 }),
+  ).toBeFocused();
   await expect(page.getByLabel("Region or market")).toHaveValue("de");
   await expect(page.getByLabel("Reporting month")).toHaveValue("2026-03");
 });

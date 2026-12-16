@@ -19,7 +19,7 @@ import { catalog } from "@server/catalog";
 import { GERMANY_DIP_QUESTION } from "@desk/questions";
 import { LATEST_PERIOD } from "@domain/ids";
 import { snapshotsAt } from "@server/metrics";
-import type { Scope } from "@domain/view";
+import type { InspectRecord } from "@desk/surface";
 
 const route: typeof fetch = async (_input, init) =>
   POST(new Request("http://localhost/api/chat", init));
@@ -56,7 +56,7 @@ function Harness({
   post: typeof fetch;
   floating: boolean;
   onClose(): void;
-  onInspect(scope: Scope): void;
+  onInspect: InspectRecord;
 }) {
   const copilot = useCopilot(catalog, post);
   const [tab, setTab] = useState<PanelTab>(initialTab);
@@ -83,7 +83,7 @@ const setup = (
 ) => {
   const user = userEvent.setup();
   const onClose = vi.fn();
-  const onInspect = vi.fn<(scope: Scope) => void>();
+  const onInspect = vi.fn<InspectRecord>();
   const view = render(
     <NuqsTestingAdapter>
       <ViewProvider>
@@ -149,11 +149,14 @@ test("Tab takes the suggested question, the answer cites its sources and a sourc
   ).toBeInTheDocument();
   expect(write).toHaveBeenLastCalledWith(expect.stringContaining("Germany"));
   await user.click(source);
-  expect(onInspect).toHaveBeenCalledWith({
-    place: { type: "market", id: "de" },
-    product: null,
-    period: "2026-03",
-  });
+  expect(onInspect).toHaveBeenCalledWith(
+    {
+      place: { type: "market", id: "de" },
+      product: null,
+      period: "2026-03",
+    },
+    source,
+  );
 }, 10_000);
 
 test("a low-confidence answer suggests narrowing the question and links to a record", async () => {
@@ -173,14 +176,18 @@ test("a low-confidence answer suggests narrowing the question and links to a rec
   ).toBeEnabled();
   expect(answer.getByRole("button", { name: "Retry" })).toBeEnabled();
   expect(answer.queryByText("No cited data")).not.toBeInTheDocument();
-  await user.click(
-    within(records).getByRole("button", { name: /^Open source 1, Italy/ }),
-  );
-  expect(onInspect).toHaveBeenCalledWith({
-    place: { type: "market", id: "it" },
-    product: null,
-    period: "2026-05",
+  const source = within(records).getByRole("button", {
+    name: /^Open source 1 Italy/,
   });
+  await user.click(source);
+  expect(onInspect).toHaveBeenCalledWith(
+    {
+      place: { type: "market", id: "it" },
+      product: null,
+      period: "2026-05",
+    },
+    source,
+  );
 });
 
 test("a low-confidence fallback states that it has no cited data", async () => {
@@ -234,7 +241,7 @@ test("a long answer expands and collapses the third paragraph and its citation",
   expect(answer.getByText("APAC grew.")).toBeInTheDocument();
   expect(answer.queryByText("Germany dipped in March.")).toBeNull();
   expect(answer.queryByRole("button", { name: /^Source 1,/ })).toBeNull();
-  expect(answer.getByRole("button", { name: /^Open source 1,/ })).toBeEnabled();
+  expect(answer.getByRole("button", { name: /^Open source 1 / })).toBeEnabled();
 
   await user.click(more);
   expect(answer.getByText("Germany dipped in March.")).toBeInTheDocument();
@@ -399,14 +406,18 @@ test.each([true, false])(
 test("markets without a dedicated answer open their own latest record", async () => {
   const post = vi.fn(route);
   const { user, onInspect } = setup("attention", post);
-  await user.click(
-    screen.getByRole("button", { name: "View record for France, May 2026" }),
-  );
-  expect(onInspect).toHaveBeenCalledWith({
-    place: { type: "market", id: "fr" },
-    product: null,
-    period: LATEST_PERIOD,
+  const source = screen.getByRole("button", {
+    name: "View record for France, May 2026",
   });
+  await user.click(source);
+  expect(onInspect).toHaveBeenCalledWith(
+    {
+      place: { type: "market", id: "fr" },
+      product: null,
+      period: LATEST_PERIOD,
+    },
+    source,
+  );
   expect(post).not.toHaveBeenCalled();
 });
 

@@ -4,12 +4,12 @@ The interactive shell around the server-rendered board.
 The shell owns overlays, panel visibility, saved alerts and the conversation across view changes.
 The panel can dock alongside the board or float as the active overlay.
 
-    inspect(scope)
-        |-- 1. remember the previous view on entry to evidence
-        |-- 2. open the cited place, product and month together
-        +--> 3. close the panel if it floats
+    inspect(scope, source)
+        |-- 1. remember the previous view and source button
+        |-- 2. open the cited scope and close a floating panel
+        +--> 3. focus the record after the board renders
 
-Back restores the filters saved on entry when available and keeps the current mode.
+Back restores the filters and focuses the source or, if it is hidden, the dashboard heading.
 */
 
 "use client";
@@ -99,6 +99,7 @@ import {
 } from "@desk/surface";
 import {
   MODES,
+  sameScope,
   type Mode,
   type Place,
   type Scope,
@@ -173,7 +174,54 @@ function useOverlayFocus(drawerOpen: boolean, panelOpen: boolean) {
   return { nav, panel };
 }
 
-function revealSection(main: HTMLElement, section: Section) {
+type RecordSource = { scope: Scope; button: HTMLButtonElement };
+type Destination =
+  Section | { record: Scope } | { source: HTMLButtonElement | undefined };
+
+function superseded(destination: Destination | null, view: View) {
+  if (!destination || typeof destination === "string") return false;
+  if ("record" in destination)
+    return !view.evidence || !sameScope(view, destination.record);
+  return view.evidence;
+}
+
+function revealDestination(
+  main: HTMLElement,
+  destination: Destination,
+  recordScope: Scope | null,
+) {
+  if (typeof destination === "string") return revealSection(main, destination);
+  if ("record" in destination) {
+    if (!recordScope || !sameScope(recordScope, destination.record))
+      return false;
+    return revealSection(main, "record");
+  }
+  if (recordScope) return false;
+  const { source } = destination;
+  source?.focus();
+  if (document.activeElement === source) return true;
+  return revealSection(main, "overview");
+}
+
+function restoreCountry(main: HTMLElement, previous: Element | null) {
+  if (
+    !previous ||
+    previous.isConnected ||
+    document.activeElement !== document.body
+  )
+    return;
+  const selected = main.querySelector<SVGPathElement | HTMLButtonElement>(
+    '[data-geo-market][aria-pressed="true"]',
+  );
+  const target =
+    selected ??
+    main.querySelector<SVGPathElement | HTMLButtonElement>(
+      '[data-geo-market][tabindex="0"],button[data-geo-market]',
+    );
+  target?.focus();
+}
+
+function revealSection(main: HTMLElement, section: Section | "record") {
   const target =
     section === "overview"
       ? main.querySelector("h1")
@@ -181,7 +229,7 @@ function revealSection(main: HTMLElement, section: Section) {
   if (!(target instanceof HTMLElement)) return false;
   const frame = target.closest("section") ?? target;
   const top =
-    section === "overview"
+    section === "overview" || section === "record"
       ? 0
       : main.scrollTop +
         frame.getBoundingClientRect().top -
@@ -191,7 +239,7 @@ function revealSection(main: HTMLElement, section: Section) {
     top,
     behavior: "instant",
   });
-  target.focus({ preventScroll: true });
+  target.focus({ preventScroll: section !== "record" });
   return true;
 }
 
@@ -199,11 +247,13 @@ function Desk({
   catalog,
   snapshots,
   failSaves,
+  recordScope,
   children,
 }: {
   catalog: Catalog;
   snapshots: MarketSnapshot[];
   failSaves: boolean;
+  recordScope: Scope | null;
   children: ReactNode;
 }) {
   const { view, update, pending, evidenceOrigin } = useView();
@@ -217,7 +267,9 @@ function Desk({
   const phone = useMediaQuery(PHONE);
   const floating = useMediaQuery(FLOATING);
   const main = useRef<HTMLElement>(null);
-  const pendingSection = useRef<Section | null>(null);
+  const pendingSection = useRef<Destination | null>(null);
+  const recordSources = useRef<RecordSource[]>([]);
+  const focusedCountry = useRef<Element | null>(null);
   const panelId = useId();
 
   const activeTab = isPanelShown(surface, docked, floating) ? tab : null;
@@ -229,7 +281,11 @@ function Desk({
     attention: attentionMarketsOf(catalog, snapshots).length,
   };
   const drawerOpen = surface === "drawer";
+  const mobileDrawerOpen = phone && drawerOpen;
   const floatingPanelOpen = floating && surface === "panel";
+  const boardInert = mobileDrawerOpen || floatingPanelOpen;
+  const overlayOpen =
+    boardInert || surface === "alerts" || surface === "command";
 
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
@@ -241,19 +297,19 @@ function Desk({
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const { nav, panel } = useOverlayFocus(
-    phone && drawerOpen,
-    floatingPanelOpen,
-  );
+  const { nav, panel } = useOverlayFocus(mobileDrawerOpen, floatingPanelOpen);
 
-  // Let the new board mount and the drawer release focus before moving it.
   useEffect(() => {
-    if (pending || drawerOpen || !pendingSection.current || !main.current)
+    if (superseded(pendingSection.current, view)) pendingSection.current = null;
+    if (pending || overlayOpen || !main.current) return;
+    if (!pendingSection.current) {
+      restoreCountry(main.current, focusedCountry.current);
       return;
-    if (revealSection(main.current, pendingSection.current)) {
+    }
+    if (revealDestination(main.current, pendingSection.current, recordScope)) {
       pendingSection.current = null;
     }
-  }, [pending, drawerOpen, children]);
+  }, [pending, overlayOpen, children, recordScope, view]);
 
   function openPanel(next: PanelTab) {
     setTab(next);
@@ -272,8 +328,25 @@ function Desk({
     openPanel("copilot");
     if (question) copilot.ask(question);
   }
-  function inspect(scope: Scope) {
-    main.current?.scrollTo({ top: 0, behavior: "instant" });
+  function inspect(scope: Scope, source: HTMLButtonElement) {
+    const previous = view.evidence ? recordSources.current : [];
+    recordSources.current = [
+      { scope, button: source },
+      ...previous.filter(
+        (item) => item.button.isConnected && !sameScope(item.scope, scope),
+      ),
+    ];
+    if (
+      !floating &&
+      recordScope &&
+      sameScope(recordScope, scope) &&
+      sameScope(view, scope) &&
+      main.current
+    ) {
+      revealSection(main.current, "record");
+      return;
+    }
+    pendingSection.current = { record: scope };
     update({
       place: scope.place,
       product: scope.product,
@@ -283,6 +356,10 @@ function Desk({
     if (floating) send({ type: "closed", surface: "panel" });
   }
   function back() {
+    const match = recordSources.current.find((item) =>
+      sameScope(item.scope, view),
+    );
+    pendingSection.current = { source: match?.button };
     update(
       evidenceOrigin
         ? { ...evidenceOrigin, mode: view.mode, evidence: false }
@@ -332,7 +409,7 @@ function Desk({
       />
 
       <div
-        inert={floatingPanelOpen || (phone && drawerOpen)}
+        inert={boardInert}
         className={cn(
           "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface",
           "md:my-2 md:mr-2 md:rounded-frame md:shadow-ring",
@@ -351,7 +428,19 @@ function Desk({
         <ScrollArea
           className="flex-1"
           viewportProps={{
-            render: <main ref={main} aria-busy={pending} />,
+            render: (
+              <main
+                ref={main}
+                aria-busy={pending}
+                onFocusCapture={(event) => {
+                  focusedCountry.current = event.target.hasAttribute(
+                    "data-geo-market",
+                  )
+                    ? event.target
+                    : null;
+                }}
+              />
+            ),
             tabIndex: -1,
           }}
           viewportClassName="@container/main relative scroll-pt-4 px-3 pt-4 pb-5 md:px-6 md:pt-6"
@@ -643,7 +732,7 @@ function DeskHeader({
           aria-controls={panelId}
           aria-expanded="false"
           data-tip="Open panel"
-          aria-label={`Open panel, ${attention} need attention`}
+          aria-label={`Open panel, Copilot ${attention} markets need attention`}
           onClick={onOpenPanel}
           className={cn(
             button,
@@ -653,7 +742,7 @@ function DeskHeader({
           )}
         >
           <ChatRoundLine size={16} aria-hidden />
-          <span className="max-md:hidden">Copilot</span>
+          <span className="max-md:hidden">Copilot</span>{" "}
           <span className={badgeClass} aria-hidden>
             {attention}
           </span>

@@ -24,12 +24,14 @@ const loadView = createLoader(viewParsers);
 async function Home({ searchParams }: PageProps<"/">) {
   const query = await searchParams;
   const view = viewOf(loadView(query));
+  const { place, period, product } = view;
   return (
     <ViewProvider>
       <Desk
         catalog={catalog}
         snapshots={snapshotsAt(LATEST_PERIOD)}
         failSaves={query.fail === "1"}
+        recordScope={view.evidence ? { place, period, product } : null}
       >
         <Board view={view} />
       </Desk>

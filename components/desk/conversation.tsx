@@ -5,6 +5,7 @@ The panel retains the unsent draft across tab changes.
 
 export { Conversation };
 
+import type { InspectRecord } from "@desk/surface";
 import { useRef, type FormEvent, type KeyboardEvent } from "react";
 import { TurnView } from "@desk/answer";
 import { suggestions } from "@desk/questions";
@@ -13,7 +14,7 @@ import { type Catalog, placeNameOf, productNameOf } from "@domain/catalog";
 import { type Turn, isBusy, turnsOf } from "@domain/chat";
 import { formatPeriod, formatPeriodLong } from "@domain/format";
 import { LATEST_PERIOD, PERIODS } from "@domain/ids";
-import type { Scope, View } from "@domain/view";
+import type { View } from "@domain/view";
 import { GlideList } from "@ui/glide-list";
 import { ArrowUp, ArrowUpRight, Database, Stop } from "@ui/icons";
 import { Kbd } from "@ui/kbd";
@@ -55,7 +56,7 @@ function Conversation({
   draft: string;
   setDraft(value: string): void;
   onAsk(question: string): void;
-  onInspect(scope: Scope): void;
+  onInspect: InspectRecord;
 }) {
   const composer = useRef<HTMLTextAreaElement>(null);
   const turns = turnsOf(copilot.state);

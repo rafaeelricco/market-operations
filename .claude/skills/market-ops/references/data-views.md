@@ -40,7 +40,7 @@ Round once at display time. Pair a signed change with its comparison and a statu
 ## Charts
 
 - Keep geometry pure. [geometry](../../../../components/ui/geometry.ts) owns spark paths, axis steps and
-  tick selection. [map-geometry](../../../../components/desk/map/geometry.ts) owns projection and dot states.
+  tick selection. [map-geometry](../../../../components/desk/map/geometry.ts) owns projection and label placement.
   [Scales](../../../../domain/scales.ts) owns map and heatmap thresholds.
   [world](../../../../components/desk/map/world.ts) parses shapes for the browser. Pass measured dimensions into calculations.
 - A static sparkline can scale with its SVG view box. Reuse `Spark` in [frame](../../../../components/desk/frame.tsx).
@@ -57,6 +57,9 @@ Every chart has a short summary and a table or list built from the same model. H
 assistive technology while keeping interactive controls accessible. Give month buttons descriptive labels and
 roving focus. Support arrows, Home and End on a heatmap grid. Mirror the selection in the alternative view and
 announce view changes through a polite status region.
+Give each sparkline a dated trend summary with the range and selected value. On the map, use the same markets,
+order and values as the list. Keep a single tab stop, use arrows and Home/End to preview countries, then Enter
+or Space to select. Preserve country fills under the selected outline.
 
 ## Tables
 

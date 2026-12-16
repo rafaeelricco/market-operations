@@ -1,24 +1,21 @@
 import { describe, expect, test } from "vitest";
 import {
-  LAND_RED,
-  dotState,
   labelPosition,
   mapHeight,
-  marketRed,
   project,
   projectionOf,
-  sampleLattice,
   viewportOf,
 } from "@desk/map/geometry";
 import { frameIdOf } from "@server/analysis";
+import { catalog } from "@server/catalog";
 import { mapBin } from "@domain/scales";
 import { MARKET_IDS, type MarketId, type RegionId } from "@domain/ids";
 import { FRAMES, world } from "@desk/map/world";
 
-const regionOf = (id: MarketId): RegionId => (id === "de" ? "eu" : "na");
+const regionOf = (id: MarketId): RegionId => catalog.markets[id].regionId;
 
 describe("frames", () => {
-  test("a place picks its frame; a market zooms to its region", () => {
+  test("a market zooms to its region while the portfolio shows the world", () => {
     expect(frameIdOf({ type: "portfolio" }, regionOf)).toBe("world");
     expect(frameIdOf({ type: "region", id: "apac" }, regionOf)).toBe("apac");
     expect(frameIdOf({ type: "market", id: "de" }, regionOf)).toBe("eu");
@@ -53,26 +50,44 @@ describe("frames", () => {
     expect(project(p, [300, 150])).toEqual({ x: 400, y: 300 });
   });
 
-  test("every market's anchor lands inside the world frame", () => {
-    const width = 1000;
-    const height = mapHeight(width, false);
-    const p = projectionOf(FRAMES.world, width, height);
-    for (const id of MARKET_IDS) {
-      const { x, y } = project(p, world.markets[id].anchor);
-      expect(x).toBeGreaterThan(0);
-      expect(x).toBeLessThan(width);
-      expect(y).toBeGreaterThan(0);
-      expect(y).toBeLessThan(height);
-    }
-  });
+  test.each([
+    [256, 125],
+    [316, 148],
+    [440, 290],
+    [1000, 292],
+  ])(
+    "all market anchors fit both the world and regional frames at %i × %i",
+    (width, height) => {
+      for (const id of MARKET_IDS) {
+        for (const frame of [FRAMES.world, FRAMES[regionOf(id)]]) {
+          const projection = projectionOf(frame, width, height);
+          const { x, y } = project(projection, world.markets[id].anchor);
+          expect(x).toBeGreaterThan(0);
+          expect(x).toBeLessThan(width);
+          expect(y).toBeGreaterThan(0);
+          expect(y).toBeLessThan(height);
+        }
+      }
+    },
+  );
 
-  test("labels stay inside the box", () => {
-    const corner = labelPosition({ x: 0, y: 0 }, 400, 200);
-    expect(corner.left).toBeCloseTo(14);
-    expect(corner.top).toBeCloseTo(7);
-    const middle = labelPosition({ x: 200, y: 118 }, 400, 200);
-    expect(middle.left).toBeCloseTo(50);
-    expect(middle.top).toBeCloseTo(50);
+  test("labels clear the market and stay inside the plot even at the edges", () => {
+    expect(labelPosition({ x: 0, y: 0 }, 400, 200)).toMatchObject({
+      left: 0,
+      top: expect.closeTo(7),
+    });
+    expect(labelPosition({ x: 200, y: 138 }, 400, 200)).toEqual({
+      left: 50,
+      top: 50,
+    });
+    expect(labelPosition({ x: 410, y: 250 }, 400, 200)).toEqual({
+      left: 100,
+      top: 88,
+    });
+    expect(labelPosition({ x: -10, y: -30 }, 400, 200)).toEqual({
+      left: 0,
+      top: 0,
+    });
   });
 });
 
@@ -85,37 +100,4 @@ describe("bins", () => {
       0, 1, 2, 3, 4,
     ]);
   });
-});
-
-describe("dots", () => {
-  const focus = {
-    selected: "de" as const,
-    hover: "fr" as const,
-    inScope: new Set<MarketId>(["de", "fr", "it"]),
-  };
-  test("states", () => {
-    expect(dotState(null, focus)).toBe("land");
-    expect(dotState("de", focus)).toBe("picked");
-    expect(dotState("fr", focus)).toBe("hover");
-    expect(dotState("it", focus)).toBe("in");
-    expect(dotState("us", focus)).toBe("out");
-  });
-
-  test("the lattice decodes land and markets from the red level and skips transparent pixels", () => {
-    const width = 14;
-    const height = 7;
-    const pixels = new Uint8ClampedArray(width * height * 4);
-    const paint = (x: number, y: number, red: number) =>
-      pixels.set([red, 0, 0, 255], (y * width + x) * 4);
-    paint(3, 3, LAND_RED);
-    paint(10, 3, marketRed(MARKET_IDS.indexOf("de")));
-    expect(sampleLattice(pixels, width, height)).toEqual([
-      { x: 3.5, y: 3.5, market: null },
-      { x: 10.5, y: 3.5, market: "de" },
-    ]);
-  });
-});
-
-test("incomplete pixel buffers fail before classifying a dot", () => {
-  expect(() => sampleLattice([], 14, 7)).toThrow(/pixel buffer/);
 });

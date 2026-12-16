@@ -15,7 +15,7 @@ import { useView } from "@desk/use-view";
 import { glideRows } from "@ui/glide-list";
 import { ArrowUp, Search, SortDownUp } from "@ui/icons";
 import { Toggle } from "@ui/toggle";
-import { compact, count, formatPeriod, percent } from "@domain/format";
+import { compact, count, dollars, formatPeriod, percent } from "@domain/format";
 import type { MarketRow, MarketsModel } from "@server/overview";
 import {
   DEFAULT_SORT,
@@ -176,7 +176,10 @@ function MarketsFrame({
                   )}
                   <td className="text-start!">
                     <Spark
+                      label={`${row.name} revenue`}
                       values={row.spark}
+                      format={dollars}
+                      period={model.period}
                       selected={model.sparkSelected}
                       width={64}
                       height={22}

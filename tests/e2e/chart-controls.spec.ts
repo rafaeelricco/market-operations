@@ -32,7 +32,7 @@ test("Geography sizes the plot to its neighboring frame", async ({ page }) => {
     await page.setViewportSize({ width, height: 860 });
     await page.goto("/" + query);
     const geography = page.getByRole("region", { name: "Geography" });
-    await expect(geography.locator("circle").first()).toBeAttached();
+    await expect(geography.getByRole("group", { name: / map,/ })).toBeVisible();
     const neighbor = page.getByRole("region", { name: title, exact: true });
     const bottom = (frame: typeof geography) =>
       frame.evaluate((el) => el.getBoundingClientRect().bottom);
@@ -53,8 +53,10 @@ test("Geography sizes the plot to its neighboring frame", async ({ page }) => {
 test("regional hit targets stay inside the map", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 1000 });
   await page.goto("/?region=eu");
-  const plot = page.getByRole("region", { name: "Geography" }).getByRole("img");
-  await expect(plot.locator("circle").first()).toBeAttached();
+  const plot = page.getByRole("group", {
+    name: "Forecast attainment map, Europe",
+  });
+  await expect(plot.getByRole("button")).toHaveCount(5);
   await plot.scrollIntoViewIfNeeded();
   const outside = await plot.evaluate((svg) => {
     const box = svg.getBoundingClientRect();

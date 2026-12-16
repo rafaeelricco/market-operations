@@ -12,7 +12,7 @@ import { Delta, Frame, Spark } from "@desk/frame";
 import { useView } from "@desk/use-view";
 import { glideRows } from "@ui/glide-list";
 import { Banknote, ChevronRight, Flag, Target, TrendUp } from "@ui/icons";
-import { compact, formatPeriod, percent } from "@domain/format";
+import { compact, dollars, formatPeriod, percent } from "@domain/format";
 import type { Status } from "@domain/ids";
 import type {
   Attention,
@@ -23,7 +23,7 @@ import type {
 import { cn } from "@ui/utils";
 
 function Kpis({ model }: { model: KpisModel }) {
-  const spark = model.sparkSelected;
+  const selection = { period: model.period, selected: model.sparkSelected };
   return (
     <div
       className="@container/kpis"
@@ -36,7 +36,14 @@ function Kpis({ model }: { model: KpisModel }) {
           icon={<Banknote size={16} />}
           value={compact(model.revenue.actual)}
           note={<RevenueNote change={model.revenue.change} />}
-          chart={<Spark values={model.revenue.spark} selected={spark} />}
+          chart={
+            <Spark
+              {...selection}
+              label={`Revenue for ${model.scope}`}
+              values={model.revenue.spark}
+              format={dollars}
+            />
+          }
         />
         <Kpi
           label="Forecast attainment"
@@ -53,8 +60,10 @@ function Kpis({ model }: { model: KpisModel }) {
           }
           chart={
             <Spark
+              {...selection}
+              label={`Forecast attainment for ${model.scope}`}
               values={model.attainment.spark}
-              selected={spark}
+              format={percent}
               baseline={100}
               area={false}
             />
@@ -67,8 +76,10 @@ function Kpis({ model }: { model: KpisModel }) {
           note={`vs ${compact(model.growth.priorYear)} last year`}
           chart={
             <Spark
+              {...selection}
+              label={`Year-over-year revenue growth for ${model.scope}`}
               values={model.growth.spark}
-              selected={spark}
+              format={(value) => percent(value, true)}
               baseline={0}
               area={false}
             />

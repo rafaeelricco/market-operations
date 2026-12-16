@@ -2,6 +2,30 @@ import { expect, test } from "@playwright/test";
 
 test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
 
+test("a citation moves focus out of the phone panel and Back returns it to the dashboard", async ({
+  page,
+}) => {
+  await page.goto("/?region=eu");
+  await page.getByRole("button", { name: /^Open panel/ }).press("Enter");
+  const panel = page.getByRole("dialog", { name: "Attention and copilot" });
+  await panel.getByRole("button", { name: "Explain" }).first().press("Enter");
+  await panel
+    .getByRole("button", { name: /^Source 2,/ })
+    .press("Enter", { timeout: 20_000 });
+  await expect(panel).toBeHidden();
+  const record = page.getByRole("heading", {
+    name: "Sales record",
+    exact: true,
+  });
+  await expect(record).toBeFocused();
+  await expect(record).toBeInViewport();
+  await page.getByRole("button", { name: "Back to Europe" }).press("Enter");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Europe" }),
+  ).toBeFocused();
+  await expect(panel).toBeHidden();
+});
+
 test("Explain keeps Escape inside the panel and leaves the trigger focused", async ({
   page,
 }) => {

@@ -115,7 +115,9 @@ function Board({ view }: { view: View }) {
     case "evidence":
       return (
         <>
-          <RecordFrame model={recordModel(view)} />
+          <Anchor to="record">
+            <RecordFrame model={recordModel(view)} />
+          </Anchor>
           <RevenueFrame model={revenueModel(view)} />
           <Pair>
             <BridgeFrame model={bridgeModel(view)} />
