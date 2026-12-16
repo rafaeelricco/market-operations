@@ -10,7 +10,10 @@ the contract, check both the [route](../../../../app/api/chat/route.ts) and the 
 transition. [The reader](../../../../src/api/read-chat.ts) owns transport and decoding. [Desk](../../../../components/desk/desk.tsx) calls
 [useCopilot](../../../../components/desk/use-copilot.ts) once to own the reducer and active read.
 [Conversation](../../../../components/desk/conversation.tsx) renders the thread and dispatches actions through the hook.
-Closing the panel leaves the conversation mounted. Stop, reset and unmount have separate semantics.
+Closing the panel or switching to Attention leaves an existing conversation mounted.
+Stop, reset and unmount have separate semantics.
+Let the text grow down the page. Follow each new stream until the reader scrolls up or focuses an earlier
+reply. Keep the answer visible when the final event appends its sources. Only scroll the conversation viewport.
 
 - Start with `EMPTY_CHAT`. `history` holds settled turns and `active` holds one streaming turn or `null`.
   Render them together with `turnsOf(state)`.

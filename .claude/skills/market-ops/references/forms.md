@@ -53,23 +53,26 @@ Render `visibleRules(saved, submit)` so the optimistic row disappears automatica
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | New valid draft              | Before generating a rule id check `isDuplicate(saved, parsed)` by scope, measure and direction. Changing only threshold or frequency still counts as a duplicate. |
 | Duplicate                    | Set the scope field error using `DUPLICATE_ALERT_MESSAGE`. Skip id generation and saving.                                                                         |
-| Accepted rule                | Dispatch `submit` before forking `saveAlert(rule, { fail: simulateFailure })`. Show the rule as saving.                                                           |
+| Accepted rule                | Dispatch `submit` before forking `saveAlert(rule, { fail: simulateFailure })`. Reveal the pending row and announce the rule in the mounted status region.           |
 | Another submit while pending | Return early in the handler. Disable the fieldset, submit and close controls, guard Escape and set `aria-busy`.                                                   |
 | Success                      | Dispatch `succeeded`, call `onSaved` once with the returned rule and announce the `saved` state in a status region.                                               |
 | Unavailable                  | Dispatch `failed`, show `alertSaveMessage` in a `role="alert"` region and keep the draft editable. Retry uses the failed rule and its original id.                |
 
-`?fail=1` seeds the sheet's simulation checkbox. A failed save clears it so Retry can succeed. The
-[Future](lib.md#future) settles on the next microtask. Keep its cancel function in a ref, clear it on settlement
-and invoke it on unmount. During a pending save, `submitStep` ignores outcomes for a different attempt. Removing the saved rule clears its confirmation.
+`?fail=1` seeds the sheet's simulation checkbox. A failed save clears it so Retry can succeed. Each
+[Future](lib.md#future) fork starts a 450 ms timer for the simulated success or failure. Keep its cancel
+function in a ref, clear the ref on settlement and cancel on unmount to clear the timer. During a pending
+save, `submitStep` ignores outcomes for a different attempt. Removing the saved rule clears its confirmation.
 
 Save validates the current fields and checks duplicates. Retry calls `startAlertSave(submit.rule)` directly, even
-after edits. The disabled controls guard normal clicks once React renders the pending state. If work can
-overlap, guard the start and the parent callback as well as the [transition](effects.md#work-that-runs-twice).
+after edits. Reserve the active attempt synchronously so two submits before React disables the controls
+start just one save. Check the active attempt before notifying the parent as well as in the
+[transition](effects.md#work-that-runs-twice).
 
 ## Verify
 
 - [Alert tests](../../../../tests/alerts.test.ts) cover field limits, matching, duplicate identity, transitions,
-  optimistic rollback and cancellation.
+  optimistic rollback and independent cancellation of the simulated timers.
 - [Sheet tests](../../../../tests/alert-sheet.test.tsx) hold a save pending to check the saving row, failure,
-  retained draft and successful retry. Also exercise unmount during a pending save and verify focus restoration
-  in a browser when changing the dialog.
+  retained draft, successful retry and late callbacks after unmount.
+- [Browser tests](../../../../tests/e2e/alert-save.spec.ts) exercise validation, double clicks, focus restoration
+  and the pending row, rollback and retry on a short phone.

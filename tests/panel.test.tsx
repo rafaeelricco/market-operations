@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -9,7 +10,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { useState } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { POST } from "@/app/api/chat/route";
 import type { ChatEvent } from "@api/chat";
 import { Panel, type PanelTab } from "@desk/panel";
@@ -113,8 +114,26 @@ const ask = async (
 const turn = (question: string) =>
   screen.getByRole("article", { name: `Answer to: ${question}` });
 
+let observer: { resize(): void; disconnect(): void };
+class HistoryObserver {
+  readonly disconnect = vi.fn();
+
+  constructor(resize: () => void) {
+    observer = { resize, disconnect: this.disconnect };
+  }
+
+  observe(element: Element) {
+    element.getAnimations ??= () => [];
+  }
+}
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", HistoryObserver);
+});
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -271,6 +290,63 @@ function partialAnswer() {
   });
   return { ...setup("copilot", post), cancelled, aborted, post };
 }
+
+test("a late scroll event follows the next line until the reader moves up", async () => {
+  const { user, unmount } = partialAnswer();
+  await ask(user, "Revenue?");
+  const history = screen.getByRole("region", { name: "Conversation history" });
+  let height = 400;
+  Object.defineProperties(history, {
+    clientHeight: { value: 200 },
+    clientWidth: { value: 300 },
+    scrollHeight: { get: () => height },
+  });
+  observer.resize();
+  expect(history.scrollTop).toBe(200);
+  height = 440;
+  fireEvent.scroll(history);
+  observer.resize();
+  expect(history.scrollTop).toBe(240);
+
+  history.scrollTop = 80;
+  height = 520;
+  observer.resize();
+  expect(history.scrollTop).toBe(80);
+  history.scrollTop = 320;
+  fireEvent.scroll(history);
+  height = 550;
+  observer.resize();
+  expect(history.scrollTop).toBe(350);
+
+  unmount();
+  expect(observer.disconnect).toHaveBeenCalledOnce();
+  height = 600;
+  observer.resize();
+  expect(history.scrollTop).toBe(350);
+});
+
+test("settlement preserves an upward scroll before the browser reports it", async () => {
+  const { user } = partialAnswer();
+  await ask(user, "Revenue?");
+  const history = screen.getByRole("region", { name: "Conversation history" });
+  Object.defineProperties(history, {
+    clientHeight: { value: 200 },
+    clientWidth: { value: 300 },
+    scrollHeight: { value: 400 },
+  });
+  observer.resize();
+  expect(history.scrollTop).toBe(200);
+  history.scrollTop = 80;
+  vi.spyOn(history, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 300, 200),
+  );
+  vi.spyOn(turn("Revenue?"), "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, -80, 300, 400),
+  );
+  await user.click(screen.getByRole("button", { name: "Stop generating" }));
+  observer.resize();
+  expect(history.scrollTop).toBe(80);
+});
 
 test("Explain replaces an active read and preserves the stopped turn", async () => {
   const { user, cancelled, aborted, post } = partialAnswer();

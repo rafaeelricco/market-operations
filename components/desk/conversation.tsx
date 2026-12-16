@@ -1,12 +1,20 @@
 /*
 The copilot thread, suggestions and question composer.
 The panel retains the unsent draft across tab changes.
+Each new run follows the live text until the reader scrolls up or focuses an earlier answer.
+When the stream ends, the reply stays in view as records and follow-ups appear beneath it.
 */
 
 export { Conversation };
 
 import type { InspectRecord } from "@desk/surface";
-import { useRef, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  type FormEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 import { TurnView } from "@desk/answer";
 import { suggestions } from "@desk/questions";
 import type { Copilot } from "@desk/use-copilot";
@@ -41,7 +49,81 @@ const announcement = (last: Turn | undefined): string => {
   }
 };
 
+function revealReply(viewport: HTMLElement, content: HTMLElement): void {
+  const turn = content.querySelector("article:last-of-type");
+  if (!turn) return;
+  const bounds = viewport.getBoundingClientRect();
+  const frame = turn.getBoundingClientRect();
+  const records = turn.querySelector("section");
+  const end = records?.getBoundingClientRect().top ?? frame.bottom;
+  const clippedTop = Math.min(0, frame.top - bounds.top);
+  viewport.scrollTop += Math.max(end - bounds.bottom, clippedTop);
+}
+
+type ReadingPosition = { run: number; top: number | null; pinned: boolean };
+
+function useConversationScroll(
+  run: number | undefined,
+  streaming: boolean,
+): {
+  viewport: RefObject<HTMLElement | null>;
+  content: RefObject<HTMLDivElement | null>;
+} {
+  const viewport = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const position = useRef<ReadingPosition | null>(null);
+
+  useLayoutEffect(() => {
+    const area = viewport.current;
+    const thread = content.current;
+    if (!area || !thread) return;
+    if (run === undefined) {
+      position.current = null;
+      area.scrollTop = 0;
+      return;
+    }
+
+    if (position.current?.run !== run)
+      position.current = { run, top: null, pinned: true };
+    const reader = position.current;
+    let active = true;
+    const track = () => {
+      if (!area.clientHeight || !area.clientWidth) {
+        reader.top = null;
+        return;
+      }
+      const gap = area.scrollHeight - area.clientHeight - area.scrollTop;
+      if (gap <= 1) reader.pinned = true;
+      else if (reader.top !== null && area.scrollTop < reader.top)
+        reader.pinned = false;
+      reader.top = area.scrollTop;
+    };
+    const observer = new ResizeObserver(() => {
+      if (!active) return;
+      track();
+      if (reader.top === null) return;
+      if (!streaming) disconnect();
+      if (thread.contains(document.activeElement)) reader.pinned = false;
+      if (!reader.pinned) return;
+      if (streaming) area.scrollTop = area.scrollHeight - area.clientHeight;
+      else revealReply(area, thread);
+      reader.top = area.scrollTop;
+    });
+    const disconnect = () => {
+      active = false;
+      area.removeEventListener("scroll", track);
+      observer.disconnect();
+    };
+    observer.observe(area);
+    observer.observe(thread);
+    if (streaming) area.addEventListener("scroll", track);
+    return disconnect;
+  }, [run, streaming]);
+  return { viewport, content };
+}
+
 function Conversation({
+  hidden,
   catalog,
   copilot,
   view,
@@ -50,6 +132,7 @@ function Conversation({
   onAsk,
   onInspect,
 }: {
+  hidden: boolean;
   catalog: Catalog;
   copilot: Copilot;
   view: View;
@@ -61,6 +144,8 @@ function Conversation({
   const composer = useRef<HTMLTextAreaElement>(null);
   const turns = turnsOf(copilot.state);
   const busy = isBusy(copilot.state);
+  const last = turns.at(-1);
+  const { viewport, content } = useConversationScroll(last?.run, busy);
   const asked = turns.map((turn) => turn.question);
   const available = suggestions(asked, view.place);
   const offer = !busy && !draft ? available[0] : undefined;
@@ -92,15 +177,17 @@ function Conversation({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {/* Keep the welcome copy visible on short screens and pin live turns to the composer. */}
-      <div
+    <div hidden={hidden} className="flex min-h-0 flex-1 flex-col">
+      <section
+        ref={viewport}
+        aria-label="Conversation history"
+        tabIndex={0}
         className={cn(
-          "flex min-h-0 flex-1 overflow-auto overscroll-contain p-4",
-          turns.length ? "flex-col-reverse" : "flex-col justify-end-safe",
+          "flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain p-4 focus-visible:-outline-offset-2",
+          !turns.length && "justify-end-safe",
         )}
       >
-        <div>
+        <div ref={content} className="flex-none">
           {turns.length === 0 && (
             <div className="pt-1 pb-4">
               <h3 className="font-display text-base leading-snug font-medium">
@@ -152,7 +239,7 @@ function Conversation({
             </div>
           )}
         </div>
-      </div>
+      </section>
       <form
         onSubmit={submit}
         className="mx-1 mb-1 flex-none rounded-inset bg-surface-2 p-1 shadow-ring"
@@ -225,7 +312,7 @@ function Conversation({
         </div>
       </form>
       <p role="status" className="sr-only">
-        {announcement(turns.at(-1))}
+        {announcement(last)}
       </p>
     </div>
   );
