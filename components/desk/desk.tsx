@@ -17,6 +17,7 @@ Back restores the filters saved on entry when available and keeps the current mo
 export { Desk };
 
 import { ScrollArea } from "@ui/scroll-area";
+import { linkToView } from "@desk/query";
 import {
   useCallback,
   useEffect,
@@ -806,6 +807,7 @@ function Crumbs({
 }
 
 function CopyLink() {
+  const { view } = useView();
   const { status, copy, reset } = useCopy();
   useEffect(() => {
     if (status !== "failed") return;
@@ -826,7 +828,7 @@ function CopyLink() {
         data-tip={
           status === "failed" ? undefined : message || "Copy link to this view"
         }
-        onClick={() => copy(window.location.href)}
+        onClick={() => copy(linkToView(window.location.href, view))}
         onPointerLeave={(event) => {
           if (event.pointerType === "mouse") reset();
         }}

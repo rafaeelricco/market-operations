@@ -1,8 +1,9 @@
 /*
-The Desk's shared URL selection and navigation progress.
+The Desk's shared URL selection and navigation progress. Table preferences replace the URL without a server render.
 
-ViewProvider applies each change once. History entries for evidence remember the original filters,
-so browser Back and Forward can restore the return target without adding it to a shared link.
+Mirror table edits in the current entry so a native reload or Back does not drop a queued keystroke.
+During sustained typing, leave writes to nuqs so WebKit retains room for navigation in its history quota.
+Evidence entries remember the original filters without adding the return target to shared links.
 */
 
 "use client";
@@ -21,7 +22,13 @@ import {
   type ReactNode,
 } from "react";
 import { changeView, type View } from "@domain/view";
-import { isNavigation, queryOf, viewOf, viewParsers } from "@desk/query";
+import {
+  isNavigation,
+  queryOf,
+  tableOnly,
+  viewOf,
+  viewParsers,
+} from "@desk/query";
 
 type UpdateView = (changes: Partial<View>) => void;
 type ViewContextValue = {
@@ -34,6 +41,23 @@ type ViewContextValue = {
 const ViewContext = createContext<ViewContextValue | null>(null);
 const serialize = createSerializer(viewParsers);
 const loadView = createLoader(viewParsers);
+
+const MIRROR_LIMIT = 24;
+const HISTORY_WINDOW_MS = 10_000;
+
+function preserveTable(view: View, writes: number[]) {
+  const now = performance.now();
+  const oldest = writes.at(-MIRROR_LIMIT);
+  if (oldest !== undefined && now - oldest < HISTORY_WINDOW_MS) return;
+  const stored = viewOf(loadView(location.search));
+  if (isNavigation(stored, view)) return;
+  const { search, show, sort } = view;
+  const url = serialize(location.href, { search, show, sort });
+  if (url === location.href) return;
+  history.replaceState(history.state, "", url);
+  writes.push(now);
+  if (writes.length > MIRROR_LIMIT) writes.shift();
+}
 
 function rememberOrigin(evidenceOrigin: View) {
   const origin = serialize(queryOf(evidenceOrigin));
@@ -60,20 +84,22 @@ function ViewProvider({ children }: { children: ReactNode }) {
   });
   const view = viewOf(query);
   const [evidenceOrigin, setEvidenceOrigin] = useState<View | null>(null);
+  const tableWrites = useRef<number[]>([]);
 
   // The router may replace history.state while a month change is in flight.
   // The browser keeps the same entry key across those replacements.
   const origins = useRef(new Map<string, View>());
 
   useEffect(() => {
-    function restoreOrigin(event: PopStateEvent) {
-      const origin: unknown = event.state?.evidenceOrigin;
+    function restoreOrigin() {
+      const origin: unknown = history.state?.evidenceOrigin;
       const key = window.navigation?.currentEntry?.key;
       const saved = key ? origins.current.get(key) : undefined;
       setEvidenceOrigin(
         typeof origin === "string" ? viewOf(loadView(origin)) : (saved ?? null),
       );
     }
+    restoreOrigin();
     window.addEventListener("popstate", restoreOrigin);
     return () => window.removeEventListener("popstate", restoreOrigin);
   }, []);
@@ -85,8 +111,8 @@ function ViewProvider({ children }: { children: ReactNode }) {
   }, [pending, query, evidenceOrigin]);
 
   const update: UpdateView = (changes) => {
-    const next = changeView(view, changes);
-    const navigate = isNavigation(view, next);
+    const navigate = isNavigation(view, { ...view, ...changes });
+    const shallow = tableOnly(changes);
     // A quick jump can leave the record before its pending render commits.
     if (
       navigate &&
@@ -97,12 +123,21 @@ function ViewProvider({ children }: { children: ReactNode }) {
       saveEntry(origins.current, evidenceOrigin);
       rememberOrigin(evidenceOrigin);
     }
-    if (next.evidence !== view.evidence) {
-      setEvidenceOrigin(next.evidence ? view : null);
-    }
-    void setQuery(queryOf(next), {
-      history: navigate ? "push" : "replace",
-    });
+    void setQuery(
+      (latest) => {
+        const current = viewOf(latest);
+        const next = changeView(current, changes);
+        if (shallow) preserveTable(next, tableWrites.current);
+        if (next.evidence !== current.evidence) {
+          setEvidenceOrigin(next.evidence ? current : null);
+        }
+        return queryOf(next);
+      },
+      {
+        history: navigate ? "push" : "replace",
+        shallow,
+      },
+    );
   };
 
   return (

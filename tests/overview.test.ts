@@ -1,13 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { compact } from "@domain/format";
+import type { MarketId } from "@domain/ids";
 import { isFlagged, marketStatusOf } from "@domain/market-status";
 import {
   attainmentFill,
   kpisModel,
-  leaderOf,
   marketsModel,
   productsModel,
   revenueModel,
+  topMovers,
   windowTotals,
   type Mover,
 } from "@server/overview";
@@ -24,6 +25,10 @@ const may: View = viewOf({
   mode: "executive",
   metric: "attainment",
   compare: null,
+  compare2: null,
+  search: "",
+  show: null,
+  sort: null,
   evidence: false,
 });
 const germanyMarch: View = {
@@ -45,7 +50,12 @@ describe("kpisModel", () => {
     expect(compact(kpis.attainment.gap, true)).toBe("+$102K");
     expect(kpis.attainment.attainment).toBeCloseTo(100.45, 2);
     expect(kpis.growth.growth).toBeCloseTo(7.31, 2);
-    expect(kpis.growth.leader).toMatchObject({ type: "market", id: "cn" });
+    expect(kpis.growth.priorYear).toBe(21294644);
+    expect(kpis.growth.movers).toMatchObject([
+      { type: "market", id: "cn" },
+      { type: "market", id: "fr" },
+      { type: "market", id: "ca" },
+    ]);
     expect(kpis.revenue.spark).toHaveLength(12);
     expect(kpis.sparkSelected).toBe(11);
   });
@@ -82,10 +92,31 @@ describe("kpisModel", () => {
       of: 5,
       market: "Germany",
     });
-    expect(kpisModel(germanyMarch).growth.leader).toMatchObject({
-      type: "product",
-      id: "zephyra",
+    expect(kpisModel(germanyMarch).growth.movers).toMatchObject([
+      { type: "product", id: "zephyra" },
+      { type: "product", id: "calyx" },
+      { type: "product", id: "nuvora" },
+    ]);
+  });
+
+  test("regional movers use the selected month and product", () => {
+    const { growth } = kpisModel({
+      ...may,
+      place: { type: "region", id: "eu" },
+      period: "2026-03",
+      product: "veltrix",
     });
+    expect(growth.movers.map((mover) => mover.id)).toEqual(["de", "gb", "fr"]);
+    expect(growth.movers[0]?.growth).toBeCloseTo(-29.19, 2);
+    expect(growth.movers[1]?.growth).toBeCloseTo(10.06, 2);
+  });
+
+  test("a small region never borrows movers from elsewhere", () => {
+    const { growth } = kpisModel({
+      ...may,
+      place: { type: "region", id: "na" },
+    });
+    expect(growth.movers.map((mover) => mover.id)).toEqual(["ca", "us"]);
   });
 
   test("the first month has no previous-month change", () => {
@@ -95,18 +126,31 @@ describe("kpisModel", () => {
   });
 });
 
-describe("leaderOf", () => {
-  const mover = (id: "de" | "fr", growth: number): Mover => ({
+describe("topMovers", () => {
+  const mover = (id: MarketId, growth: number): Mover => ({
     type: "market",
     id,
     name: id,
     growth,
   });
-  test("the largest swing either way leads", () => {
-    expect(leaderOf([mover("de", 4), mover("fr", -9)])?.id).toBe("fr");
+  test("the largest three swings keep their signs and ties keep input order", () => {
+    const rows = [
+      mover("gb", 4.02),
+      mover("fr", -9),
+      mover("de", 9),
+      mover("it", -4.03),
+    ];
+    expect(topMovers(rows)).toEqual([
+      mover("fr", -9),
+      mover("de", 9),
+      mover("it", -4.03),
+    ]);
+    expect(rows.map((row) => row.id)).toEqual(["gb", "fr", "de", "it"]);
   });
-  test("one candidate has no leader", () => {
-    expect(leaderOf([mover("de", 4)])).toBeNull();
+
+  test("ranking needs at least two candidates", () => {
+    expect(topMovers([])).toEqual([]);
+    expect(topMovers([mover("de", 4)])).toEqual([]);
   });
 });
 

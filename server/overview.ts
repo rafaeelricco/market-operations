@@ -2,7 +2,7 @@
 Server models for the overview cards, revenue chart and product and market tables.
 
     View
-        |-- kpisModel     --> selected month and twelve-month trends
+        |-- kpisModel     --> selected month, largest year-over-year moves and twelve-month trends
         |-- revenueModel  --> visible months and totals for the full window
         |-- productsModel --> product shares within the selected place
         +--> marketsModel --> markets in scope or peers of the selected market
@@ -21,7 +21,7 @@ export {
   type ProductsModel,
   type MarketRow,
   type MarketsModel,
-  leaderOf,
+  topMovers,
   kpisModel,
   windowTotals,
   revenueModel,
@@ -112,16 +112,21 @@ type KpisModel = {
   sparkSelected: number;
   revenue: { actual: number; change: RevenueChange; spark: number[] };
   attainment: { attainment: number; gap: number; spark: number[] };
-  growth: { growth: number; leader: Mover | null; spark: number[] };
+  growth: {
+    growth: number;
+    priorYear: number;
+    movers: Mover[];
+    spark: number[];
+  };
   attention: Attention;
 };
 
-const leaderOf = (movers: readonly Mover[]): Mover | null =>
-  movers.length < 2
-    ? null
-    : movers.reduce((best, mover) =>
-        Math.abs(mover.growth) > Math.abs(best.growth) ? mover : best,
-      );
+const topMovers = (movers: readonly Mover[]): Mover[] => {
+  if (movers.length < 2) return [];
+  return [...movers]
+    .sort((a, b) => Math.abs(b.growth) - Math.abs(a.growth))
+    .slice(0, 3);
+};
 
 const moversOf = (view: View): Mover[] =>
   view.place.type === "market"
@@ -213,7 +218,8 @@ const kpisModel = (view: View): KpisModel => {
     },
     growth: {
       growth: selected.growth,
-      leader: leaderOf(moversOf(view)),
+      priorYear: selected.priorYear,
+      movers: topMovers(moversOf(view)),
       spark: months.map((month) => month.growth),
     },
     attention: attentionOf(view),

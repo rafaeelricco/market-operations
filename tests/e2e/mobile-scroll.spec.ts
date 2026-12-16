@@ -10,7 +10,7 @@ test.describe("phone scrolling", () => {
   test("the reporting month clears the pinned column without moving the board", async ({
     page,
   }) => {
-    await page.goto("/?mode=analyst&months=24&market=fr");
+    await page.goto("/?mode=analyst&months=24");
     const grid = page.getByLabel("Forecast gap grid", { exact: true });
     const visibleMonth = (label: string) =>
       grid
@@ -42,6 +42,15 @@ test.describe("phone scrolling", () => {
       area.scrollLeft = 0;
     });
     await expect(grid).toHaveJSProperty("scrollLeft", 0);
+    await page.getByLabel("Region or market").selectOption("fr");
+    await expect(grid.locator('th[scope="row"]')).toHaveText([
+      "Germany",
+      "United Kingdom",
+      "France",
+      "Italy",
+      "Spain",
+    ]);
+    await expect.poll(() => visibleMonth("October 2025")).toBe(true);
   });
 
   test("keyboard sorting reveals the complete control next to pinned names", async ({

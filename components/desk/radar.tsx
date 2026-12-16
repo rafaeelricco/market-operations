@@ -1,8 +1,9 @@
 /*
-A comparison of two markets ranked against all markets on five measures.
+A comparison of two or three markets ranked against all markets on five measures.
 
-The outer edge represents first place. The first selector changes the board's market and the second
-chooses the comparison market.
+The outer edge represents first place. Only the first selector changes the board's market.
+The selectors, chart and table share the same series order.
+Each selector updates its own URL key. Changing the first market also preserves an implicit comparison.
 */
 
 "use client";
@@ -36,6 +37,38 @@ const AXIS_VALUE: Record<RadarAxis, (n: number) => string> = {
   portfolioShare: (n) => percent(n),
 };
 
+const SERIES = {
+  primary: {
+    label: "First market",
+    dash: undefined,
+    line: "fill-ink/7 stroke-ink",
+    text: "fill-ink",
+  },
+  comparison: {
+    label: "Compare with",
+    dash: "5 3",
+    line: "fill-none stroke-muted",
+    text: "fill-muted",
+  },
+  third: {
+    label: "Third market",
+    dash: "1 3",
+    line: "fill-none stroke-graphite",
+    text: "fill-graphite",
+  },
+};
+type SeriesKey = keyof typeof SERIES;
+type Series = { key: SeriesKey; market: RadarMarket };
+
+const seriesOf = ({ primary, comparison, third }: RadarModel): Series[] => {
+  const series: Series[] = [
+    { key: "primary", market: primary },
+    { key: "comparison", market: comparison },
+  ];
+  if (third) series.push({ key: "third", market: third });
+  return series;
+};
+
 const RADIUS = 88;
 const CENTER = { x: 150, y: 136 };
 const LABEL_GAP = 14;
@@ -57,59 +90,84 @@ const anchorOf = (x: number): "start" | "end" | "middle" =>
   x > CENTER.x + 8 ? "start" : x < CENTER.x - 8 ? "end" : "middle";
 
 function RadarFrame({ model }: { model: RadarModel }) {
-  const { update } = useView();
+  const { view, update } = useView();
   const [table, setTable] = useState(false);
-  const { primary, comparison } = model;
+  const { primary, comparison, third } = model;
+  const series = seriesOf(model);
+  const first = view.place.type === "market" ? view.place.id : primary.id;
+  const explicit = view.compare === first ? null : view.compare;
+  const next = model.markets.find(
+    (market) =>
+      market.id !== first && market.id !== (explicit ?? comparison.id),
+  );
+
+  const select: Record<SeriesKey, (id: MarketId) => void> = {
+    primary: (id) =>
+      update({
+        place: { type: "market", id },
+        evidence: false,
+        ...(explicit === null ? { compare: comparison.id } : {}),
+      }),
+    comparison: (id) => update({ compare: id }),
+    third: (id) => update({ compare2: id }),
+  };
 
   return (
     <Frame
       title="Market comparison"
       flush={table}
       tools={
-        <IconSwap
-          label="Show ranks as a table"
-          returnLabel="Show radar chart"
-          pressed={table}
-          onPressedChange={setTable}
-          off={<DataTable size={16} />}
-          on={<RadarIcon size={16} />}
-        />
+        <>
+          {next && (
+            <button
+              type="button"
+              aria-expanded={third !== null}
+              onClick={() => update({ compare2: third ? null : next.id })}
+              className="h-8 rounded-control px-2 text-xs font-medium text-ink-2 hover:bg-hover hover:text-ink"
+            >
+              {third ? "Remove comparison" : "Add comparison"}
+            </button>
+          )}
+          <IconSwap
+            label="Show ranks as a table"
+            returnLabel="Show radar chart"
+            pressed={table}
+            onPressedChange={setTable}
+            off={<DataTable size={16} />}
+            on={<RadarIcon size={16} />}
+          />
+        </>
       }
     >
       <div className={cn("@container/choices", table && "mx-3 mt-3")}>
-        <div className="grid grid-cols-1 items-center gap-2 @min-[356px]/choices:grid-cols-[1fr_auto_1fr] pointer-coarse:@max-[412px]/choices:grid-cols-1">
-          <div className="grid grid-cols-[auto_1fr] items-center gap-2 [&>div]:w-full">
-            <span aria-hidden="true" className="size-2.5 rounded-xs bg-ink" />
+        <div
+          className={cn(
+            "grid grid-cols-1 gap-2",
+            third
+              ? "@min-[532px]/choices:grid-cols-3 pointer-coarse:@max-[620px]/choices:grid-cols-1"
+              : "@min-[356px]/choices:grid-cols-2 pointer-coarse:@max-[412px]/choices:grid-cols-1",
+          )}
+        >
+          {series.map(({ key, market }) => (
             <MarketSelect
-              label="First market"
-              value={primary.id}
-              markets={model.markets.filter((m) => m.id !== comparison.id)}
-              onSelect={(id) =>
-                update({ place: { type: "market", id }, evidence: false })
-              }
+              key={key}
+              seriesKey={key}
+              value={market.id}
+              markets={model.markets.filter((candidate) =>
+                series.every(
+                  (s) => s.key === key || s.market.id !== candidate.id,
+                ),
+              )}
+              onSelect={select[key]}
             />
-          </div>
-          <span
-            aria-hidden="true"
-            className="hidden text-xs text-muted @min-[356px]/choices:block pointer-coarse:@max-[412px]/choices:hidden"
-          >
-            vs
-          </span>
-          <div className="grid grid-cols-[auto_1fr] items-center gap-2 [&>div]:w-full">
-            <span
-              aria-hidden="true"
-              className="size-2.5 rounded-xs inset-ring inset-ring-muted"
-            />
-            <MarketSelect
-              label="Compare with"
-              value={comparison.id}
-              markets={model.markets.filter((m) => m.id !== primary.id)}
-              onSelect={(id) => update({ compare: id })}
-            />
-          </div>
+          ))}
         </div>
       </div>
-      {table ? <RankTable model={model} /> : <RadarPlot model={model} />}
+      {table ? (
+        <RankTable model={model} series={series} />
+      ) : (
+        <RadarPlot axes={model.axes} series={series} />
+      )}
       <p className={cn("mt-2 text-xs text-muted", table && "px-3 pb-2")}>
         Rank among {model.markets.length} markets
         {!table && " · #1 at the edge"} · {formatPeriod(model.period)}
@@ -119,46 +177,74 @@ function RadarFrame({ model }: { model: RadarModel }) {
 }
 
 function MarketSelect({
-  label,
+  seriesKey,
   value,
   markets,
   onSelect,
 }: {
-  label: string;
+  seriesKey: SeriesKey;
   value: MarketId;
   markets: readonly RadarMarket[];
   onSelect: (id: MarketId) => void;
 }) {
   return (
-    <NativeSelect
-      aria-label={label}
-      size="sm"
-      value={value}
-      onChange={(event) => {
-        if (isMarketId(event.target.value)) onSelect(event.target.value);
-      }}
-    >
-      {markets.map((m) => (
-        <NativeSelectOption key={m.id} value={m.id}>
-          {m.name}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
+    <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 [&>div]:w-full">
+      <svg aria-hidden="true" viewBox="-6 -6 12 12" className="size-3">
+        <Marker seriesKey={seriesKey} />
+      </svg>
+      <NativeSelect
+        aria-label={SERIES[seriesKey].label}
+        size="sm"
+        value={value}
+        onChange={(event) => {
+          if (isMarketId(event.target.value)) onSelect(event.target.value);
+        }}
+      >
+        {markets.map((m) => (
+          <NativeSelectOption key={m.id} value={m.id}>
+            {m.name}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </div>
   );
 }
 
-function RadarPlot({ model }: { model: RadarModel }) {
-  const { axes, primary, comparison } = model;
-  const summary = [primary, comparison]
+function Marker({ seriesKey }: { seriesKey: SeriesKey }) {
+  switch (seriesKey) {
+    case "primary":
+      return (
+        <circle r={3.5} strokeWidth={1.5} className="fill-lime stroke-ink" />
+      );
+    case "comparison":
+      return (
+        <rect
+          x={-3}
+          y={-3}
+          width={6}
+          height={6}
+          strokeWidth={1.5}
+          className="fill-surface stroke-muted"
+        />
+      );
+    case "third":
+      return <path d="M0,-4.5 L4,3 L-4,3 Z" className="fill-graphite" />;
+    default:
+      return seriesKey satisfies never;
+  }
+}
+
+function RadarPlot({ axes, series }: { axes: RadarAxis[]; series: Series[] }) {
+  const summary = series
     .map(
-      (m) =>
-        `${m.name} ranks ${axes.map((axis) => `${AXIS_LABEL[axis]} ${m.scores[axis].rank}`).join(", ")}`,
+      ({ market }) =>
+        `${market.name} ranks ${axes.map((axis) => `${AXIS_LABEL[axis]} ${market.scores[axis].rank}`).join(", ")}`,
     )
     .join(". ");
   const reaches = (m: RadarMarket) => axes.map((axis) => m.scores[axis].reach);
   return (
     <svg
-      viewBox="0 0 300 268"
+      viewBox={series.length === 3 ? "-28 0 356 268" : "0 0 300 268"}
       role="img"
       aria-label={summary}
       className="mx-auto mt-2 block max-h-73 w-full overflow-visible @max-[300px]:-mx-2 @max-[300px]:w-[calc(100%+1rem)]"
@@ -204,42 +290,41 @@ function RadarPlot({ model }: { model: RadarModel }) {
               textAnchor={anchorOf(tx)}
               className="text-[11px] font-semibold @max-[300px]:text-[12.5px]"
             >
-              <tspan className="fill-ink">#{primary.scores[axis].rank}</tspan>
-              <tspan dx={6} className="fill-muted">
-                #{comparison.scores[axis].rank}
-              </tspan>
+              {series.map(({ key, market }, index) => (
+                <tspan
+                  key={key}
+                  dx={index === 0 ? 0 : 4}
+                  className={SERIES[key].text}
+                >
+                  #{market.scores[axis].rank}
+                </tspan>
+              ))}
             </text>
           </g>
         );
       })}
-      <polygon
-        points={polygon(reaches(comparison))}
-        strokeWidth={1.5}
-        strokeDasharray="4 3"
-        strokeLinejoin="round"
-        className="fill-none stroke-muted"
-      />
-      <polygon
-        points={polygon(reaches(primary))}
-        strokeWidth={1.75}
-        strokeLinejoin="round"
-        className="fill-ink/7 stroke-ink"
-      />
-      {[comparison, primary].map((m) =>
+      {series.map(({ key, market }) => (
+        <polygon
+          key={key}
+          points={polygon(reaches(market))}
+          strokeWidth={key === "primary" ? 1.75 : 1.5}
+          strokeDasharray={SERIES[key].dash}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          className={SERIES[key].line}
+        />
+      ))}
+      {series.map(({ key, market }) =>
         axes.map((axis, i) => {
-          const [x, y] = pointAt(i, axes.length, m.scores[axis].reach * RADIUS);
-          const isPrimary = m.id === primary.id;
+          const [x, y] = pointAt(
+            i,
+            axes.length,
+            market.scores[axis].reach * RADIUS,
+          );
           return (
-            <circle
-              key={`${m.id}-${axis}`}
-              cx={x}
-              cy={y}
-              r={isPrimary ? 3.5 : 2.75}
-              strokeWidth={1.5}
-              className={
-                isPrimary ? "fill-lime stroke-ink" : "fill-surface stroke-muted"
-              }
-            />
+            <g key={`${key}-${axis}`} transform={`translate(${x} ${y})`}>
+              <Marker seriesKey={key} />
+            </g>
           );
         }),
       )}
@@ -247,8 +332,7 @@ function RadarPlot({ model }: { model: RadarModel }) {
   );
 }
 
-function RankTable({ model }: { model: RadarModel }) {
-  const { primary, comparison } = model;
+function RankTable({ model, series }: { model: RadarModel; series: Series[] }) {
   return (
     <ScrollArea
       orientation="horizontal"
@@ -268,18 +352,15 @@ function RankTable({ model }: { model: RadarModel }) {
             >
               Measure
             </th>
-            <th
-              scope="col"
-              className="sticky top-0 h-8 bg-surface-2 px-3 font-medium"
-            >
-              {primary.name}
-            </th>
-            <th
-              scope="col"
-              className="sticky top-0 h-8 rounded-r-chip bg-surface-2 px-3 font-medium"
-            >
-              {comparison.name}
-            </th>
+            {series.map(({ market }) => (
+              <th
+                key={market.id}
+                scope="col"
+                className="sticky top-0 h-8 bg-surface-2 px-3 font-medium last:rounded-r-chip"
+              >
+                {market.name}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -294,7 +375,7 @@ function RankTable({ model }: { model: RadarModel }) {
               >
                 {AXIS_LABEL[axis]}
               </th>
-              {[primary, comparison].map((m) => (
+              {series.map(({ market: m }) => (
                 <td key={m.id}>
                   {AXIS_VALUE[axis](m.scores[axis].value)}
                   <span className="ml-1 text-xs text-muted">

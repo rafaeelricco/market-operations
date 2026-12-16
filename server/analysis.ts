@@ -3,8 +3,8 @@ Server models for the map, market comparisons and the sales records behind a cit
 
     View
         |-- map     --> selected market and its regional peers
-        |-- radar   --> ranks among all markets, with ties sharing a rank
-        |-- heatmap --> forecast gaps in percentage points
+        |-- radar   --> two or three markets ranked against the portfolio, with ties sharing a rank
+        |-- heatmap --> forecast gaps in percentage points for the same markets as the map
         +--> record --> figures for the exact scope
 
 The bridge explains the change across all products in the selected place.
@@ -86,6 +86,7 @@ const frameIdOf = (
 const marketPlace = (id: MarketId): Place => ({ type: "market", id });
 const selectedMarket = (place: Place): MarketId | null =>
   place.type === "market" ? place.id : null;
+const regionOf = (id: MarketId): RegionId => catalog.markets[id].regionId;
 
 type MapMarket = {
   id: MarketId;
@@ -109,7 +110,7 @@ type MapModel = {
 };
 
 const mapModel = (view: View): MapModel => {
-  const frame = frameIdOf(view.place, (id) => catalog.markets[id].regionId);
+  const frame = frameIdOf(view.place, regionOf);
   const markets = marketsOf(catalog).map(
     ({ id, name, regionId, status }): MapMarket => {
       const metrics = metricsOf({
@@ -167,6 +168,7 @@ type RadarModel = {
   markets: RadarMarket[];
   primary: RadarMarket;
   comparison: RadarMarket;
+  third: RadarMarket | null;
 };
 
 const ranksOf = (values: readonly number[]): number[] => {
@@ -184,10 +186,13 @@ const radarPair = (
   place: Place,
   compare: MarketId | null,
 ): { primary: MarketId; comparison: MarketId } => {
-  const primary = selectedMarket(place) ?? DEFAULT_PRIMARY;
-  const comparison = [compare, DEFAULT_COMPARISON, ...MARKET_IDS].find(
-    (id) => id !== null && id !== primary,
-  );
+  const [first, second] = place.type === "region" ? membersOf(place) : [];
+  const primary = selectedMarket(place) ?? first ?? DEFAULT_PRIMARY;
+  const comparison = [
+    compare,
+    second ?? DEFAULT_COMPARISON,
+    ...MARKET_IDS,
+  ].find((id) => id !== null && id !== primary);
   if (!comparison) throw new Error("Radar requires two distinct markets");
   return { primary, comparison };
 };
@@ -241,12 +246,17 @@ const radarModel = (view: View): RadarModel => {
     return { id, name, scores };
   });
   const { primary, comparison } = radarPair(view.place, view.compare);
+  const third = view.compare2;
   return {
     period: view.period,
     axes: [...RADAR_AXES],
     markets,
     primary: radarMarket(markets, primary),
     comparison: radarMarket(markets, comparison),
+    third:
+      third && third !== primary && third !== comparison
+        ? radarMarket(markets, third)
+        : null,
   };
 };
 
@@ -267,6 +277,7 @@ type HeatmapModel = {
 };
 
 const heatmapModel = (view: View): HeatmapModel => {
+  const frame = frameIdOf(view.place, regionOf);
   const periods = windowPeriods(view);
   const rowOf = (id: MarketId, name: string): HeatRow => ({
     id,
@@ -283,13 +294,15 @@ const heatmapModel = (view: View): HeatmapModel => {
     period: view.period,
     selected: selectedMarket(view.place),
     placeName: scopeNameOf(view, catalog),
-    groups: regionsOf(catalog).map(({ id, name }) => ({
-      id,
-      name,
-      rows: marketsOf(catalog)
-        .filter((m) => m.regionId === id)
-        .map((m) => rowOf(m.id, m.name)),
-    })),
+    groups: regionsOf(catalog)
+      .filter(({ id }) => frame === "world" || frame === id)
+      .map(({ id, name }) => ({
+        id,
+        name,
+        rows: marketsOf(catalog)
+          .filter((m) => m.regionId === id)
+          .map((m) => rowOf(m.id, m.name)),
+      })),
   };
 };
 

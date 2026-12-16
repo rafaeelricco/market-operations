@@ -34,9 +34,10 @@ reads the shared `ViewProvider`, which calls `useQueryStates` once. Keep one `Nu
 - `monthWindow` keeps a valid pinned window when the selected month moves inside it. A size change normally
   re-centers it. Use `windowPeriods` for the resulting span and let the transition manage `from`.
 - `isNavigation` pushes history for place, product, mode or evidence changes. A change only to the month, window,
-  metric or comparison replaces the entry. Keep `shallow: false` so the server recomputes the frames. Render
-  navigation progress from `pending` and keep the URL as the sole source of the selection.
-- `ViewProvider` saves the original filters with each evidence history entry. Browser navigation restores them.
+  metric or comparison replaces the entry. Those changes request fresh server models. Updates limited to
+  `search`, `show` and `sort` replace the entry with shallow routing. Keep the mode default for omitted `show`.
+  Render navigation progress from `pending`. Copy with `linkToView` to include edits queued for the URL.
+- `ViewProvider` saves the original filters with each evidence history entry. Reload and browser navigation restore them.
   A direct evidence link falls back to the current scope. Returning from a citation keeps the current mode.
 
 ## Client islands

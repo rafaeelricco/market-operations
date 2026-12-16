@@ -3,11 +3,13 @@ The Desk URL contract normalizes selection and decides which changes create hist
 A valid market wins over a region. Both the server loader and client hook use the same parsers.
 */
 
-export { viewParsers, viewOf, queryOf, isNavigation };
+export { viewParsers, viewOf, queryOf, linkToView, isNavigation, tableOnly };
 
 import {
   parseAsBoolean,
   createParser,
+  createSerializer,
+  parseAsString,
   parseAsStringLiteral,
   type inferParserType,
 } from "nuqs/server";
@@ -20,11 +22,14 @@ import {
 } from "@domain/ids";
 import {
   MONTHS,
+  MARKET_KEYS,
   METRICS,
   MODES,
   PORTFOLIO,
   monthWindow,
   samePlace,
+  type MarketShow,
+  type MarketSort,
   type View,
 } from "@domain/view";
 
@@ -35,6 +40,25 @@ const parseAsMonths = createParser({
   serialize: String,
 });
 
+const parseAsShow = createParser<MarketShow>({
+  parse: (raw) =>
+    raw === "watchlist" ? "Watchlist" : raw === "all" ? "All" : null,
+  serialize: (show) => show.toLowerCase(),
+});
+
+const parseAsSort = createParser<MarketSort>({
+  parse(raw) {
+    const [name, order, extra] = raw.split(".");
+    const key = MARKET_KEYS.find((id) => id === name);
+    if (!key || extra !== undefined || (order !== "asc" && order !== "desc"))
+      return null;
+    return { key, direction: order === "asc" ? "ascending" : "descending" };
+  },
+  serialize: ({ key, direction }) =>
+    `${key}.${direction === "ascending" ? "asc" : "desc"}`,
+  eq: (a, b) => a.key === b.key && a.direction === b.direction,
+});
+
 const viewParsers = {
   from: parseAsPeriod,
   period: parseAsPeriod.withDefault(LATEST_PERIOD),
@@ -43,6 +67,10 @@ const viewParsers = {
   region: parseAsStringLiteral(REGION_IDS),
   product: parseAsStringLiteral(PRODUCT_IDS),
   compare: parseAsStringLiteral(MARKET_IDS),
+  compare2: parseAsStringLiteral(MARKET_IDS),
+  search: parseAsString.withDefault(""),
+  show: parseAsShow,
+  sort: parseAsSort,
   evidence: parseAsBoolean.withDefault(false),
   mode: parseAsStringLiteral(MODES).withDefault("executive"),
   metric: parseAsStringLiteral(METRICS).withDefault("attainment"),
@@ -69,8 +97,20 @@ const queryOf = (view: View): Query => ({
   mode: view.mode,
   metric: view.metric,
   compare: view.compare,
+  compare2: view.compare2,
+  search: view.search,
+  show: view.show,
+  sort: view.sort,
   evidence: view.evidence,
 });
+
+const serialize = createSerializer(viewParsers);
+const linkToView = (url: string, view: View) => serialize(url, queryOf(view));
+
+const tableOnly = (changes: Partial<View>): boolean =>
+  Object.keys(changes).every(
+    (key) => key === "search" || key === "sort" || key === "show",
+  );
 
 const isNavigation = (view: View, next: View): boolean =>
   !samePlace(view.place, next.place) ||
