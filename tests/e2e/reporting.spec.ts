@@ -57,21 +57,34 @@ test("the map hydrates and redraws when the workspace changes width", async ({
   });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
-  const map = page.getByRole("region", { name: "Geography" }).getByRole("img");
-  const dots = map.locator("circle");
-  await expect(dots.first()).toBeAttached();
+  const map = page
+    .getByRole("region", { name: "Geography" })
+    .getByRole("group", { name: / map,/ });
+  const fits = () =>
+    map.evaluate((svg) => {
+      const { width, height } = svg.getBoundingClientRect();
+      return (
+        svg.getAttribute("viewBox") ===
+        `0 0 ${Math.round(width)} ${Math.round(height)}`
+      );
+    });
+  await expect.poll(fits).toBe(true);
+  const countries = map.getByRole("button");
+  await expect(countries).toHaveCount(13);
   const mobile = await map.getAttribute("viewBox");
   for (const width of [1120, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await expect.poll(() => map.getAttribute("viewBox")).not.toBe(mobile);
-    await expect(dots.first()).toBeAttached();
+    await expect.poll(fits).toBe(true);
+    await expect(countries).toHaveCount(13);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
   }
   await page.getByLabel("Region or market").selectOption("eu");
   await expect(page).toHaveURL(/region=eu/);
-  await expect(dots.first()).toBeAttached();
+  await expect(countries).toHaveCount(5);
+  await expect(map).toHaveAccessibleName("Forecast attainment map, Europe");
   expect(errors).toEqual([]);
 });
 
@@ -107,7 +120,7 @@ test("chart switches describe the next action and hide plot instructions", async
   for (const [name, next] of [
     ["Show as table", "Show revenue chart"],
     ["Show ranks as a table", "Show radar chart"],
-    ["Show markets as a list", "Show map"],
+    ["Show markets as a list instead of a map", "Show map"],
   ] as const) {
     const control = page.getByRole("button", { name, exact: true });
     await control.click();

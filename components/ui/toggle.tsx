@@ -5,7 +5,7 @@ Arrow keys, Home and End move focus. Activating a button requests a selection ch
 
 "use client";
 
-export { Toggle };
+export { Toggle, rovingIndex };
 
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@ui/utils";

@@ -4,6 +4,7 @@ The Attention feed filters the latest market snapshots and shows how many market
 
 export { Attention };
 
+import type { InspectRecord } from "@desk/surface";
 import { useState } from "react";
 import { StatusMark } from "@desk/frame";
 import { explainQuestion } from "@desk/questions";
@@ -23,7 +24,7 @@ import {
   toneOf,
 } from "@domain/format";
 import { LATEST_PERIOD } from "@domain/ids";
-import type { Scope, View } from "@domain/view";
+import type { View } from "@domain/view";
 import { AlertCircle, AlertTriangle, ArrowUpRight, BellRing } from "@ui/icons";
 import { Toggle } from "@ui/toggle";
 import { cn } from "@ui/utils";
@@ -78,7 +79,7 @@ function Attention({
   view: View;
   onSelect(market: AttentionMarket): void;
   onExplain(question: string): void;
-  onInspect(scope: Scope): void;
+  onInspect: InspectRecord;
   onOpenAlerts(): void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
@@ -164,16 +165,19 @@ function FeedItem({
   selected: boolean;
   onSelect(): void;
   onExplain(question: string): void;
-  onInspect(scope: Scope): void;
+  onInspect: InspectRecord;
 }) {
   const Icon = statusTile[market.status];
   const question = explainQuestion(market);
-  const openRecord = () =>
-    onInspect({
-      place: { type: "market", id: market.id },
-      product: null,
-      period: LATEST_PERIOD,
-    });
+  const openRecord = (button: HTMLButtonElement) =>
+    onInspect(
+      {
+        place: { type: "market", id: market.id },
+        product: null,
+        period: LATEST_PERIOD,
+      },
+      button,
+    );
   return (
     <li className="flex gap-3 py-4 pointer-coarse:py-2 not-first:border-t not-first:border-dashed not-first:border-line-strong">
       <span
@@ -235,7 +239,9 @@ function FeedItem({
               ? undefined
               : `View record for ${market.name}, ${formatPeriod(LATEST_PERIOD)}`
           }
-          onClick={question ? () => onExplain(question) : openRecord}
+          onClick={(event) =>
+            question ? onExplain(question) : openRecord(event.currentTarget)
+          }
           className="mt-2 inline-flex items-center gap-1 rounded-chip pointer-coarse:mt-0 pointer-coarse:min-h-11 text-xs font-medium text-ink-2 transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
         >
           {question ? "Explain" : "View record"}

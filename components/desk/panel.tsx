@@ -17,7 +17,7 @@ import type { AlertRule } from "@domain/alerts";
 import type { Catalog, MarketSnapshot } from "@domain/catalog";
 import { isBusy } from "@domain/chat";
 import { LATEST_PERIOD } from "@domain/ids";
-import type { Scope } from "@domain/view";
+import type { InspectRecord } from "@desk/surface";
 import { ChatPlus, SidebarRight } from "@ui/icons";
 import { Toggle } from "@ui/toggle";
 
@@ -49,7 +49,7 @@ function Panel({
   floating?: boolean;
   onTabChange(tab: PanelTab): void;
   onClose(): void;
-  onInspect(scope: Scope): void;
+  onInspect: InspectRecord;
   onOpenAlerts(): void;
 }) {
   const { view, update } = useView();

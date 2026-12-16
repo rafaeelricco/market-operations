@@ -102,15 +102,14 @@ test("historical search dates the status and keyboard alerts open without motion
   page,
 }) => {
   await page.goto("/?period=2025-10");
-  // The map dots are mounted after the client has attached global shortcuts.
-  await expect(
-    page
-      .getByRole("region", { name: "Geography" })
-      .locator("svg[role=img] circle")
-      .first(),
-  ).toBeAttached();
-  await page.keyboard.press("Control+k");
-  await expect(page.getByRole("dialog")).toContainText(
+  const command = page.getByRole("dialog");
+  await expect
+    .poll(async () => {
+      if (!(await command.isVisible())) await page.keyboard.press("Control+k");
+      return command.isVisible();
+    })
+    .toBe(true);
+  await expect(command).toContainText(
     "Market status · May 2026 · Opens in Oct 2025",
   );
   await page.keyboard.press("Escape");

@@ -5,6 +5,7 @@ Resolved citations and record rows open the same scope. Unresolved sources keep 
 
 export { TurnView };
 
+import type { InspectRecord } from "@desk/surface";
 import { useState, type ReactNode } from "react";
 import type { Catalog } from "@domain/catalog";
 import { type Answer, type Turn, canRetry, failureMessage } from "@domain/chat";
@@ -45,7 +46,7 @@ function TurnView({
   view: View;
   busy: boolean;
   onRetry(): void;
-  onInspect(scope: Scope): void;
+  onInspect: InspectRecord;
 }) {
   const retry = (
     <button
@@ -90,7 +91,7 @@ function Reply({
   catalog: Catalog;
   view: View;
   retry: ReactNode;
-  onInspect(scope: Scope): void;
+  onInspect: InspectRecord;
 }) {
   switch (turn.status) {
     case "streaming":
@@ -159,7 +160,7 @@ function Answered({
   catalog: Catalog;
   view: View;
   retry: ReactNode;
-  onInspect(scope: Scope): void;
+  onInspect: InspectRecord;
 }) {
   switch (answer.kind) {
     case "abstain":
@@ -324,7 +325,7 @@ function CitedText({
   evidence: readonly Evidence[];
   catalog: Catalog;
   view: View;
-  onInspect(scope: Scope): void;
+  onInspect: InspectRecord;
 }) {
   const [open, setOpen] = useState(false);
   const paragraphs = attachCitations(text, evidence, catalog);
@@ -375,7 +376,7 @@ function Cite({
 }: {
   source: Evidence;
   view: View;
-  onInspect(scope: Scope): void;
+  onInspect: InspectRecord;
 }) {
   switch (source.type) {
     case "unresolved":
@@ -393,7 +394,7 @@ function Cite({
           aria-current={current ? "true" : undefined}
           aria-label={`Source ${source.index}, ${source.label}`}
           data-tip={source.label}
-          onClick={() => onInspect(source.scope)}
+          onClick={(event) => onInspect(source.scope, event.currentTarget)}
           className={cn(
             citeChip,
             "mr-0.5 ml-1 align-middle transition-colors pointer-coarse:min-h-7 pointer-coarse:min-w-7",
@@ -418,7 +419,7 @@ function Records({
 }: {
   evidence: readonly Evidence[];
   view: View;
-  onInspect(scope: Scope): void;
+  onInspect: InspectRecord;
 }) {
   return (
     <section
@@ -453,8 +454,10 @@ function Records({
                   type="button"
                   data-glide-item
                   aria-current={current ? "true" : undefined}
-                  aria-label={`Open source ${source.index}, ${source.label}`}
-                  onClick={() => onInspect(source.scope)}
+                  aria-label={`Open source ${source.index} ${source.label}`}
+                  onClick={(event) =>
+                    onInspect(source.scope, event.currentTarget)
+                  }
                   className="flex w-full items-center gap-2 rounded-chip p-2 text-left text-xs font-medium pointer-coarse:min-h-11"
                 >
                   <span
@@ -467,7 +470,7 @@ function Records({
                     )}
                   >
                     {source.index}
-                  </span>
+                  </span>{" "}
                   <span className="min-w-0 truncate">{source.label}</span>
                 </button>
               );

@@ -77,7 +77,7 @@ function RecordFrame({
             tone={toneOf(model.previous.change)}
           >
             {dollars(model.previous.change, true)}
-            <small className="block font-sans text-xs font-medium tracking-normal opacity-90">
+            <small className="block font-sans text-xs font-medium tracking-normal">
               {percent(model.previous.changePct, true)}
             </small>
           </Figure>

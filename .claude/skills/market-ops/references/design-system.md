@@ -26,7 +26,7 @@ applyTo: "**/*.{html,css,jsx,tsx,vue,svelte}"
 | Character | A careful analyst: precise, quiet and explicit about what the data cannot explain                                                                                                                                                       |
 | World     | Kravio’s layered shell and compact cards, Attio and Mercury’s restraint, Hex’s in-context chat, Plausible’s legible charts                                                                                                              |
 | Moments   | The director sees the portfolio met forecast while six markets need attention. Explain on Germany streams an answer. Source 2 opens March 2026 with the record, the bar, the map and the product bridge all pointing at the same month. |
-| Signature | The lime citation. One mark links the sentence, the record row, the chart month and the map dots.                                                                                                                                       |
+| Signature | The lime citation. One mark links the sentence, the record row, the chart month and the selected map outline.                                                                                                                           |
 
 **Avoid** colored side stripes on any surface, rainbow KPIs, gradients, glass, heavy shadows, sparkles, emoji, uppercase eyebrow labels, decorative pills and identical cards with nothing to compare. Never title an answer “AI response”. Name its scope instead.
 
@@ -86,28 +86,28 @@ Run `pnpm design` and open [the prototype](http://127.0.0.1:4176/prototypes/mark
 
 ## Colors
 
-| Role           | Token                                 | Value              | Use                                                                                                                    |
-| -------------- | ------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| Canvas         | `--dk-canvas`                         | #F5F5F4            | Application background behind the sidebar, sheet and panel                                                             |
-| Surface        | `--dk-surface`                        | #FFFFFF            | The sheet, frame insets, inputs                                                                                        |
-| Secondary      | `--dk-surface-2`                      | #F7F7F7            | Frame shells, answer data checks, the composer shell                                                                   |
-| Recessed       | `--dk-recessed`                       | #F0F0EF            | Segmented control tracks, user questions                                                                               |
-| Divider        | `--dk-line`                           | #E8E8E6            | Rings and row dividers                                                                                                 |
-| Strong divider | `--dk-line-strong`                    | #DADAD7            | Dashed record rules, axis baselines, control rings                                                                     |
-| Ink            | `--dk-ink`                            | #151517            | Headings, figures, primary text                                                                                        |
-| Secondary ink  | `--dk-ink-2`                          | #5E6065            | Notes, legends, table labels                                                                                           |
-| Muted          | `--dk-muted`                          | #6B6D72            | Axis text, captions. Darker than the brief’s #73757A so it passes 4.5:1 on the canvas.                                 |
-| Action         | `--dk-action`                         | #191A1D            | Primary buttons, selected segments, the selected bar                                                                   |
-| Graphite       | `--dk-graphite`                       | #272729            | Brand tile, raised dark surfaces                                                                                       |
-| Selected       | `--dk-selected`                       | #EDEEEB            | Current navigation item, pressed rows                                                                                  |
-| Lime           | `--dk-lime`                           | #D4FA64            | Selected chart chip and forecast tick, selected map dots, radar primary vertices, heatmap column chip, active citation |
-| Soft lime      | `--dk-lime-soft`                      | #EFFBCF            | Selected market row, selected feed tile                                                                                |
-| Lime ink       | `--dk-lime-ink`                       | #28340D            | Text and icons on lime                                                                                                 |
-| Positive       | `--dk-positive` on `--dk-positive-bg` | #44745C on #EAF3ED | Above forecast, growth                                                                                                 |
-| Negative       | `--dk-negative` on `--dk-negative-bg` | #AF5145 on #F9ECE9 | Below forecast, decline, off track                                                                                     |
-| Warning        | `--dk-warning` on `--dk-warning-bg`   | #96631F on #FAF1DF | At risk                                                                                                                |
-| Bars           | `--dk-bar-top` to `--dk-bar-bottom`   | #DCDCD8 to #ECECEA | Unselected revenue bars                                                                                                |
-| Land           | `--dk-land`                           | #E4E4E1            | Map dots outside the scope                                                                                             |
+| Role           | Token                                 | Value              | Use                                                                                                                       |
+| -------------- | ------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Canvas         | `--dk-canvas`                         | #F5F5F4            | Application background behind the sidebar, sheet and panel                                                                |
+| Surface        | `--dk-surface`                        | #FFFFFF            | The sheet, frame insets, inputs                                                                                           |
+| Secondary      | `--dk-surface-2`                      | #F7F7F7            | Frame shells, answer data checks, the composer shell                                                                      |
+| Recessed       | `--dk-recessed`                       | #F0F0EF            | Segmented control tracks, user questions                                                                                  |
+| Divider        | `--dk-line`                           | #E8E8E6            | Rings and row dividers                                                                                                    |
+| Strong divider | `--dk-line-strong`                    | #DADAD7            | Dashed record rules, axis baselines, control rings                                                                        |
+| Ink            | `--dk-ink`                            | #151517            | Headings, figures, primary text                                                                                           |
+| Secondary ink  | `--dk-ink-2`                          | #5E6065            | Notes, legends, table labels                                                                                              |
+| Muted          | `--dk-muted`                          | #6B6D72            | Axis text, captions. Darker than the brief’s #73757A so it passes 4.5:1 on the canvas.                                    |
+| Action         | `--dk-action`                         | #191A1D            | Primary buttons, selected segments, the selected bar                                                                      |
+| Graphite       | `--dk-graphite`                       | #272729            | Brand tile, raised dark surfaces                                                                                          |
+| Selected       | `--dk-selected`                       | #EDEEEB            | Current navigation item, pressed rows                                                                                     |
+| Lime           | `--dk-lime`                           | #D4FA64            | Selected chart chip and forecast tick, selected map outline, radar primary vertices, heatmap column chip, active citation |
+| Soft lime      | `--dk-lime-soft`                      | #EFFBCF            | Selected market row, selected feed tile                                                                                   |
+| Lime ink       | `--dk-lime-ink`                       | #28340D            | Text and icons on lime                                                                                                    |
+| Positive       | `--dk-positive` on `--dk-positive-bg` | #44745C on #EAF3ED | Above forecast, growth                                                                                                    |
+| Negative       | `--dk-negative` on `--dk-negative-bg` | #A94B40 on #F9ECE9 | Below forecast, decline, off track                                                                                        |
+| Warning        | `--dk-warning` on `--dk-warning-bg`   | #96631F on #FAF1DF | At risk                                                                                                                   |
+| Bars           | `--dk-bar-top` to `--dk-bar-bottom`   | #DCDCD8 to #ECECEA | Unselected revenue bars                                                                                                   |
+| Land           | `--dk-land`                           | #E4E4E1            | Countries outside the scope                                                                                               |
 
 The heatmap uses seven diverging steps and the map five, between the negative and positive hues with a neutral middle. Heatmap cells print their value. The map’s list view gives the exact figure.
 
@@ -177,7 +177,7 @@ Each recipe names the file that implements it under `desk/`.
 
 ### KPI cards
 
-`Kpis` in `overview.tsx`. Revenue with change on the previous month, forecast attainment with the gap, year over year with the market that moved most, and markets needing attention as a status bar. Each card has a full-width sparkline whose last point is lime. Attainment and growth draw their baselines.
+`Kpis` in `kpis.tsx`. Revenue, attainment and year-over-year growth mark the selected month on their sparklines and describe the dated trend in the accessible name. Attainment and growth draw their baselines. The attention card summarizes market status.
 
 ### Revenue performance
 
@@ -185,15 +185,15 @@ Each recipe names the file that implements it under `desk/`.
 
 ### Geography
 
-`MapFrame` in `map.tsx`. Countries are sampled onto a dot lattice. Dots in scope take the attainment or growth step. Selecting a market zooms to its region, keeps its neighbors colored and paints its dots lime. The list toggle gives the same values as a sorted list with status glyphs.
+`MapFrame` in `map/map.tsx`. Each country in scope takes the attainment or growth fill. Selecting one frames its region and outlines the market. The map and the ranked list expose the same values and open the same market.
 
 ### Markets and products
 
-`MarketsFrame` and `ProductsFrame` in `overview.tsx`. Markets has Watchlist and All, search, sortable headers with `aria-sort`, an attainment bar, a 12-month sparkline and a status glyph with its word. Dense tables add forecast, prior year, units and market share. Clicking a product row filters by it, and clicking again clears it.
+`MarketsFrame` and `ProductsFrame` in `markets.tsx` and `products.tsx`. Markets has Watchlist and All, search, sortable headers with `aria-sort`, an attainment bar, a 12-month sparkline with a text equivalent and a status glyph with its word. Dense tables add forecast, prior year, units and market share. Clicking a product row filters by it, and clicking again clears it.
 
 ### Analyst comparisons
 
-`RadarFrame` and `HeatmapFrame` in `analysis.tsx`. The radar ranks two markets on revenue, YoY, attainment, units and market share among all 13, with #1 at the edge. The heatmap shows the forecast gap in percentage points for every market and month, grouped by region. It is a keyboard grid (arrows, Home, End), and the selected month’s column header carries the lime chip. Both have table alternatives.
+`RadarFrame` and `HeatmapFrame` in `radar.tsx` and `heatmap.tsx`. The radar compares two or three markets by global rank on revenue, YoY, attainment, units and portfolio share, with #1 at the edge. The heatmap prints signed forecast gaps in percentage points for the selected region’s peers. Arrow keys, Home and End move focus through the grid.
 
 ### Evidence
 
@@ -217,7 +217,7 @@ Each recipe names the file that implements it under `desk/`.
 
 1. Open [the portfolio](http://127.0.0.1:4176/prototypes/market-operations/). In the attention feed, choose Explain on Germany, or ask “Why did Germany’s revenue dip in March 2026?”.
 2. When the answer settles, choose source 2. The view moves to Germany, March 2026, all products, and the URL records it. The record shows $1,211,930 actual, $1,314,025 forecast, −$102,095 against plan, $1,757,641 prior year, 5,524 units and −$452,949 (−27.2%) against February’s $1,664,879.
-3. The chart selects March, the map zooms to Europe with Germany in lime, and the bridge shows all five products declined. Source 3 opens Veltrix: $427,196 in March, −$138,898 on February. The records show where revenue fell, not why.
+3. The chart selects March, the map zooms to Europe with Germany outlined, and the bridge shows all five products declined. Source 3 opens Veltrix: $427,196 in March, −$138,898 on February. The records show where revenue fell, not why.
 4. The citation and its record row turn lime. Back to Portfolio restores the previous filters. Switching modes keeps the market, month, product and window.
 
 ### Data and trust
@@ -268,9 +268,9 @@ Desk restyles shared behavior from `fluid.tsx` and `command.tsx` under `.desk`: 
 | Geist     | [Fontsource Geist](https://fontsource.org/fonts/geist) · SIL OFL 1.1                                                                        | Title and figures                           |
 | Inter     | [Fontsource Inter](https://fontsource.org/fonts/inter) · SIL OFL 1.1                                                                        | Interface and data                          |
 | Reicon    | [Icon library](https://reicon.dev/icons) · [MIT](https://github.com/dqev/reicon/blob/main/LICENSE)                                          | All icons, through `components/ui/icons.ts` |
-| Geography | [Natural Earth admin-0 countries](https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/) · public domain | Source shapes for the dot map               |
+| Geography | [Natural Earth admin-0 countries](https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/) · public domain | Country outlines for the map                |
 
-Use Reicon Outline at its default 1.5 stroke. The temporary product mark is a graphite tile with rising bars, the last one lime. Chart marks and map dots encode data and are not icons.
+Use Reicon Outline at its default 1.5 stroke. The temporary product mark is a graphite tile with rising bars, the last one lime. Chart marks and country fills encode data.
 
 ## Provenance and caveats
 
@@ -306,7 +306,7 @@ The complete token block from `desk.css`. Each value is literal and ready to cop
   --dk-lime-ink: #28340d;
   --dk-positive: #44745c;
   --dk-positive-bg: #eaf3ed;
-  --dk-negative: #af5145;
+  --dk-negative: #a94b40;
   --dk-negative-bg: #f9ece9;
   --dk-warning: #96631f;
   --dk-warning-bg: #faf1df;

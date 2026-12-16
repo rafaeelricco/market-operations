@@ -9,6 +9,7 @@ export {
   type Surface,
   type SurfaceEvent,
   type Section,
+  type InspectRecord,
   NO_SURFACE,
   surfaceStep,
   isPanelShown,
@@ -37,7 +38,7 @@ import {
   isRegionId,
   type ProductId,
 } from "@domain/ids";
-import { PORTFOLIO, type Place, type View } from "@domain/view";
+import { PORTFOLIO, type Place, type Scope, type View } from "@domain/view";
 
 type Surface = "none" | "drawer" | "command" | "alerts" | "panel";
 type SurfaceKind = Exclude<Surface, "none">;
@@ -152,6 +153,7 @@ const productOfValue = (value: string): ProductId | null =>
   isProductId(value) ? value : null;
 
 type Section = "overview" | "markets" | "products" | "comparisons";
+type InspectRecord = (scope: Scope, source: HTMLButtonElement) => void;
 
-const sectionId = (section: Exclude<Section, "overview">): string =>
+const sectionId = (section: Exclude<Section, "overview"> | "record"): string =>
   `section-${section}`;
