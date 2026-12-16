@@ -3,8 +3,6 @@
 /* Desk tokens: gray frames with white insets, graphite ink and one lime accent that only
    means "selected" or "cited". Reference: .claude/skills/market-ops/references/design-system.md. */
 @theme {
-  --color-chart-1: #414ccc;
-  --color-chart-2: #64748b;
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-display:
     "Geist Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
