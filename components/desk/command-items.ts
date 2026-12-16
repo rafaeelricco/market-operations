@@ -18,6 +18,7 @@ type CommandItem = {
       id: MarketId;
     }
   | { type: "ask"; key: "ask"; group: "Actions"; question: string }
+  | { type: "alerts"; key: "alerts"; group: "Actions" }
 );
 
 const STATUS_WORDS: Record<Status, string> = {
@@ -52,7 +53,7 @@ const commandItems = (
     ...markets.filter((m) => m.group === "Below forecast"),
     ...markets.filter((m) => m.group === "Markets"),
   ];
-  return [...ordered, ...actionItems(query.trim())];
+  return [...ordered, ...actionItems(query.trim(), words)];
 };
 
 const marketItem = (
@@ -73,6 +74,7 @@ const marketItem = (
 
 const actionItems = (
   question: string,
+  words: readonly string[],
 ): CommandItem[] => {
   const ask: CommandItem = {
     type: "ask",
@@ -82,7 +84,16 @@ const actionItems = (
     label: question ? `Ask “${question}”` : "Ask the copilot",
     detail: "Answers cite the sales records",
   };
-  return [ask];
+  const alerts: CommandItem = {
+    type: "alerts",
+    key: "alerts",
+    group: "Actions",
+    label: "Set a market alert",
+    detail: "Threshold on attainment or growth",
+  };
+  return matchesAll(words, "set a market alert notify threshold bell")
+    ? [ask, alerts]
+    : [ask];
 };
 
 const wrapIndex = (index: number, step: number, length: number): number =>

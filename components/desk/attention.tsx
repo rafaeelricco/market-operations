@@ -1,5 +1,5 @@
 /*
-The Attention feed filters the latest market snapshots.
+The Attention feed filters the latest market snapshots and shows how many markets match each alert.
 */
 
 export { Attention };
@@ -7,6 +7,7 @@ export { Attention };
 import { useState } from "react";
 import { StatusMark } from "@desk/frame";
 import { explainQuestion } from "@desk/questions";
+import { type AlertRule, describeRule, matchingMarkets } from "@domain/alerts";
 import {
   type AttentionMarket,
   type Catalog,
@@ -16,13 +17,14 @@ import {
 import {
   type Tone,
   compact,
+  count,
   formatPeriod,
   percent,
   toneOf,
 } from "@domain/format";
 import { LATEST_PERIOD } from "@domain/ids";
 import type { Scope, View } from "@domain/view";
-import { AlertCircle, AlertTriangle, ArrowUpRight } from "@ui/icons";
+import { AlertCircle, AlertTriangle, ArrowUpRight, BellRing } from "@ui/icons";
 import { Toggle } from "@ui/toggle";
 import { cn } from "@ui/utils";
 
@@ -57,20 +59,27 @@ const statusTile: Record<AttentionMarket["status"], typeof AlertCircle> = {
   off_track: AlertCircle,
 };
 
+const matches = (n: number): string =>
+  `${count(n)} ${n === 1 ? "match" : "matches"}`;
+
 function Attention({
   catalog,
   snapshots,
+  alerts,
   view,
   onSelect,
   onExplain,
   onInspect,
+  onOpenAlerts,
 }: {
   catalog: Catalog;
   snapshots: readonly MarketSnapshot[];
+  alerts: readonly AlertRule[];
   view: View;
   onSelect(market: AttentionMarket): void;
   onExplain(question: string): void;
   onInspect(scope: Scope): void;
+  onOpenAlerts(): void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const flagged = attentionMarketsOf(catalog, snapshots);
@@ -79,6 +88,26 @@ function Attention({
   );
   return (
     <div>
+      {alerts.length > 0 && (
+        <section aria-label="Your alerts" className="mb-4 grid gap-2">
+          {alerts.map((rule) => (
+            <button
+              key={rule.id}
+              type="button"
+              onClick={onOpenAlerts}
+              className="flex min-h-9 pointer-coarse:min-h-11 w-full items-center gap-2 rounded-control bg-surface-2 px-3 py-2 text-left text-xs shadow-ring transition-colors hover:bg-hover"
+            >
+              <BellRing size={14} aria-hidden className="text-ink-2" />
+              <span className="min-w-0 flex-1">
+                {describeRule(rule, catalog)}
+              </span>
+              <b className="flex-none font-semibold">
+                {matches(matchingMarkets(rule, snapshots).length)}
+              </b>
+            </button>
+          ))}
+        </section>
+      )}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="text-ink-2">
           <strong className="font-display text-base leading-none font-semibold text-ink">

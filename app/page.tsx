@@ -3,6 +3,7 @@ The server entry for the Market Operations Desk.
 
     searchParams
         |-- loadView  --> viewOf --> Board for the selected scope
+        +--> fail=1    --> initial alert failure setting for Desk
 
 The board follows the selected period. The shell always receives the latest snapshots across all products.
 */
@@ -28,6 +29,7 @@ async function Home({ searchParams }: PageProps<"/">) {
       <Desk
         catalog={catalog}
         snapshots={snapshotsAt(LATEST_PERIOD)}
+        failSaves={query.fail === "1"}
       >
         <Board view={view} />
       </Desk>

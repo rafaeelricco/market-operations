@@ -1,5 +1,5 @@
 /*
-The command menu routes a search result to a market or the copilot.
+The command menu routes a search result to a market, the copilot or the alert sheet.
 
 Arrow keys move the highlighted result while focus stays in the search field. Activating a result closes
 the menu before running its command.
@@ -24,6 +24,7 @@ import { cn } from "@ui/utils";
 const VERBS: Record<CommandItem["type"], string> = {
   market: "Open",
   ask: "Ask",
+  alerts: "Open",
 };
 
 function CommandMenu({
@@ -31,11 +32,13 @@ function CommandMenu({
   snapshots,
   onClose,
   onAsk,
+  onOpenAlerts,
 }: {
   catalog: Catalog;
   snapshots: MarketSnapshot[];
   onClose(): void;
   onAsk(question: string): void;
+  onOpenAlerts(): void;
 }) {
   const { view, update } = useView();
   const dialog = useDialog();
@@ -59,6 +62,9 @@ function CommandMenu({
         return;
       case "ask":
         onAsk(item.question);
+        return;
+      case "alerts":
+        onOpenAlerts();
         return;
       default:
         return item satisfies never;

@@ -89,6 +89,23 @@ test.describe("phone scrolling", () => {
     });
   });
 
+  test("a save reveals its outcome and keeps retry reachable", async ({
+    page,
+  }) => {
+    await page.goto("/?market=de&fail=1");
+    await page.getByRole("button", { name: "Set alert", exact: true }).tap();
+    const dialog = page.getByRole("dialog", { name: "Market alerts" });
+    const save = dialog.getByRole("button", { name: "Save alert" });
+    await save.tap();
+    const retry = dialog.getByRole("button", { name: "Retry" });
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    await retry.tap();
+    await expect(dialog.getByRole("status")).toBeInViewport({ ratio: 1 });
+    await save.tap();
+    await expect(dialog.getByText(/You already watch/)).toBeInViewport({
+      ratio: 1,
+    });
+  });
 });
 
 test("a fine pointer can drag the horizontal thumb without scrolling the board", async ({
