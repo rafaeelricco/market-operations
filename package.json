@@ -14,7 +14,7 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest",
+    "test:watch": "vitest --watch",
     "test:e2e": "playwright test",
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
