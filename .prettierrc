@@ -1,0 +1,12 @@
+{
+  "endOfLine": "lf",
+  "experimentalTernaries": true,
+  "semi": false,
+  "singleQuote": false,
+  "tabWidth": 2,
+  "trailingComma": "es5",
+  "printWidth": 200,
+  "plugins": ["prettier-plugin-tailwindcss"],
+  "tailwindStylesheet": "packages/frontend/src/app.css",
+  "tailwindFunctions": ["cn", "cva"]
+}
