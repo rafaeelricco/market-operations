@@ -1,0 +1,99 @@
+# Stream
+
+The [wire contract](../../../../CONTRACT.md) and [chat schemas](../../../../api/chat.ts) define
+`POST /api/chat`. Reuse `chatRequest`, `chatEvent`, `doneEvent` and the inferred `ChatEvent`. When changing
+the contract, check both the [route](../../../../app/api/chat/route.ts) and the reader.
+
+## State
+
+[domain/chat.ts](../../../../domain/chat.ts) owns the thread, the pure `chatStep(state, input)`
+transition. [The reader](../../../../api/read-chat.ts) owns transport and decoding. [Desk](../../../../components/desk/desk.tsx) calls
+[useCopilot](../../../../components/desk/use-copilot.ts) once to own the reducer and active read.
+[Conversation](../../../../components/desk/conversation.tsx) renders the thread and dispatches actions through the hook.
+Closing the panel leaves the conversation mounted. Stop, reset and unmount have separate semantics.
+
+- Start with `EMPTY_CHAT`. `history` holds settled turns and `active` holds one streaming turn or `null`.
+  Render them together with `turnsOf(state)`.
+- Each `Turn` carries its run id, question and text, including on failure. Only the last turn can stream.
+  Derive busy state with `isBusy(state)` and show thinking while that turn's text is empty.
+- Assign a fresh run id on every ask, including a retry of identical text. Capture that id in each callback.
+  Key the rendered turns by run id.
+
+## Transition
+
+`chatInputOf` maps wire events to run-tagged inputs. A successful `done` becomes `answered`.
+An error event or a `done` with kind `error` becomes `failed`.
+
+| Input                                    | What `chatStep` does                                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `ask`                                    | Keep the thread, mark any streaming turn stopped with its text intact and append a new streaming turn. |
+| `token`                                  | Append the token value exactly, including whitespace.                                                  |
+| `done` with `normal` or `low_confidence` | Store an answered turn with resolved evidence and confidence.                                          |
+| `done` with `abstain`                    | Store an answered refusal without evidence or confidence.                                              |
+| `done` with `error`                      | Fail with `answer_failed`.                                                                             |
+| `error` event                            | Fail with `server` and preserve its message.                                                           |
+| `ended` while streaming                  | Fail with the reader's failure, or `cut_off` if the body closed without a terminal event.              |
+| `stop`                                   | Mark the active turn stopped and keep the partial text.                                                |
+| `reset`                                  | Clear the whole thread.                                                                                |
+
+Only `ask` and `reset` act on the whole thread. All other inputs affect only a streaming turn with the same run id.
+A late token from a superseded read and an `ended` after a terminal event both leave the state unchanged.
+
+## Reader
+
+1. In `useCopilot.ask`, cancel the old read, allocate the run id and dispatch `ask` before forking
+   `readChat(question, post, onEvent)`. The injected `post` has type `typeof fetch`.
+2. The route validates the body and returns HTTP 400 for a missing or blank question. It matches the first
+   fixture by keyword with a fallback and streams JSON events in `data: …\n\n` frames. The error fixture
+   emits an `error` event. The contract also allows a `done` event with kind `error`.
+3. Keep decoding inside `readChat`. Stream UTF-8 across chunks, split on blank lines and buffer the incomplete
+   tail. For each complete nonempty frame, check the prefix, parse JSON and validate once with
+   `chatEvent.safeParse`. The first bad frame stops delivery with `malformed`. A non-OK response or absent body
+   yields `rejected` with its status. Fetch or read rejection becomes `network` ([errors](errors.md)).
+4. The hook's `chatInputOf` turns each event into a run-tagged `ChatInput`, resolving [citations](#citations) on
+   `done`. The reader returns `Future<ReadFailure, void>`. Its resolution means the body closed. Both fork
+   callbacks dispatch `ended` with the failure or `null`, leaving the terminal decision to the reducer.
+5. Keep the [cancel function](lib.md#future) in the owner. Stop and reset halt the read before dispatch.
+   Unmount also cancels. Cancellation aborts the fetch, cancels an acquired body reader and suppresses both
+   further events and settlement. Discard late bodies and release the reader lock on every exit. The route closes its iterator when the response stream is cancelled.
+
+## Citations
+
+Use [domain/citations.ts](../../../../domain/citations.ts). Map each citation to
+`evidenceOf(citation, i + 1, catalog)` once, in wire order. The page supplies the plain catalog.
+Keep the dataset on the server ([pages](pages.md)).
+
+- A resolved source carries an absolute `Scope`. A market takes precedence over its matching region. Omitting
+  both means portfolio. An omitted period defaults to `LATEST_PERIOD`, and an omitted product means all products.
+  Pass the whole scope to `onInspect`. The view provider records the prior selection on entry to evidence.
+  Desk applies the scope in one update and closes the floating panel. Back restores the prior filters while keeping the current mode.
+  Highlight the chip and row together when `view.evidence` and
+  `sameScope(view, source.scope)` hold.
+- An unknown id or month, inconsistent market and region, or a citation with no scope fields stays unresolved.
+  Keep its number and label, falling back to “Source N”. Render it as unavailable without a navigation control.
+- `attachCitations` places each number at the first matching sentence, prioritizing product, then month, then
+  place, with a fallback to the final sentence. `evidenceScope` summarizes only resolved sources.
+
+## Render
+
+Match `turn.status`, then `answer.kind` where applicable. Use exhaustive [switches](functions.md) with
+`satisfies never`. Announce changes to the latest turn through `role="status"` without reading each token aloud.
+
+- Show streamed text and a named Stop control. A stopped turn labels its partial answer and offers Retry.
+- For normal and low-confidence answers show scope, confidence, numbered sources and Sales records.
+  Empty evidence reads “No cited data”. Low confidence also invites the user to narrow the question or retry.
+  Keep long answers expandable after the first two paragraphs.
+- An abstention explains the covered date range without projecting beyond it.
+- Keep partial text on failure. Use `failureMessage` for the reason and `canRetry` for eligibility.
+  Only `network`, `server` and `cut_off` failures offer Retry. A retry asks the same question as a new turn.
+- Use `explainQuestion` for Attention and `nextQuestion` with the prior questions and focus for the composer.
+  Tab accepts a suggestion, Enter sends, Shift+Enter inserts a newline. Respect text composition.
+
+## Verify
+
+- [Route tests](../../../../tests/chat.test.ts) and [thread tests](../../../../tests/chat-state.test.ts) and [reader tests](../../../../tests/read-chat.test.ts)
+  exercise the real handler, split UTF-8 frames, malformed input, early closure, cancellation and stale run ids.
+- [Citation tests](../../../../tests/citations.test.ts) cover resolution and sentence placement.
+- [Panel tests](../../../../tests/panel.test.tsx) inject the real route through `useCopilot(catalog, route)`.
+  Check that Germany source 2 opens March 2026 with all products, even from another selected product.
+  Stop mid-answer, ask again, then reset and confirm no late text reappears.
