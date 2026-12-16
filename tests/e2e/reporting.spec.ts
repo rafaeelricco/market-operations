@@ -1,0 +1,106 @@
+import { expect, test } from "@playwright/test";
+
+test("the radar distinguishes portfolio share and Markets sorts a visible column", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?mode=analyst");
+  const markets = page.getByRole("region", { name: "Markets", exact: true });
+  await expect(markets.getByRole("row", { name: /Germany/ })).toContainText(
+    "8.9%",
+  );
+  await page.getByRole("button", { name: "Show ranks as a table" }).click();
+  await expect(
+    page.getByRole("row", { name: /Portfolio share/ }),
+  ).toContainText("7.3%");
+
+  const share = markets.getByRole("columnheader", {
+    name: /Mkt share|Market share/,
+  });
+  await share.getByRole("button").click();
+  await expect(share).toHaveAttribute("aria-sort", "descending");
+  await page.getByLabel("Reporting month").selectOption("2026-03");
+  await expect(share).toHaveCount(0);
+  await expect(
+    markets.getByRole("columnheader", { name: "Gap" }),
+  ).toHaveAttribute("aria-sort", "ascending");
+  await page.getByRole("button", { name: "Show markets as a list" }).click();
+  const geography = page.getByRole("region", { name: "Geography" });
+  for (const region of [markets, geography]) {
+    const spain = region.getByRole("row", { name: /Spain/ });
+    await expect(spain).toContainText("104.8%");
+    await expect(spain).toContainText("Met");
+  }
+});
+
+test("the map hydrates and redraws when the workspace changes width", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" || /hydration/i.test(message.text()))
+      errors.push(message.text());
+  });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  const map = page.getByRole("region", { name: "Geography" }).getByRole("img");
+  const dots = map.locator("circle");
+  await expect(dots.first()).toBeAttached();
+  const mobile = await map.getAttribute("viewBox");
+  for (const width of [1120, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => map.getAttribute("viewBox")).not.toBe(mobile);
+    await expect(dots.first()).toBeAttached();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+  }
+  await page.getByLabel("Region or market").selectOption("eu");
+  await expect(page).toHaveURL(/region=eu/);
+  await expect(dots.first()).toBeAttached();
+  expect(errors).toEqual([]);
+});
+
+test("mobile revenue label points to the selected bar at both edges", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?months=24");
+  const frame = page.getByRole("region", { name: "Revenue performance" });
+  const bar = frame.locator('[data-column][aria-pressed="true"]');
+  const center = (element: typeof bar) =>
+    element.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.left + rect.width / 2;
+    });
+  for (const index of [23, 0]) {
+    if (index === 0) await bar.press("Home");
+    await expect(bar).toHaveAttribute("data-column", String(index));
+    await expect
+      .poll(async () =>
+        Math.abs(
+          (await center(frame.locator("i.rotate-45"))) - (await center(bar)),
+        ),
+      )
+      .toBeLessThan(1);
+  }
+});
+
+test("chart switches describe the next action and hide plot instructions", async ({
+  page,
+}) => {
+  await page.goto("/?mode=analyst");
+  for (const [name, next] of [
+    ["Show as table", "Show revenue chart"],
+    ["Show ranks as a table", "Show radar chart"],
+    ["Show markets as a list", "Show map"],
+  ] as const) {
+    const control = page.getByRole("button", { name, exact: true });
+    await control.click();
+    await expect(control).toHaveAttribute("data-tip", next);
+    await expect(control).toHaveAttribute("aria-pressed", "true");
+  }
+  await expect(page.getByText(/#1 at the edge/)).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Legend" })).toHaveCount(0);
+});

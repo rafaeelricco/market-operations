@@ -24,6 +24,7 @@ import {
   CalendarDays,
   Check,
   ChevronRight,
+  DataTable,
   Globe,
   Grid,
   Home,
@@ -31,6 +32,7 @@ import {
   Link,
   Menu,
   Package,
+  Radar,
   Undo,
   X,
 } from "@ui/icons";
@@ -39,6 +41,7 @@ import {
   NativeSelectOptGroup,
   NativeSelectOption,
 } from "@ui/native-select";
+import { Toggle } from "@ui/toggle";
 import { useCopy } from "@ui/use-copy";
 import { Tooltips } from "@ui/tooltip";
 import {
@@ -70,11 +73,15 @@ import {
   type SurfaceEvent,
 } from "@desk/surface";
 import {
+  MODES,
+  type Mode,
   type Place,
   type View,
 } from "@domain/view";
 import { cn } from "@ui/utils";
 
+const modeLabel = (mode: Mode): string =>
+  mode === "executive" ? "Executive" : "Analyst";
 const PERIODS_NEWEST_FIRST = [...PERIODS].reverse();
 const COVERAGE = `${formatPeriodLong(PERIODS[0])} – ${formatPeriodLong(LATEST_PERIOD)} · ${count(
   MARKET_IDS.length * PRODUCT_IDS.length * PERIODS.length,
@@ -376,6 +383,11 @@ function Navigation({
               label="Products"
               onClick={() => jump("products")}
             />
+            <NavItem
+              icon={<Radar size={16} aria-hidden />}
+              label="Comparisons"
+              onClick={() => jump("comparisons")}
+            />
           </NavGroup>
           <div className="mt-auto flex items-center gap-2 border-t px-1 pt-3 md:justify-center md:px-0 desk:justify-start desk:px-1">
             <span
@@ -410,7 +422,7 @@ function DeskHeader({
   view: View;
   update: UpdateView;
 }) {
-  const { send } = controls;
+  const { phone, send } = controls;
   return (
     <header className="flex h-14 min-w-0 flex-none items-center gap-1 border-b px-2 md:gap-3 md:pr-3 md:pl-6">
       <button
@@ -427,6 +439,21 @@ function DeskHeader({
         onPlace={(place) => update({ place, product: null, evidence: false })}
       />
       <div className="ml-auto flex flex-none items-center gap-1 md:gap-2">
+        <Toggle
+          label="Dashboard mode"
+          values={MODES}
+          value={view.mode}
+          onChange={(mode) => update({ mode })}
+          labelOf={modeLabel}
+          iconOnly={phone}
+          icon={(mode) =>
+            mode === "executive" ? (
+              <Grid size={16} aria-hidden />
+            ) : (
+              <DataTable size={16} aria-hidden />
+            )
+          }
+        />
         <CopyLink />
       </div>
     </header>

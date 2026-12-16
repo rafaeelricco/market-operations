@@ -1,5 +1,39 @@
 import { expect, test } from "@playwright/test";
 
+test("workspace jumps focus the destination and only scroll the board", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1866, height: 860 });
+  await page.goto("/");
+  const main = page.getByRole("main");
+  const nav = page.getByRole("navigation", { name: "Workspace" });
+  const top = (element: typeof main) =>
+    element.evaluate((el) => el.getBoundingClientRect().top);
+  const origin = [await top(main), await top(nav)];
+  for (const [link, title] of [
+    ["Comparisons", "Market comparison"],
+    ["Markets", "Markets"],
+    ["Products", "Products"],
+    ["Overview", "Portfolio"],
+  ] as const) {
+    await nav.getByRole("button", { name: link }).press("Enter");
+    const heading = main.getByRole("heading", { name: title, exact: true });
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport();
+    expect([await top(main), await top(nav)]).toEqual(origin);
+    if (link === "Markets") {
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("searchbox")).toBeFocused();
+    }
+  }
+  await expect(page).toHaveURL(/mode=analyst/);
+  await page.getByRole("button", { name: "Executive" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(
+    page.getByRole("heading", { name: "Market comparison" }),
+  ).toHaveCount(0);
+});
+
 test("copying a link reports a denied clipboard and allows retry", async ({
   page,
 }) => {

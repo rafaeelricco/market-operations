@@ -1,0 +1,51 @@
+import { expect, test } from "@playwright/test";
+
+test("a narrow chart can be stepped without targeting individual bars", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 812 });
+  await page.goto("/?mode=analyst&months=24");
+  const chart = page.getByRole("region", { name: "Revenue performance" });
+  const next = chart.getByRole("button", { name: "Next month" });
+  const current = chart.locator('[data-column][aria-pressed="true"]');
+  await expect(next).toBeDisabled();
+  await chart.getByRole("button", { name: "Previous month" }).click();
+  await expect(current).toHaveAttribute("data-column", "22");
+  await next.click();
+  await expect(current).toHaveAttribute("data-column", "23");
+  await expect(next).toBeDisabled();
+  const list = page.getByRole("button", { name: "Show markets as a list" });
+  await expect(list.getByText("List", { exact: true })).toBeVisible();
+  await list.click();
+  await expect(list.getByText("Map", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Geography" }).getByRole("table"),
+  ).toBeVisible();
+});
+
+test("Geography sizes the plot to its neighboring frame", async ({ page }) => {
+  for (const [width, query, title] of [
+    [1280, "?mode=analyst&market=gb&compare=in", "Market comparison"],
+    [1440, "?mode=analyst&market=gb&compare=in", "Market comparison"],
+    [1866, "", "Products"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 860 });
+    await page.goto("/" + query);
+    const geography = page.getByRole("region", { name: "Geography" });
+    await expect(geography.locator("circle").first()).toBeAttached();
+    const neighbor = page.getByRole("region", { name: title, exact: true });
+    const bottom = (frame: typeof geography) =>
+      frame.evaluate((el) => el.getBoundingClientRect().bottom);
+    await expect
+      .poll(async () =>
+        Math.abs((await bottom(geography)) - (await bottom(neighbor))),
+      )
+      .toBeLessThan(2);
+    if (title === "Market comparison") {
+      const selects = neighbor.getByRole("combobox");
+      const top = (el: typeof selects) =>
+        el.evaluate((node) => node.getBoundingClientRect().top);
+      expect(await top(selects.first())).toBe(await top(selects.last()));
+    }
+  }
+});
