@@ -71,8 +71,9 @@ const coverage = new Set(
   }),
 );
 const year = "(?:19|20|21)\\d{2}";
-// Match a label before the year (June 1, 2026 or Q3 2026), or a year with an optional label (2026-06).
-const day = "(?: +\\d{1,2}(?:st|nd|rd|th)?)?";
+// Read US numeric dates month first, so 06/01/2026 cannot match January 2026.
+// The same optional day covers written dates like June 1, 2026.
+const day = "(?:[ /-]\\d{1,2}(?:st|nd|rd|th)?)?";
 const calendarDate = new RegExp(
   `\\b(?:(${labels})\\.?${day}(?: of)?[,/ -]+(${year})|(${year})(?:[/ -]+(${labels}))?)\\b`,
   "g",
