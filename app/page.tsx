@@ -13,6 +13,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const months = monthlyRevenue(selected?.id);
   const latest = months[months.length - 1];
 
+  if (!latest) throw new Error("Missing reporting periods");
   return (
     <>
       <header className="border-b bg-card">

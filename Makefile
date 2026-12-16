@@ -2,14 +2,16 @@
 .DEFAULT_GOAL := help
 .NOTPARALLEL:
 
-.PHONY: help install dev lint typecheck test test-watch check install-browser test-e2e build start clean
+.PHONY: help install dev lint lint-eslint lint-complexity typecheck test test-watch check install-browser test-e2e build start clean
 
 help:
 	@printf '  %-18s %s\n' \
 		help 'Show available commands' \
 		install 'Install dependencies from the frozen lockfile' \
 		dev 'Start Next.js with hot reload' \
-		lint 'Run ESLint' \
+		lint 'Run both lint checks' \
+		lint-eslint 'Run framework and import checks' \
+		lint-complexity 'Check cognitive complexity (maximum 10)' \
 		typecheck 'Generate route types and check TypeScript' \
 		test 'Run Vitest once' \
 		test-watch 'Run Vitest in watch mode' \
@@ -25,6 +27,12 @@ install:
 
 dev lint typecheck test build start:
 	@pnpm run $@
+
+lint-eslint:
+	@pnpm run lint:eslint
+
+lint-complexity:
+	@pnpm run lint:complexity
 
 test-watch:
 	@pnpm run test:watch
