@@ -19,11 +19,21 @@ test.beforeEach(async ({ page }) => {
 
 test("a market name cannot override dates outside the demo", async ({ page }) => {
   await expect(page.getByText(/prepared answers.*Dashboard filters don’t change/)).toBeVisible()
-  const answer = await ask(page, "Will sales in Germany grow in 2027?")
-  await expect(answer).toContainText("No answer")
-  await expect(answer).toContainText("May 2026")
+  for (const question of ["Will sales in Germany grow in 2027?", "Forecast for Germany in Sept 2026", "How will Germany perform in six months?"]) {
+    const answer = await ask(page, question)
+    await expect(answer).toContainText("No answer")
+    await expect(answer).toContainText("May 2026")
+    await expect(answer.getByRole("region", { name: "Sales records" })).toHaveCount(0)
+    await expect(answer).not.toContainText("High confidence")
+  }
+})
+
+test("an unsupported metric gets suggestions without regional sales evidence", async ({ page }) => {
+  const answer = await ask(page, "Compare APAC and Europe on profit margin")
+  await expect(answer).toContainText("No cited data")
+  await expect(answer).toContainText("I don’t have a prepared answer")
+  await expect(answer).not.toContainText("11.5%")
   await expect(answer.getByRole("region", { name: "Sales records" })).toHaveCount(0)
-  await expect(answer).not.toContainText("High confidence")
 })
 
 test("a mismatched month offers a supported question without claiming an unrelated decline", async ({ page }) => {

@@ -14,7 +14,7 @@ export { POST }
 
 import { z } from "zod"
 import fixtures from "@/fixtures.json"
-import { coverageOf, normalizeQuestion } from "@/app/api/chat/coverage"
+import { coversScope, normalizeQuestion, scopeOf } from "@/app/api/chat/coverage"
 import { type ChatEvent, chatRequest, doneEvent } from "@api/chat"
 
 const TOKEN_DELAY_MS = 35
@@ -25,7 +25,8 @@ const fixture = z.discriminatedUnion("kind", [
   z.object({
     kind: z.enum(["normal", "low_confidence", "abstain"]),
     keywords,
-    excludes: keywords,
+    datedKeywords: keywords,
+    quarterToDate: z.boolean().default(false),
     answer: doneEvent.pick({ citations: true, confidence: true }).extend({ text: z.string() }),
   }),
 ])
@@ -47,19 +48,19 @@ async function POST(request: Request): Promise<Response> {
 function fixtureFor(question: string): Fixture {
   const asked = normalizeQuestion(question)
   const mentions = (keyword: string) => asked.includes(keyword)
-  const match = catalog.fixtures.find((item) => item.keywords.some(mentions) && (item.kind === "error" || !item.excludes.some(mentions))) ?? catalog.default
-  if (match.kind === "error" || match.kind === "abstain") return match
-  const coverage = coverageOf(asked, match.answer.citations)
-  switch (coverage) {
-    case "outside":
-      return catalog.fixtures.find(({ kind }) => kind === "abstain") ?? catalog.default
-    case "unmatched":
-      return catalog.default
-    case "covered":
-      return match
-    default:
-      return coverage satisfies never
-  }
+  const error = catalog.fixtures.find((item) => item.kind === "error" && item.keywords.some(mentions))
+  if (error) return error
+
+  const scope = scopeOf(asked)
+  const abstention = catalog.fixtures.find((item) => item.kind === "abstain")
+  if (!scope || abstention?.keywords.some(mentions)) return abstention ?? catalog.default
+
+  const match = catalog.fixtures.find((item) => {
+    if (item.kind === "error" || item.kind === "abstain") return false
+    const supported = item.keywords.includes(scope.phrase) || (scope.dates.length > 0 && item.datedKeywords.includes(scope.phrase))
+    return supported && coversScope(scope, item.answer.citations, item.quarterToDate)
+  })
+  return match ?? catalog.default
 }
 
 function* eventsOf(fixture: Fixture): Generator<ChatEvent, void> {

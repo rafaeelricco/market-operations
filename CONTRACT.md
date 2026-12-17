@@ -82,7 +82,7 @@ Stop generation by aborting the fetch (`AbortController`) or calling `reader.can
 
 ## fixtures.json shape
 
-A `default` fallback plus a `fixtures` array. Each fixture has `keywords` (matched as case-insensitive substrings of the question, first match wins in array order), a `kind`, and an `answer` with `text`, `citations`, and `confidence`. The `error` fixture also carries an `error` message.
+Each fixture has a `kind`, `keywords` and an `answer` with `text`, `citations` and `confidence`. The [app route](app/api/chat/route.ts) checks error triggers first and streams the fixture’s `error` message. Recognized projections and dates outside June 2024 through May 2026 receive an uncited abstention. For prepared answers, `keywords` are complete phrases matched after normalizing the question and separating dates. Phrases in the optional `datedKeywords` list also require an explicit period. Citations must cover the named subjects and requested months. Only the risk fixture sets `quarterToDate` and explains that Q2 covers April and May. Other questions receive the uncited, low-confidence `default` answer.
 
 ## Notes
 
