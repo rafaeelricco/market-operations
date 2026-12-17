@@ -55,5 +55,5 @@ const severity: Record<Status, number> = {
   until every match handles it. A throw or a generic message in the default branch loses that check.
 
 For open platform inputs such as a keyboard event's `key`, a fallback can be intentional.
-[`columnForKey`](../../../../components/desk/revenue-layout.ts) returns `null` for unrelated keys so the browser keeps
+[`columnForKey`](../../../../components/desk/revenue/revenue-layout.ts) returns `null` for unrelated keys so the browser keeps
 its normal behavior.

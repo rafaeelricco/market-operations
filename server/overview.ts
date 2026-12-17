@@ -7,8 +7,8 @@ Server models for the overview cards, revenue chart and product and market table
         |-- productsModel --> product shares within the selected place
         +--> marketsModel --> markets in scope or peers of the selected market
 
-Growth uses the ratio of summed dollars. Snapshot status and market share apply only to the latest
-month across all products.
+Revenue windows always contain their selected point. Growth uses the ratio of summed dollars.
+Only the latest month across all products supplies snapshot rows with market share.
 */
 
 export {
@@ -19,38 +19,29 @@ export {
   type RevenuePoint,
   type RevenueModel,
   type ProductsModel,
-  type MarketRow,
+  type MarketRows,
   type MarketsModel,
   topMovers,
   kpisModel,
   windowTotals,
   revenueModel,
   productsModel,
-  attainmentFill,
   marketsModel,
 }
 
 import "server-only"
-import { placeNameOf, scopeNameOf } from "@domain/catalog"
-import { catalog, productsOf, snapshotShare } from "@server/catalog"
-import { PERIODS, previousPeriod, type MarketId, type Period, type ProductId, type RegionId, type Status } from "@domain/ids"
-import { hasSnapshot, marketStatusOf, type MarketStatus } from "@domain/market-status"
+import { placeNameOf, productsOf, scopeNameOf } from "@domain/catalog"
+import { catalog, snapshotShare } from "@server/catalog"
+import { previousPeriod, type MarketId, type Period, type ProductId, type RegionId, type Status } from "@domain/ids"
+import { STATUS_SEVERITY, hasSnapshot, meetsPlan, planStatusOf, type MarketStatus } from "@domain/market-status"
 import { membersOf, metricsOf, monthlyMetricsOf, type MonthlyMetrics } from "@server/metrics"
-import { monthWindow, windowPeriods, type Place, type View } from "@domain/view"
+import { windowPeriods, type Place, type Scope, type View } from "@domain/view"
 
 const marketPlace = (id: MarketId): Place => ({ type: "market", id })
 
-const sparkPeriods = (period: Period): Period[] => {
-  const { start } = monthWindow(period, 12, null)
-  return PERIODS.slice(start, start + 12)
-}
+const sparkPeriods = (period: Period): Period[] => windowPeriods({ period, months: 12, from: null })
 
-const SEVERITY: Record<Status, number> = {
-  off_track: 0,
-  at_risk: 1,
-  on_track: 2,
-}
-const bySeverity = (cells: readonly Status[]): Status[] => [...cells].sort((a, b) => SEVERITY[a] - SEVERITY[b])
+const bySeverity = (cells: readonly Status[]): Status[] => cells.toSorted((a, b) => STATUS_SEVERITY[a] - STATUS_SEVERITY[b])
 
 type Mover = { type: "market"; id: MarketId; name: string; growth: number } | { type: "product"; id: ProductId; name: string; growth: number }
 
@@ -100,7 +91,7 @@ const topMovers = (movers: readonly Mover[]): Mover[] => {
   return [...movers].sort((a, b) => Math.abs(b.growth) - Math.abs(a.growth)).slice(0, 3)
 }
 
-const moversOf = (view: View): Mover[] =>
+const moversOf = (view: Scope): Mover[] =>
   view.place.type === "market" ?
     productsOf(catalog).map(({ id, name }) => ({
       type: "product",
@@ -115,9 +106,9 @@ const moversOf = (view: View): Mover[] =>
       growth: metricsOf({ ...view, place: marketPlace(id) }).growth,
     }))
 
-const planCell = (attainment: number): Status => (attainment < 100 ? "off_track" : "on_track")
+const planCell = (attainment: number): Status => (meetsPlan(attainment) ? "on_track" : "off_track")
 
-const attentionOf = (view: View): Attention => {
+const attentionOf = (view: Scope): Attention => {
   if (view.place.type === "market") {
     const cells = productsOf(catalog).map(({ id }) => planCell(metricsOf({ ...view, product: id }).attainment))
     const count = cells.filter((cell) => cell !== "on_track").length
@@ -154,7 +145,7 @@ const attentionOf = (view: View): Attention => {
   }
 }
 
-const revenueChange = (view: View, actual: number): RevenueChange => {
+const revenueChange = (view: Scope, actual: number): RevenueChange => {
   const before = previousPeriod(view.period)
   return before ?
       {
@@ -165,7 +156,7 @@ const revenueChange = (view: View, actual: number): RevenueChange => {
     : { type: "first" }
 }
 
-const kpisModel = (view: View): KpisModel => {
+const kpisModel = (view: Scope): KpisModel => {
   const selected = metricsOf(view)
   const periods = sparkPeriods(view.period)
   const months = monthlyMetricsOf(view, periods)
@@ -202,7 +193,7 @@ type RevenueModel = {
   months: View["months"]
   precision: "compact" | "details" | "exact"
   points: RevenuePoint[]
-  selectedIndex: number
+  selected: { index: number; point: RevenuePoint }
   totals: WindowTotals
 }
 
@@ -216,7 +207,7 @@ const windowTotals = (points: readonly RevenuePoint[]): WindowTotals => {
   }
 }
 
-const revenueModel = (view: View): RevenueModel => {
+const revenueModel = (view: Scope & Pick<View, "months" | "from" | "mode" | "evidence">): RevenueModel => {
   const periods = windowPeriods(view)
   const points = monthlyMetricsOf(view, periods).map(({ period, actual, forecast, priorYear, gap, growth }) => ({
     period,
@@ -226,6 +217,9 @@ const revenueModel = (view: View): RevenueModel => {
     gap,
     growth,
   }))
+  const index = points.findIndex((point) => point.period === view.period)
+  const point = points[index]
+  if (!point) throw new Error(`Revenue window missing selected month ${view.period}`)
   return {
     scope: scopeNameOf(view, catalog),
     months: view.months,
@@ -234,7 +228,7 @@ const revenueModel = (view: View): RevenueModel => {
       : view.mode === "analyst" ? "details"
       : "compact",
     points,
-    selectedIndex: periods.indexOf(view.period),
+    selected: { index, point },
     totals: windowTotals(points),
   }
 }
@@ -257,7 +251,7 @@ type ProductsModel = {
   rows: ProductRow[]
 }
 
-const productsModel = (view: View): ProductsModel => {
+const productsModel = (view: Scope & Pick<View, "evidence">): ProductsModel => {
   const total = metricsOf({ ...view, product: null }).actual
   const sorted = productsOf(catalog)
     .map(({ id, name }) => ({
@@ -284,7 +278,7 @@ const productsModel = (view: View): ProductsModel => {
   }
 }
 
-type MarketRow = {
+type MarketFigures = {
   id: MarketId
   name: string
   iso2: string
@@ -296,27 +290,25 @@ type MarketRow = {
   growth: number
   attainment: number
   units: number
-  fill: number
-  spark: number[]
-} & ({ status: Extract<MarketStatus, { type: "snapshot" }>; marketShare: number } | { status: Extract<MarketStatus, { type: "plan" }>; marketShare: null })
-
-type MarketsModel = {
-  title: string
-  period: Period
-  snapshot: boolean
-  selected: MarketId | null
-  sparkSelected: number
-  rows: MarketRow[]
 }
 
-const attainmentFill = (attainment: number): number => Math.min(1, Math.max(0, (attainment - 85) / 30))
+type MarketSeries = { spark: number[] }
+type SnapshotRow = MarketFigures & { status: Extract<MarketStatus, { type: "snapshot" }>; marketShare: number }
+type PlanRow = MarketFigures & { status: Extract<MarketStatus, { type: "plan" }>; marketShare: null }
+type MarketRows<Charts> = { snapshot: true; rows: (SnapshotRow & Charts)[] } | { snapshot: false; rows: (PlanRow & Charts)[] }
 
-const marketRow = (view: View, id: MarketId, periods: readonly Period[]): MarketRow => {
+type MarketsModel = MarketRows<MarketSeries> & {
+  title: string
+  period: Period
+  selected: MarketId | null
+  sparkSelected: number
+}
+
+const marketFigures = (view: Scope, id: MarketId, periods: readonly Period[]): MarketFigures & MarketSeries => {
   const place = marketPlace(id)
   const metrics = metricsOf({ ...view, place })
   const market = catalog.markets[id]
-  const status = marketStatusOf(view, market.status, metrics.attainment)
-  const row = {
+  return {
     id,
     name: market.name,
     iso2: market.iso2,
@@ -328,22 +320,28 @@ const marketRow = (view: View, id: MarketId, periods: readonly Period[]): Market
     growth: metrics.growth,
     attainment: metrics.attainment,
     units: metrics.units,
-    fill: attainmentFill(metrics.attainment),
     spark: monthlyMetricsOf({ ...view, place }, periods).map((p) => p.actual),
   }
-  return status.type === "snapshot" ? { ...row, status, marketShare: snapshotShare(id) } : { ...row, status, marketShare: null }
 }
 
-const marketsModel = (view: View): MarketsModel => {
+const snapshotRow = (row: MarketFigures & MarketSeries): SnapshotRow & MarketSeries => ({
+  ...row,
+  status: { type: "snapshot", status: catalog.markets[row.id].status },
+  marketShare: snapshotShare(row.id),
+})
+
+const planRow = (row: MarketFigures & MarketSeries): PlanRow & MarketSeries => ({ ...row, status: planStatusOf(row.attainment), marketShare: null })
+
+const marketsModel = (view: Scope): MarketsModel => {
   const periods = sparkPeriods(view.period)
   const selected = view.place.type === "market" ? view.place.id : null
   const scope: Place = selected ? { type: "region", id: catalog.markets[selected].regionId } : view.place
-  return {
+  const figures = membersOf(scope).map((id) => marketFigures(view, id, periods))
+  const table = {
     title: selected ? `${placeNameOf(scope, catalog)} markets` : "Markets",
     period: view.period,
-    snapshot: hasSnapshot(view),
     selected,
     sparkSelected: periods.indexOf(view.period),
-    rows: membersOf(scope).map((id) => marketRow(view, id, periods)),
   }
+  return hasSnapshot(view) ? { ...table, snapshot: true, rows: figures.map(snapshotRow) } : { ...table, snapshot: false, rows: figures.map(planRow) }
 }

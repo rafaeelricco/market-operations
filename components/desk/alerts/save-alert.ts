@@ -5,7 +5,7 @@ Each fork owns its timer. Cancellation clears it before either outcome can reach
 
 export { saveAlert }
 
-import { failure } from "@lib/error"
+import { failure } from "@lib/failure"
 import { Future } from "@lib/future"
 import type { AlertRule, AlertSaveFailure } from "@domain/alerts"
 

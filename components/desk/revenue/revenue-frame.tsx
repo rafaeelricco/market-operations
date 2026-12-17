@@ -22,7 +22,7 @@ import { Toggle } from "@ui/toggle"
 import { compact, dollars, formatPeriod, formatPeriodTick, percent, toneOf, type Tone, type Money } from "@domain/format"
 import type { Period } from "@domain/ids"
 import type { RevenueModel, RevenuePoint } from "@server/overview"
-import { BAND, BAR_WIDTH, columnForKey, columnLabel, revenueLayout, type RevenueLayout } from "@desk/revenue-layout"
+import { BAND, BAR_WIDTH, columnForKey, columnLabel, revenueLayout, type RevenueLayout } from "@desk/revenue/revenue-layout"
 import { cn } from "@ui/utils"
 import { MONTHS } from "@domain/view"
 
@@ -128,15 +128,14 @@ function RevenueChart({ model, bars, money, details }: { model: RevenueModel; ba
   const [box, width] = useWidth(FALLBACK_WIDTH)
   const [hover, setHover] = useState<number | null>(null)
   const [focused, setFocused] = useState<number | null>(null)
-  const index = model.selectedIndex
-  const layout = revenueLayout(model.points, width, index)
+  const { index, point: selected } = model.selected
+  const layout = revenueLayout(model, width)
   const scale = layout.band / BAND
   const barStyle = {
     transform: `scaleX(${scale})`,
     "--bar-scale": layout.barWidth / (BAR_WIDTH * scale),
     ...(hover !== null && { [`--bar-${hover}`]: "var(--color-line-strong)" }),
   }
-  const selected = model.points[index]
   const hovered = hover !== null && hover !== index ? layout.columns[hover] : undefined
 
   const select = (period: Period) => update({ period })
@@ -210,29 +209,27 @@ function RevenueChart({ model, bars, money, details }: { model: RevenueModel; ba
           <rect
             aria-hidden="true"
             x={focused * layout.band + 1}
-            y={layout.top - 11}
+            y={layout.focus.y}
             width={layout.band - 2}
-            height={layout.labelY - layout.top + 16}
+            height={layout.focus.height}
             rx={8}
             strokeWidth={2}
             className="pointer-events-none fill-none stroke-ink"
           />
         )}
       </svg>
-      {selected && layout.chip && (
-        <span aria-hidden="true" className="pointer-events-none absolute left-0 z-10 h-6.5 w-full" style={{ top: layout.chip.y }}>
-          <span
-            className="absolute left-0 inline-flex h-full items-center gap-1 rounded-control bg-lime px-2 text-xs font-medium whitespace-nowrap text-lime-ink shadow-ring"
-            style={{
-              translate: `clamp(-8px, calc(${layout.chip.x}px - 50%), calc(${layout.plotWidth + 8}px - 100%))`,
-            }}
-          >
-            {formatPeriodTick(selected.period, true)}
-            <b className="font-semibold text-ink">{money(selected.actual)}</b>
-          </span>
-          <i className="absolute -bottom-1 -ml-1 size-2 rotate-45 rounded-br-xs bg-lime" style={{ left: layout.chip.x }} />
+      <span aria-hidden="true" className="pointer-events-none absolute left-0 z-10 h-6.5 w-full" style={{ top: layout.chip.y }}>
+        <span
+          className="absolute left-0 inline-flex h-full items-center gap-1 rounded-control bg-lime px-2 text-xs font-medium whitespace-nowrap text-lime-ink shadow-ring"
+          style={{
+            translate: `clamp(-8px, calc(${layout.chip.x}px - 50%), calc(${layout.plotWidth + 8}px - 100%))`,
+          }}
+        >
+          {formatPeriodTick(selected.period, true)}
+          <b className="font-semibold text-ink">{money(selected.actual)}</b>
         </span>
-      )}
+        <i className="absolute -bottom-1 -ml-1 size-2 rotate-45 rounded-br-xs bg-lime" style={{ left: layout.chip.x }} />
+      </span>
       {hovered && <Tip point={hovered.point} at={hovered.tip} money={details} />}
       {model.months > 6 && <MonthStepper model={model} select={select} />}
     </div>
@@ -240,11 +237,9 @@ function RevenueChart({ model, bars, money, details }: { model: RevenueModel; ba
 }
 
 function MonthStepper({ model, select }: { model: RevenueModel; select: (period: Period) => void }) {
-  const { points, selectedIndex: index } = model
-  const current = points[index]
-  if (!current) return null
-  const previous = points[index - 1]
-  const next = points[index + 1]
+  const { index, point } = model.selected
+  const previous = model.points[index - 1]
+  const next = model.points[index + 1]
   const control = "inline-flex h-10 items-center justify-center gap-1 rounded-control px-2 text-xs font-medium text-ink-2 shadow-ring hover:bg-hover disabled:opacity-40"
   return (
     <div role="group" aria-label="Select chart month" className={cn("mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2", model.months === 24 ? "@min-[648px]:hidden" : "@min-[360px]:hidden")}>
@@ -252,7 +247,7 @@ function MonthStepper({ model, select }: { model: RevenueModel; select: (period:
         <ChevronRight size={14} aria-hidden className="rotate-180" /> Prev
       </button>
       <span aria-live="polite" className="text-xs font-medium">
-        {formatPeriod(current.period)}
+        {formatPeriod(point.period)}
       </span>
       <button type="button" aria-label="Next month" className={control} disabled={!next} onClick={() => next && select(next.period)}>
         Next <ChevronRight size={14} aria-hidden />
@@ -261,7 +256,7 @@ function MonthStepper({ model, select }: { model: RevenueModel; select: (period:
   )
 }
 
-function Axes({ layout, selected, money }: { layout: RevenueLayout; selected: RevenuePoint | undefined; money: Money }) {
+function Axes({ layout, selected, money }: { layout: RevenueLayout; selected: RevenuePoint; money: Money }) {
   const labelX = layout.width - 4
   return (
     <g aria-hidden="true" className="text-xs">
@@ -278,11 +273,9 @@ function Axes({ layout, selected, money }: { layout: RevenueLayout; selected: Re
       <text x={labelX} y={layout.gapTop - 2} textAnchor="end" className="fill-muted">
         Gap
       </text>
-      {selected && (
-        <text x={labelX} y={layout.gapY} dy=".32em" textAnchor="end" className={cn("font-semibold", gapTexts[toneOf(selected.gap)])}>
-          {money(selected.gap, true)}
-        </text>
-      )}
+      <text x={labelX} y={layout.gapY} dy=".32em" textAnchor="end" className={cn("font-semibold", gapTexts[toneOf(selected.gap)])}>
+        {money(selected.gap, true)}
+      </text>
     </g>
   )
 }
@@ -326,7 +319,7 @@ function TipRow({ label, value }: { label: string; value: string }) {
 
 function RevenueTable({ model, money }: { model: RevenueModel; money: Money }) {
   const { update } = useView()
-  const selected = model.points[model.selectedIndex]?.period
+  const selected = model.selected.point.period
   return (
     <ScrollArea orientation="both" className={cn(glideRows, "mt-3 max-h-[65dvh]")} viewportClassName="scroll-pt-8" viewportProps={{ "aria-label": "Monthly revenue table" }}>
       <table className="w-full border-separate border-spacing-0 whitespace-nowrap tabular-nums">

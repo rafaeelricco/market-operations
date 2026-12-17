@@ -1,6 +1,7 @@
 /*
 The geography frame shows attainment or growth on a choropleth or in a ranked market list.
 Both views use the same in-scope markets, order and selection. Moving focus previews a value.
+The other countries appear as background outlines without keyboard or pointer controls.
 Activating a country selects it, or returns to its region if it is already selected.
 */
 
@@ -10,6 +11,7 @@ export { MapFrame }
 
 import { useId, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from "react"
 import { Frame, MarketStatusMark } from "@desk/frame"
+import { mapTabStop } from "@desk/map/focus"
 import { labelPosition, project } from "@desk/map/geometry"
 import { useMapViewport } from "@desk/map/use-map-viewport"
 import { BIN_COLOR, world } from "@desk/map/world"
@@ -53,12 +55,10 @@ function MapFrame({ model, compact, chart }: { model: MapModel; compact: boolean
   }
 
   function showWorld(event: MouseEvent<HTMLButtonElement>): void {
-    if (event.detail === 0) {
-      const target =
-        !list ? '[data-geo-market][tabindex="0"]'
-        : view.evidence || !chart ? "button[data-geo-market]"
-        : `button[aria-label="${LIST_TOGGLE}"]`
-      event.currentTarget.closest("section")?.querySelector<HTMLButtonElement | SVGPathElement>(target)?.focus()
+    const frame = event.currentTarget.closest("section")
+    if (event.detail === 0 && frame) {
+      const target = list && chart && !view.evidence ? frame.querySelector<HTMLButtonElement>(`button[aria-label="${LIST_TOGGLE}"]`) : mapTabStop(frame)
+      target?.focus()
     }
     update({ place: { type: "portfolio" }, evidence: false })
   }
@@ -230,11 +230,9 @@ function Choropleth({ model, compact, chart, onSelect }: { model: MapModel; comp
         <g transform={transform} fillRule="evenodd" strokeLinejoin="round">
           <g aria-hidden="true" className="pointer-events-none fill-land stroke-surface forced-colors:fill-[Canvas] forced-colors:stroke-[GrayText]" strokeWidth={0.5}>
             <path d={world.land} vectorEffect="non-scaling-stroke" />
-            {model.markets
-              .filter((market) => !market.inScope)
-              .map(({ id }) => (
-                <path key={id} d={world.markets[id].d} vectorEffect="non-scaling-stroke" />
-              ))}
+            {model.backgroundIds.map((id) => (
+              <path key={id} d={world.markets[id].d} vectorEffect="non-scaling-stroke" />
+            ))}
           </g>
           <g data-geo-fills="" className="pointer-events-none">
             {chart}

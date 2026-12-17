@@ -16,10 +16,10 @@ Stop keeps the partial text. Reset clears the thread. Both cancel the active rea
 export { type Copilot, useCopilot, chatInputOf }
 
 import { useEffect, useReducer, useRef } from "react"
-import { failure } from "@lib/error"
+import { failure } from "@lib/failure"
 import type { Cancel } from "@lib/future"
 import type { Catalog } from "@domain/catalog"
-import type { ChatEvent } from "@api/chat"
+import type { ChatEvent } from "@api/chat-contract"
 import { type ReadFailure, readChat } from "@api/read-chat"
 import { type ChatInput, type ChatState, EMPTY_CHAT, chatStep } from "@domain/chat"
 import { evidenceOf } from "@domain/citations"

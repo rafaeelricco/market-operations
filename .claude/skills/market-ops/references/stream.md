@@ -1,15 +1,17 @@
 # Stream
 
-The [wire contract](../../../../CONTRACT.md) and [chat schemas](../../../../src/api/chat.ts) define
-`POST /api/chat`. Reuse `chatRequest`, `chatEvent`, `doneEvent` and the inferred `ChatEvent`. When changing
-the contract, check both the [route](../../../../app/api/chat/route.ts) and the reader.
+The [wire contract](../../../../CONTRACT.md) and [chat schemas](../../../../src/api/chat-contract.ts) define
+`POST /api/chat`. Import `ChatRequest`, `ChatEvent`, `DoneEvent` and `Citation` from the schemas. The
+[question scope](../../../../app/api/chat/question-scope.ts) uses wire citations to match fixtures. The
+[domain](../../../../domain/citations.ts) resolves them into `Evidence`. When changing the contract,
+check both the [route](../../../../app/api/chat/route.ts) and the reader.
 
 ## State
 
 [domain/chat.ts](../../../../domain/chat.ts) owns the thread, the pure `chatStep(state, input)`
 transition. [The reader](../../../../src/api/read-chat.ts) owns transport and decoding. [Desk](../../../../components/desk/desk.tsx) calls
-[useCopilot](../../../../components/desk/use-copilot.ts) once to own the reducer and active read.
-[Conversation](../../../../components/desk/conversation.tsx) renders the thread and dispatches actions through the hook.
+[useCopilot](../../../../components/desk/copilot/use-copilot.ts) once to own the reducer and active read.
+[Conversation](../../../../components/desk/copilot/conversation.tsx) renders the thread and dispatches actions through the hook.
 Closing the panel or switching to Attention leaves an existing conversation mounted.
 Stop, reset and unmount have separate semantics.
 Let the text grow down the page. Follow each new stream until the reader scrolls up or focuses an earlier
@@ -46,9 +48,10 @@ A late token from a superseded read and an `ended` after a terminal event both l
 
 1. In `useCopilot.ask`, cancel the old read, allocate the run id and dispatch `ask` before forking
    `readChat(question, post, onEvent)`. The injected `post` has type `typeof fetch`.
-2. The route validates the body and returns HTTP 400 for a missing or blank question. It uses the first
-   matching fixture or the low-confidence default. Out-of-range dates override the result with an
-   abstention unless the selected fixture simulates an error.
+2. The route validates the body and returns HTTP 400 for a missing or blank question. It checks error triggers first and abstains
+   on recognized projections or valid out-of-range dates. Impossible calendar dates receive the uncited
+   low-confidence default. For valid dates, check normalized phrases and citation coverage in fixture order
+   before falling back to the same default.
    It streams JSON events in `data: …\n\n` frames. The error fixture
    emits an `error` event. The contract also allows a `done` event with kind `error`.
 3. Keep decoding inside `readChat`. Stream UTF-8 across chunks, split on blank lines and buffer the incomplete
@@ -91,12 +94,12 @@ Match `turn.status`, then `answer.kind` where applicable. Use exhaustive [switch
 - An abstention explains the covered date range without projecting beyond it.
 - Keep partial text on failure. Use `failureMessage` for the reason and `canRetry` for eligibility.
   Only `network`, `server` and `cut_off` failures offer Retry. A retry asks the same question as a new turn.
-- Use `explainQuestion` for Attention and `nextQuestion` with the prior questions and focus for the composer.
+- Use `explainQuestion` for Attention and `suggestions` with the prior questions and current place for the composer.
   Tab accepts a suggestion, Enter sends, Shift+Enter inserts a newline. Respect text composition.
 
 ## Verify
 
-- [Route tests](../../../../tests/chat.test.ts) and [thread tests](../../../../tests/chat-state.test.ts) and [reader tests](../../../../tests/read-chat.test.ts)
+- [Route tests](../../../../tests/chat-route.test.ts) and [thread tests](../../../../tests/chat-state.test.ts) and [reader tests](../../../../tests/read-chat.test.ts)
   exercise the real handler, split UTF-8 frames, malformed input, early closure, cancellation and stale run ids.
 - [Citation tests](../../../../tests/citations.test.ts) cover resolution and sentence placement.
 - [Panel tests](../../../../tests/panel.test.tsx) inject the real route through `useCopilot(catalog, route)`.

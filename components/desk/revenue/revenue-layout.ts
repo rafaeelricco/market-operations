@@ -1,15 +1,15 @@
 /*
 Revenue chart layout and keyboard navigation.
 
-The chip points to its column. The amount gutter leaves room for the label overhang and the axis text.
+The selected month keeps its label when space is tight. The focus outline ends above the labels.
+The amount gutter leaves room for the label overhang and the axis text.
 Navigation stops at the window edges.
 */
 
 export { type RevenueLayout, BAND, BAR_WIDTH, CHART_HEIGHT, revenueScale, revenueLayout, columnLabel, columnForKey }
 
 import { formatPeriod, formatPeriodTick, type Money } from "@domain/format"
-import { niceStep, tickIndices } from "@ui/geometry"
-import type { RevenuePoint } from "@server/overview"
+import type { RevenueModel, RevenuePoint } from "@server/overview"
 
 const CHART_HEIGHT = 306
 const BAND = 60
@@ -29,6 +29,28 @@ type RevenueLayout = ReturnType<typeof revenueLayout>
 
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value))
 
+const NICE_MULTIPLES = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 8, 10] as const
+
+const niceStep = (range: number, target: number): number => {
+  const raw = range / target
+  if (!(raw > 0)) return 1
+  const power = 10 ** Math.floor(Math.log10(raw))
+  const multiple = NICE_MULTIPLES.find((m) => m * power >= raw) ?? 10
+  return multiple * power
+}
+
+const MIN_LABEL_GAP = 52
+const TICK_STEPS = [1, 2, 3, 4, 6, 8, 12] as const
+
+const tickIndices = (count: number, selected: number, band: number): ReadonlySet<number> => {
+  const gap = Math.ceil(MIN_LABEL_GAP / band)
+  const step = TICK_STEPS.find((n) => n >= gap) ?? gap
+  const inner = Array.from({ length: Math.max(0, Math.ceil((count - 1 - step) / step)) }, (_, i) => (i + 1) * step)
+  const candidates = [0, count - 1, ...inner]
+  const kept = candidates.reduce<readonly number[]>((labels, index) => (labels.every((other) => Math.abs(index - other) >= gap) ? [...labels, index] : labels), [selected])
+  return new Set(kept)
+}
+
 const revenueScale = (points: readonly RevenuePoint[]) => {
   const tallest = Math.max(0, ...points.flatMap((p) => [p.actual, p.forecast, p.priorYear]))
   const step = niceStep(tallest * HEADROOM, STEPS)
@@ -39,25 +61,28 @@ const revenueScale = (points: readonly RevenuePoint[]) => {
   return { step, max: step * STEPS, top: TOP, plotHeight, base, gapTop, gapY, gapHeight: GAP_HEIGHT - 6 }
 }
 
-const revenueLayout = (points: readonly RevenuePoint[], width: number, selectedIndex: number) => {
+const revenueLayout = ({ points, selected }: Pick<RevenueModel, "points" | "selected">, width: number) => {
   const { step, max, plotHeight, base, gapTop, gapY } = revenueScale(points)
   const plotWidth = Math.max(MIN_PLOT_WIDTH, width - AXIS)
-  const labelY = gapTop + GAP_HEIGHT + LABEL_OFFSET
-  const band = plotWidth / Math.max(1, points.length)
+  const gapBottom = gapTop + GAP_HEIGHT
+  const labelY = gapBottom + LABEL_OFFSET
+  const focusTop = TOP - 11
+  const band = plotWidth / points.length
   const barWidth = clamp(band * 0.56, 6, BAR_WIDTH)
   const yOf = (value: number) => base - (value / max) * plotHeight
-  const ticks = tickIndices(points.length, selectedIndex, plotWidth)
+  const center = (index: number) => index * band + band / 2
+  const ticks = tickIndices(points.length, selected.index, band)
 
   const columns = points.map((p, i) => {
-    const cx = i * band + band / 2
+    const cx = center(i)
     return {
       point: p,
       x: i * band,
       cx,
-      selected: i === selectedIndex,
+      selected: i === selected.index,
       forecastY: yOf(p.forecast),
       priorY: yOf(p.priorYear),
-      tick: ticks.has(i) ? formatPeriodTick(p.period, i === 0 || i === selectedIndex) : null,
+      tick: ticks.has(i) ? formatPeriodTick(p.period, i === 0 || i === selected.index) : null,
       tip: {
         x: clamp(cx, 96, plotWidth - 96),
         y: Math.max(0, yOf(Math.max(p.actual, p.forecast)) - 112),
@@ -65,15 +90,7 @@ const revenueLayout = (points: readonly RevenuePoint[], width: number, selectedI
     }
   })
 
-  const column = columns[selectedIndex]
-  const chip =
-    column ?
-      {
-        x: column.cx,
-        y: yOf(Math.max(column.point.actual, column.point.forecast, column.point.priorYear)) - 38,
-      }
-    : null
-
+  const { actual, forecast, priorYear } = selected.point
   return {
     width,
     height: CHART_HEIGHT,
@@ -87,8 +104,9 @@ const revenueLayout = (points: readonly RevenuePoint[], width: number, selectedI
     gapTop,
     gapY,
     labelY,
+    focus: { y: focusTop, height: gapBottom - focusTop },
     columns,
-    chip,
+    chip: { x: center(selected.index), y: yOf(Math.max(actual, forecast, priorYear)) - 38 },
   }
 }
 

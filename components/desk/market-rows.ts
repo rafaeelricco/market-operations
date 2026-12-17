@@ -1,12 +1,17 @@
 /*
 The market table filters and orders a copy of the supplied rows.
+Resolve the visible columns and sort together. A hidden column falls back to the worst gap first.
 */
 
-export { DEFAULT_SORT, MARKET_LABELS, marketColumns, effectiveMarketSort, nextMarketSort, visibleRows }
+export { type MarketRow, type ChartRows, MARKET_LABELS, nextMarketSort, visibleRows }
 
+import type { ReactElement } from "react"
 import { isFlagged } from "@domain/market-status"
 import { MARKET_KEYS, type MarketKey, type MarketShow, type MarketSort } from "@domain/view"
-import type { MarketRow } from "@server/overview"
+import type { MarketRows } from "@server/overview"
+
+type ChartRows = MarketRows<{ trend: ReactElement | null; bar: ReactElement | null }>
+type MarketRow = ChartRows["rows"][number]
 
 const MARKET_LABELS = {
   name: "Market",
@@ -20,14 +25,15 @@ const MARKET_LABELS = {
   marketShare: "Mkt share",
 } satisfies Record<MarketKey, string>
 
-const DEFAULT_SORT: MarketSort = { key: "gap", direction: "ascending" }
+type Preferences = { dense: boolean; show: MarketShow; query: string; sort: MarketSort | null }
+type MarketTable = { columns: MarketKey[]; sort: MarketSort; rows: MarketRow[] }
+
+const DEFAULT_SORT = { key: "gap", direction: "ascending" } satisfies MarketSort
 
 const marketColumns = (dense: boolean, snapshot: boolean): MarketKey[] => {
   if (!dense) return ["name", "actual", "gap", "growth", "attainment"]
   return MARKET_KEYS.filter((key) => snapshot || key !== "marketShare")
 }
-
-const effectiveMarketSort = (requested: MarketSort, columns: readonly MarketKey[]): MarketSort => (columns.includes(requested.key) ? requested : DEFAULT_SORT)
 
 const nextMarketSort = (sort: MarketSort, key: MarketKey): MarketSort =>
   sort.key === key ?
@@ -37,36 +43,22 @@ const nextMarketSort = (sort: MarketSort, key: MarketKey): MarketSort =>
     }
   : { key, direction: key === "name" ? "ascending" : "descending" }
 
-const compareBy =
-  (key: MarketKey) =>
-  (a: MarketRow, b: MarketRow): number => {
-    switch (key) {
-      case "name":
-        return a.name.localeCompare(b.name)
-      case "marketShare":
-        if (a.marketShare === null || b.marketShare === null) throw new Error("Market share sorting requires snapshot rows")
-        return a.marketShare - b.marketShare
-      case "actual":
-      case "forecast":
-      case "gap":
-      case "priorYear":
-      case "growth":
-      case "attainment":
-      case "units":
-        return a[key] - b[key]
-      default:
-        return key satisfies never
-    }
-  }
-
 const matches = (row: MarketRow, query: string): boolean => query === "" || `${row.name} ${row.iso2}`.toLowerCase().includes(query)
 
-const visibleRows = (rows: readonly MarketRow[], { show, query, sort }: { show: MarketShow; query: string; sort: MarketSort }): MarketRow[] => {
+const visibleRows = (model: ChartRows, { dense, show, query, sort }: Preferences): MarketTable => {
+  const columns = marketColumns(dense, model.snapshot)
   const needle = query.trim().toLowerCase()
-  const sign = sort.direction === "ascending" ? 1 : -1
-  const compare = compareBy(sort.key)
-  return rows
-    .filter((row) => show === "All" || isFlagged(row.status))
-    .filter((row) => matches(row, needle))
-    .sort((a, b) => compare(a, b) * sign)
+  const include = (row: MarketRow) => (show === "All" || isFlagged(row.status)) && matches(row, needle)
+  const sorted = <Row extends MarketRow>(rows: readonly Row[], order: MarketSort, compare: (a: Row, b: Row) => number): MarketTable => {
+    const sign = order.direction === "ascending" ? 1 : -1
+    return { columns, sort: order, rows: rows.filter(include).sort((a, b) => compare(a, b) * sign) }
+  }
+
+  if (sort?.key === "marketShare") {
+    if (dense && model.snapshot) return sorted(model.rows, sort, (a, b) => a.marketShare - b.marketShare)
+  } else if (sort && columns.includes(sort.key)) {
+    const key = sort.key
+    return sorted<MarketRow>(model.rows, sort, (a, b) => (key === "name" ? a.name.localeCompare(b.name) : a[key] - b[key]))
+  }
+  return sorted<MarketRow>(model.rows, DEFAULT_SORT, (a, b) => a.gap - b.gap)
 }

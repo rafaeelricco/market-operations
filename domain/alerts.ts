@@ -4,7 +4,7 @@ Alert validation, market matching and the lifecycle of an optimistic save.
 A duplicate has the same scope, measure and direction as a saved rule, regardless of threshold or frequency.
 
     alertDraft
-        |-- preview --> matchingMarkets --> markets strictly above or below the threshold
+        |-- preview --> matchingMarkets --> markets across the threshold and total in scope
         +--> submit  --> duplicate error or optimistic save
 
 While a save is pending, `visibleRules` includes the new rule. Failure withdraws it.
@@ -22,7 +22,6 @@ export {
   formatThreshold,
   formatMatch,
   alertDraft,
-  marketsInScope,
   matchingMarkets,
   describeRule,
   isDuplicate,
@@ -33,7 +32,7 @@ export {
 }
 
 import { z } from "zod"
-import type { Failure } from "@lib/error"
+import type { Failure } from "@lib/failure"
 import type { Catalog, MarketSnapshot } from "@domain/catalog"
 import { compact, dollars, exactPercent } from "@domain/format"
 import { MARKET_IDS, REGION_IDS, isMarketId } from "@domain/ids"
@@ -152,7 +151,10 @@ const formatMatch = (rule: Omit<Condition, "scope">, market: MarketSnapshot): st
   return `${bound} ${formatThreshold(rule.measure, rule.threshold)}`
 }
 
-const matchingMarkets = (rule: Condition, snapshots: readonly MarketSnapshot[]): MarketSnapshot[] => marketsInScope(rule.scope, snapshots).filter((market) => crosses(rule, market[rule.measure]))
+const matchingMarkets = (rule: Condition, snapshots: readonly MarketSnapshot[]): { hits: MarketSnapshot[]; total: number } => {
+  const markets = marketsInScope(rule.scope, snapshots)
+  return { hits: markets.filter((market) => crosses(rule, market[rule.measure])), total: markets.length }
+}
 
 const scopeName = (scope: AlertScope, catalog: Catalog): string => {
   if (scope === "all") return "All markets"

@@ -3,7 +3,7 @@ Only Germany's March dip has a dedicated market answer in the demo.
 Other markets open their sales record directly and offer broader questions by name.
 */
 
-export { GERMANY_DIP_QUESTION, STARTERS, explainQuestion, suggestions }
+export { GERMANY_DIP_QUESTION, explainQuestion, suggestions }
 
 import type { Market } from "@domain/catalog"
 import type { Place } from "@domain/view"

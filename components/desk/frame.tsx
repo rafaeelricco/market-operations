@@ -2,13 +2,13 @@
 Shared Desk presentation for titled frames, status and signed changes.
 */
 
-export { Frame, StatusMark, MarketStatusMark, Delta, BrandMark }
+export { Frame, statusMarks, StatusMark, MarketStatusMark, Delta }
 
 import { useId, type ReactNode } from "react"
 import { AlertCircle, AlertTriangle, CheckCircle } from "@ui/icons"
 import { toneOf, type Tone } from "@domain/format"
 import type { Status } from "@domain/ids"
-import type { MarketStatus } from "@domain/market-status"
+import { STATUS_LABEL, type MarketStatus } from "@domain/market-status"
 import { cn } from "@ui/utils"
 
 function Frame({
@@ -43,18 +43,18 @@ function Frame({
   )
 }
 
-const statusMarks: Record<Status, { word: string; Icon: typeof CheckCircle; color: string }> = {
-  on_track: { word: "On track", Icon: CheckCircle, color: "text-positive" },
-  at_risk: { word: "At risk", Icon: AlertTriangle, color: "text-warning" },
-  off_track: { word: "Off track", Icon: AlertCircle, color: "text-negative" },
+const statusMarks: Record<Status, { Icon: typeof CheckCircle; color: string }> = {
+  on_track: { Icon: CheckCircle, color: "text-positive" },
+  at_risk: { Icon: AlertTriangle, color: "text-warning" },
+  off_track: { Icon: AlertCircle, color: "text-negative" },
 }
 
 function StatusMark({ status }: { status: Status }) {
-  const { word, Icon, color } = statusMarks[status]
+  const { Icon, color } = statusMarks[status]
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap text-ink-2">
       <Icon size={14} aria-hidden className={color} />
-      {word}
+      {STATUS_LABEL[status]}
     </span>
   )
 }
@@ -86,15 +86,4 @@ const toneColors: Record<Tone, string> = {
 
 function Delta({ value, format }: { value: number; format: (value: number) => string }) {
   return <span className={cn("tabular-nums", toneColors[toneOf(value)])}>{format(value)}</span>
-}
-
-function BrandMark() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" width={24} height={24} className="flex-none">
-      <rect width={24} height={24} rx={7} className="fill-action" />
-      <rect x={6} y={12} width={3} height={6} rx={1.5} className="fill-surface/55" />
-      <rect x={10.5} y={9} width={3} height={9} rx={1.5} className="fill-surface/80" />
-      <rect x={15} y={6} width={3} height={12} rx={1.5} className="fill-lime" />
-    </svg>
-  )
 }

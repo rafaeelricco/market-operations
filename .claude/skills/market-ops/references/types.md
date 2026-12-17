@@ -22,17 +22,14 @@ is independent because the panel can sit beside the page while a dialog is open.
 
 ## Transitions and narrowest input
 
-The reducer handles all inputs, including stale events. Narrow at that point so a helper cannot act on a
-finished turn. These are the argument types of the private `finish` helper in
-[domain/chat.ts](../../../../domain/chat.ts).
+[The chat reducer](../../../../domain/chat.ts) accepts all inputs, including stale events. It checks the
+active run before passing a `StreamingTurn` to `stoppedTurn`. Only a `SettledTurn` can enter history.
+[The hook](../../../../components/desk/copilot/use-copilot.ts) converts a wire `done` into an `answered` or
+`failed` input according to its kind.
 
-```ts
-type Streaming = Extract<Turn, { status: "streaming" }>
-type Completion = Extract<ChatInput, { type: "done" }>
-```
+The [view transitions](../../../../domain/view.ts) use `MarketRegions` to read only the region of each market.
+Keep labels, anomalies and snapshot metadata in the catalog.
 
-Prefer a precise destination when only one is legal. Here `done.kind` can also signal failure.
-Keep the source variant as a parameter when it proves a transition is legal, even when no fields are copied.
 Give optional capabilities to consumers at composition time. For example, `useCopilot` supplies a concrete
 `post` function to `readChat`, so the reader never checks whether a network client exists.
 

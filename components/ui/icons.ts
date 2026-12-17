@@ -11,7 +11,6 @@ export {
   BellRing,
   CalendarDays,
   ChartBar,
-  ChartBarTrendUp,
   ChatPlus,
   ChatRoundLine,
   Check,
@@ -35,7 +34,6 @@ export {
   Radar,
   Refresh,
   Search,
-  SidebarLeft,
   SidebarRight,
   SortDownUp,
   Stop,
@@ -53,7 +51,6 @@ import { Banknote } from "reicon-react/icons/Banknote"
 import { BellRing } from "reicon-react/icons/BellRing"
 import { CalendarDays } from "reicon-react/icons/CalendarDays"
 import { ChartBar } from "reicon-react/icons/ChartBar"
-import { ChartBarTrendUp } from "reicon-react/icons/ChartBarTrendUp"
 import { ChatPlus } from "reicon-react/icons/ChatPlus"
 import { ChatRoundLine } from "reicon-react/icons/ChatRoundLine"
 import { Check } from "reicon-react/icons/Check"
@@ -77,7 +74,6 @@ import { Package } from "reicon-react/icons/Package"
 import { Radar } from "reicon-react/icons/Radar"
 import { Refresh } from "reicon-react/icons/Refresh"
 import { Search } from "reicon-react/icons/Search"
-import { SidebarLeft } from "reicon-react/icons/SidebarLeft"
 import { SidebarRight } from "reicon-react/icons/SidebarRight"
 import { SortDownUp } from "reicon-react/icons/SortDownUp"
 import { Stop } from "reicon-react/icons/Stop"

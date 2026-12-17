@@ -1,13 +1,14 @@
 /*
 The Desk URL contract normalizes selection and decides which changes create history entries.
 A valid market wins over a region. Both the server loader and client hook use the same parsers.
+The filter parsers also define which edits can update the current entry without fetching a new board.
 */
 
-export { viewParsers, viewOf, queryOf, linkToView, isNavigation, isShallowUpdate }
+export { type Query, viewParsers, loadQuery, serializeQuery, serializeFilters, viewOf, queryOf, linkToView, isNavigation, isShallowUpdate }
 
-import { parseAsBoolean, createParser, createSerializer, parseAsString, parseAsStringLiteral, type inferParserType } from "nuqs/server"
+import { parseAsBoolean, createLoader, createParser, createSerializer, parseAsString, parseAsStringLiteral, type inferParserType } from "nuqs/server"
 import { LATEST_PERIOD, MARKET_IDS, PERIODS, PRODUCT_IDS, REGION_IDS } from "@domain/ids"
-import { ATTENTION_FILTERS, MONTHS, MARKET_KEYS, METRICS, MODES, PORTFOLIO, monthWindow, samePlace, type MarketShow, type MarketSort, type View } from "@domain/view"
+import { ATTENTION_FILTERS, MONTHS, MARKET_KEYS, METRICS, MODES, monthWindow, placeOf, samePlace, type MarketShow, type MarketSort, type View } from "@domain/view"
 
 const parseAsPeriod = parseAsStringLiteral(PERIODS)
 
@@ -35,6 +36,13 @@ const parseAsSort = createParser<MarketSort>({
   eq: (a, b) => a.key === b.key && a.direction === b.direction,
 })
 
+const filterParsers = {
+  attention: parseAsStringLiteral(ATTENTION_FILTERS).withDefault("all"),
+  search: parseAsString.withDefault(""),
+  show: parseAsShow,
+  sort: parseAsSort,
+}
+
 const viewParsers = {
   from: parseAsPeriod,
   period: parseAsPeriod.withDefault(LATEST_PERIOD),
@@ -44,10 +52,7 @@ const viewParsers = {
   product: parseAsStringLiteral(PRODUCT_IDS),
   compare: parseAsStringLiteral(MARKET_IDS),
   compare2: parseAsStringLiteral(MARKET_IDS),
-  attention: parseAsStringLiteral(ATTENTION_FILTERS).withDefault("all"),
-  search: parseAsString.withDefault(""),
-  show: parseAsShow,
-  sort: parseAsSort,
+  ...filterParsers,
   evidence: parseAsBoolean.withDefault(false),
   mode: parseAsStringLiteral(MODES).withDefault("executive"),
   metric: parseAsStringLiteral(METRICS).withDefault("attainment"),
@@ -56,10 +61,7 @@ type Query = inferParserType<typeof viewParsers>
 
 const viewOf = ({ market, region, ...rest }: Query): View => ({
   ...rest,
-  place:
-    market ? { type: "market", id: market }
-    : region ? { type: "region", id: region }
-    : PORTFOLIO,
+  place: placeOf(market, region),
   from: monthWindow(rest.period, rest.months, rest.from).from,
 })
 
@@ -69,9 +71,11 @@ const queryOf = ({ place, ...rest }: View): Query => ({
   region: place.type === "region" ? place.id : null,
 })
 
-const serialize = createSerializer(viewParsers)
-const linkToView = (url: string, view: View) => serialize(url, queryOf(view))
+const loadQuery = createLoader(viewParsers)
+const serializeQuery = createSerializer(viewParsers)
+const serializeFilters = createSerializer(filterParsers)
+const linkToView = (url: string, view: View): string => serializeQuery(url, queryOf(view))
 
-const isShallowUpdate = (changes: Partial<View>): boolean => Object.keys(changes).every((key) => key === "search" || key === "sort" || key === "show" || key === "attention")
+const isShallowUpdate = (changes: Partial<View>): boolean => Object.keys(changes).every((key) => Object.hasOwn(filterParsers, key))
 
 const isNavigation = (view: View, next: View): boolean => !samePlace(view.place, next.place) || view.product !== next.product || view.mode !== next.mode || view.evidence !== next.evidence

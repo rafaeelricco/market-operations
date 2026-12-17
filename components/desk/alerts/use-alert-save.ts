@@ -8,7 +8,7 @@ export { useAlertSave }
 
 import { useEffect, useReducer, useRef, useState } from "react"
 import { submitStep, type AlertRule } from "@domain/alerts"
-import { saveAlert } from "@desk/save-alert"
+import { saveAlert } from "@desk/alerts/save-alert"
 import type { Cancel } from "@lib/future"
 
 type ActiveSave = { cancel?: Cancel }

@@ -4,7 +4,7 @@ Labels flip below northern markets when there is too little room above the ancho
 CSS clamps the horizontal position using the rendered label width.
 */
 
-export { type Box, type Projection, type Viewport, mapHeight, projectionOf, viewportOf, project, labelPosition }
+export { type Box, type Viewport, projectionOf, viewportOf, project, labelPosition }
 
 type Box = { x: number; y: number; w: number; h: number }
 type Projection = { scale: number; dx: number; dy: number }

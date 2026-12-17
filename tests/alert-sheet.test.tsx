@@ -2,9 +2,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeAll, expect, test, vi } from "vitest"
-import { failure } from "@lib/error"
+import { failure } from "@lib/failure"
 import type { Future } from "@lib/future"
-import { AlertSheet } from "@desk/alerts"
+import { AlertSheet } from "@desk/alerts/alert-sheet"
 import { catalog } from "@server/catalog"
 import type { AlertRule, AlertSaveFailure } from "@domain/alerts"
 import type { MarketSnapshot } from "@domain/catalog"
@@ -20,8 +20,8 @@ type SaveAttempt = {
 
 const saveStarted = vi.fn<(save: SaveAttempt) => void>()
 
-vi.mock("@desk/save-alert", () => ({
-  saveAlert: (rule: AlertRule, options: { fail: boolean }): Pick<Future<AlertSaveFailure, AlertRule>, "fork"> => ({
+vi.mock("@desk/alerts/save-alert", () => ({
+  saveAlert: (rule: AlertRule, options: { fail: boolean }): Future<AlertSaveFailure, AlertRule> => ({
     fork(reject, resolve) {
       const cancel = vi.fn()
       saveStarted({
@@ -120,9 +120,12 @@ test("each measure starts with its own valid threshold and immediately previews 
   }
 
   expectPreview("95", 1)
-  await user.click(screen.getByRole("radio", { name: "YoY growth" }))
+  screen.getByRole("radio", { name: "Forecast attainment" }).focus()
+  await user.keyboard("{ArrowRight}")
+  expect(screen.getByRole("radio", { name: "YoY growth" })).toBeChecked()
   expectPreview("0", 0)
-  await user.click(screen.getByRole("radio", { name: "Gap to forecast" }))
+  await user.keyboard("{ArrowRight}")
+  expect(screen.getByRole("radio", { name: "Gap to forecast" })).toBeChecked()
   expectPreview("-50000", 1)
   await user.click(screen.getByRole("radio", { name: "Forecast attainment" }))
   expectPreview("95", 1)

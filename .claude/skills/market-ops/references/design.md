@@ -26,15 +26,16 @@ examples out of product code.
 
 Compose existing pieces first. Extend a shared primitive only when its behavior belongs to all callers.
 
-| Module                                                      | Use                                                                                                                                             |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Desk frame](../../../../components/desk/frame.tsx)         | `Frame` for titled sections and tools, `Spark` for trends, `StatusMark` for status, `Delta` for signed changes and `BrandMark` for the product. |
-| [NativeSelect](../../../../components/ui/native-select.tsx) | Native choices with `NativeSelectOption` and `NativeSelectOptGroup`. Pair each control with its label.                                          |
-| [Toggle](../../../../components/ui/toggle.tsx)              | Segmented choices with roving keyboard focus. [IconSwap](../../../../components/ui/icon-swap.tsx) switches two views with `aria-pressed`.       |
-| [GlideList](../../../../components/ui/glide-list.tsx)       | Style table rows or `data-glide-item` entries. Mark the selected entry with `data-selected` and expose its semantic state.                      |
-| [Tooltips](../../../../components/ui/tooltip.tsx)           | Mount once. Use `data-tip` and optional `data-tip-key` for delayed labels, [Kbd](../../../../components/ui/kbd.tsx) for shortcuts.              |
-| [Thinking](../../../../components/ui/thinking.tsx)          | Announce a pending answer while the streaming turn has no text.                                                                                 |
+| Module                                                      | Use                                                                                                                                       |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| [Desk frame](../../../../components/desk/frame.tsx)         | `Frame` for titled sections and tools, `StatusMark` for status, and `Delta` for signed changes.                                           |
+| [NativeSelect](../../../../components/ui/native-select.tsx) | Native choices with `NativeSelectOption` and `NativeSelectOptGroup`. Pair each control with its label.                                    |
+| [Toggle](../../../../components/ui/toggle.tsx)              | Segmented choices with roving keyboard focus. [IconSwap](../../../../components/ui/icon-swap.tsx) switches two views with `aria-pressed`. |
+| [GlideList](../../../../components/ui/glide-list.tsx)       | Style table rows or `data-glide-item` entries. Mark the selected entry with `data-selected` and expose its semantic state.                |
+| [Tooltips](../../../../components/ui/tooltip.tsx)           | Mount once. Use `data-tip` and optional `data-tip-key` for delayed labels, [Kbd](../../../../components/ui/kbd.tsx) for shortcuts.        |
+| [Spark](../../../../components/desk/spark-chart.tsx)        | Render trends on the server with an accessible summary of the selected month and range.                                                   |
 
+The [navigation rail](../../../../components/desk/navigation.tsx) owns the product mark.
 Import icons through [icons.ts](../../../../components/ui/icons.ts). Add individual Reicon exports from
 `reicon-react/icons/<Name>` and reuse each glyph consistently. Use 16px icons or 14px in dense rows.
 Hide decorative icons with `aria-hidden`. Supply icon-only controls with accessible names independent of tooltips.

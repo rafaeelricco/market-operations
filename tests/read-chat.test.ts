@@ -1,9 +1,9 @@
 import { setImmediate } from "node:timers/promises"
 import { describe, expect, test, vi } from "vitest"
-import { failure } from "@lib/error"
+import { failure } from "@lib/failure"
 import { readChat } from "@api/read-chat"
 import { POST } from "@/app/api/chat/route"
-import type { ChatEvent } from "@api/chat"
+import type { ChatEvent, DoneEvent } from "@api/chat-contract"
 
 const route: typeof fetch = async (_input, init) => POST(new Request("http://localhost/api/chat", init))
 
@@ -18,10 +18,11 @@ const bodyOf = (chunks: Uint8Array[]) =>
 const encode = (text: string) => new TextEncoder().encode(text)
 const frame = (event: ChatEvent) => `data: ${JSON.stringify(event)}\n\n`
 
-const read = (question: string, post: typeof fetch) => {
+const read = (question: string, post: typeof fetch): { events: ChatEvent[]; outcome: Promise<void> } => {
   const events: ChatEvent[] = []
-  const outcome = readChat(question, post, (event) => events.push(event)).promise((reason) => reason)
-  return { events, outcome }
+  const { promise, reject, resolve } = Promise.withResolvers<void>()
+  readChat(question, post, (event) => events.push(event)).fork(reject, resolve)
+  return { events, outcome: promise }
 }
 
 describe("readChat", () => {
@@ -74,7 +75,7 @@ describe("readChat", () => {
 
   test("joins a frame split across chunks, even inside a character", async () => {
     const token: ChatEvent = { type: "token", value: "Germany’s " }
-    const done: ChatEvent = {
+    const done: DoneEvent = {
       type: "done",
       kind: "abstain",
       citations: [],

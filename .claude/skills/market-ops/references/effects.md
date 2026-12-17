@@ -18,7 +18,7 @@ typed event. Dispatch first so even an immediate reply follows its start. Keep r
 workflows where the decision itself selects work, return `(next state, effects)` and let the owner run those
 descriptions. A straight-line event handler needs no additional framework.
 
-[`useCopilot`](../../../../components/desk/use-copilot.ts) owns the [chat](stream.md) run. The run id distinguishes
+[`useCopilot`](../../../../components/desk/copilot/use-copilot.ts) owns the [chat](stream.md) run. The run id distinguishes
 two identical questions.
 
 | Event                       | Owner's work                                    | Pure transition                               |
@@ -50,7 +50,7 @@ Separate these guarantees when reviewing a [save](forms.md).
 | Transient failure           | Retry `unavailable` with the failed rule and its original id. For chat use `canRetry` and start a new run.                                                     |
 | Repeating a completed write | A stable id only protects a replay if the write owner recognizes it and applies the effect once. Check the actual guarantee before enabling automatic retries. |
 
-[`useAlertSave`](../../../../components/desk/use-alert-save.ts) reserves the attempt synchronously and checks
+[`useAlertSave`](../../../../components/desk/alerts/use-alert-save.ts) reserves the attempt synchronously and checks
 it before dispatching success and calling `onSaved`. A retry starts a new attempt for the same rule id.
 Closing the sheet cancels the active save and prevents late validation from starting another one.
 `visibleRules` only controls display.

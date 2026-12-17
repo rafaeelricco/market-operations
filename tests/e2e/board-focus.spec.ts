@@ -1,17 +1,36 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test } from "@playwright/test"
+import { delayBoard } from "./delay-board"
 
-async function delayBoard(page: Page) {
-  const held = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  await page.route("**/*", async (route) => {
-    if (route.request().headers().rsc !== "1") return route.continue()
-    const response = await route.fetch()
-    held.resolve()
-    await release.promise
-    await route.fulfill({ response })
-  })
-  return { held: held.promise, release: release.resolve }
-}
+test("jumping to Comparisons waits for the Analyst board and focuses its heading", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/")
+  await page.getByRole("button", { name: "Comparisons" }).press("Enter")
+  await expect(page.getByRole("heading", { name: "Market comparison" })).toBeFocused()
+})
+
+test("a superseded Comparisons jump cannot steal focus on a later mode change", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/")
+  const analyst = page.getByRole("button", { name: "Analyst", exact: true })
+  const executive = page.getByRole("button", { name: "Executive", exact: true })
+  const board = await delayBoard(page)
+  try {
+    await page.getByRole("button", { name: "Comparisons" }).press("Enter")
+    await board.held
+    await expect(analyst).toHaveAttribute("aria-pressed", "true")
+    await executive.press("Enter")
+    await expect(executive).toHaveAttribute("aria-pressed", "true")
+  } finally {
+    board.release()
+  }
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false")
+  await expect(page.getByRole("heading", { name: "Market comparison" })).toBeHidden()
+  await analyst.press("Enter")
+  await expect(page.getByRole("heading", { name: "Market comparison" })).toBeVisible()
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false")
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await expect(analyst).toBeFocused()
+})
 
 test("the second phone citation waits for its figures before focusing the heading", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 })

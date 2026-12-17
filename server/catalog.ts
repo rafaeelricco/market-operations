@@ -3,10 +3,10 @@ The server catalog indexes market, region and product metadata without exposing 
 Every expected id occurs once. Snapshot shares stay on the server, separate from client metadata.
 */
 
-export { catalogFrom, catalog, marketsOf, regionsOf, productsOf, snapshotShare }
+export { catalogFrom, catalog, snapshotShare }
 
 import "server-only"
-import type { Catalog, Market, Product, Region } from "@domain/catalog"
+import type { Catalog, Market } from "@domain/catalog"
 import data from "@/data.json"
 import { MARKET_IDS, PRODUCT_IDS, REGION_IDS, expectId, isMarketId, isPeriod, isProductId, isRegionId, isStatus, type MarketId } from "@domain/ids"
 
@@ -76,9 +76,5 @@ function assertComplete<Id extends string, Value>(name: string, ids: readonly Id
 }
 
 const { catalog, shares } = catalogFrom(data)
-
-const marketsOf = (c: Catalog): Market[] => MARKET_IDS.map((id) => c.markets[id])
-const regionsOf = (c: Catalog): Region[] => REGION_IDS.map((id) => c.regions[id])
-const productsOf = (c: Catalog): Product[] => PRODUCT_IDS.map((id) => c.products[id])
 
 const snapshotShare = (id: MarketId): number => shares[id]

@@ -1,23 +1,112 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { NuqsTestingAdapter, type UrlUpdateEvent } from "nuqs/adapters/testing"
-import { afterEach, expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import { ViewProvider, useView } from "@desk/use-view"
 import { catalog } from "@server/catalog"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  history.replaceState(null, "", "/")
+})
 
-function setup(searchParams = "?region=eu&period=2025-06&from=2025-06") {
+function setup(searchParams = "?region=eu&period=2025-06&from=2025-06", onWrite?: (change: UrlUpdateEvent) => void) {
   const changes: UrlUpdateEvent[] = []
-  const { result } = renderHook(useView, {
+  function record(change: UrlUpdateEvent) {
+    changes.push(change)
+    onWrite?.(change)
+  }
+  const { result, unmount } = renderHook(useView, {
     wrapper: ({ children }) => (
-      <NuqsTestingAdapter hasMemory searchParams={searchParams} onUrlUpdate={(change) => changes.push(change)}>
+      <NuqsTestingAdapter hasMemory searchParams={searchParams} onUrlUpdate={record}>
         <ViewProvider markets={catalog.markets}>{children}</ViewProvider>
       </NuqsTestingAdapter>
     ),
   })
-  return { result, changes }
+  return { result, changes, unmount }
 }
+
+function denyHistoryWrite(): never {
+  throw new DOMException("History write limit reached", "SecurityError")
+}
+
+test("a blocked mirror still lets nuqs write the filter", async () => {
+  const { result, changes } = setup("")
+  const mirror = vi.spyOn(history, "replaceState").mockImplementationOnce(denyHistoryWrite)
+  act(() => result.current.update({ search: "Germany" }))
+  expect(mirror).toHaveBeenCalledOnce()
+  await waitFor(() => expect(changes).toHaveLength(1))
+  expect(changes[0]?.searchParams.get("search")).toBe("Germany")
+})
+
+test("a blocked origin write does not prevent leaving a record", async () => {
+  history.replaceState({ evidenceOrigin: "?region=eu" }, "", "/?evidence=true&market=de")
+  const { result, changes } = setup(location.search)
+  history.replaceState(null, "")
+  const write = vi.spyOn(history, "replaceState").mockImplementation(denyHistoryWrite)
+  act(() => result.current.update({ evidence: false }))
+  expect(write).toHaveBeenCalled()
+  await waitFor(() => expect(changes).toHaveLength(1))
+  expect(changes[0]?.searchParams.has("evidence")).toBe(false)
+})
+
+test("a rejected URL update leaves the origin untouched and a later edit can succeed", async () => {
+  history.replaceState({ evidenceOrigin: "?region=eu" }, "", "/?evidence=true&market=de")
+  const log = vi.spyOn(console, "error").mockImplementation(() => {})
+  const failOnce = vi.fn().mockImplementationOnce(denyHistoryWrite)
+  const { result, changes } = setup(location.search, failOnce)
+  act(() => result.current.update({ search: "G" }))
+  await waitFor(() => expect(log).toHaveBeenCalledOnce())
+  expect(history.state.evidenceOrigin).toBe("?region=eu")
+  act(() => result.current.update({ search: "Germany" }))
+  await waitFor(() => expect(changes).toHaveLength(2))
+  expect(changes[1]?.searchParams.get("search")).toBe("Germany")
+  expect(log).toHaveBeenCalledOnce()
+})
+
+test("a late write cannot restore the previous origin over a different record", async () => {
+  history.replaceState({ evidenceOrigin: "?region=eu" }, "", "/?evidence=true&market=de")
+  const { result, changes } = setup(location.search, () => {
+    history.replaceState({ evidenceOrigin: "?region=latam" }, "", "/?evidence=true&market=br")
+  })
+  act(() => result.current.update({ search: "Germany" }))
+  await waitFor(() => expect(changes).toHaveLength(1))
+  expect(history.state.evidenceOrigin).toBe("?region=latam")
+})
+
+test("a completed shallow write restores the missing origin for its own record", async () => {
+  history.replaceState({ evidenceOrigin: "?region=eu" }, "", "/?evidence=true&market=de")
+  const { result, changes } = setup(location.search, () => history.replaceState(null, ""))
+  act(() => result.current.update({ search: "Germany" }))
+  await waitFor(() => expect(changes).toHaveLength(1))
+  expect(history.state?.evidenceOrigin).toBe("?region=eu")
+})
+
+test("a late shallow write cannot restore an origin after unmount", async () => {
+  history.replaceState({ evidenceOrigin: "?region=eu" }, "", "/?evidence=true&market=de")
+  const { result, changes, unmount } = setup(location.search, () => history.replaceState(null, ""))
+  act(() => result.current.update({ search: "Germany" }))
+  unmount()
+  await waitFor(() => expect(changes).toHaveLength(1))
+  expect(history.state).toBeNull()
+})
+
+test("a batch that opens another record never writes the old origin to the new entry", async () => {
+  history.replaceState({ evidenceOrigin: "?region=eu" }, "", "/?evidence=true&market=de")
+  const writes = vi.spyOn(history, "replaceState")
+  const { result } = setup(location.search, ({ queryString }) => {
+    history.replaceState(null, "", queryString)
+    writes.mockClear()
+  })
+  act(() => {
+    result.current.update({ search: "G" })
+    result.current.update({ evidence: false, place: { type: "market", id: "br" } })
+    result.current.update({ evidence: true, place: { type: "market", id: "us" } })
+  })
+  await waitFor(() => expect(history.state?.evidenceOrigin).toBe("?market=br&search=G"))
+  expect(writes).toHaveBeenCalledOnce()
+})
 
 test("table and Attention filters in one event use the latest preferences in one shallow replacement", async () => {
   const { result, changes } = setup()

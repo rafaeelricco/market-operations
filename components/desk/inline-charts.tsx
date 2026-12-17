@@ -1,6 +1,7 @@
 /*
 ECharts draws one horizontal bar chart per group. Each row displays a slice of that SVG.
-Stable keys keep the slices paired with their controls when a table is sorted or filtered.
+Market rows carry their slices and trends through filtering and sorting. The raw series stays on the server.
+If drawing fails, the figures and trend summaries remain available.
 */
 
 export { attentionStrip, Markets, Products, ProductBridge }
@@ -10,11 +11,13 @@ import type { ReactElement } from "react"
 import { renderPlot } from "@desk/echarts"
 import { Frame } from "@desk/frame"
 import { MarketsFrame } from "@desk/markets"
+import type { ChartRows } from "@desk/market-rows"
 import { Spark } from "@desk/spark-chart"
 import { BridgeFrame } from "@desk/evidence"
 import { ProductsFrame } from "@desk/products"
 import { dollars, formatPeriod, toneOf } from "@domain/format"
 import type { Status } from "@domain/ids"
+import { meetsPlan } from "@domain/market-status"
 import type { BridgeModel } from "@server/analysis"
 import type { MarketsModel, ProductsModel } from "@server/overview"
 
@@ -53,25 +56,30 @@ function barRows(id: string, rows: Bar[], height: number, width = 100) {
   return { definitions, bars }
 }
 
+const attainmentWidth = (attainment: number): number => Math.min(1, Math.max(0, (attainment - 85) / 30)) * 100
+
 function Markets({ model, dense = false }: { model: MarketsModel; dense?: boolean }) {
+  const { title, period, selected, sparkSelected } = model
   const { definitions, bars } = barRows(
     "market-attainment",
     model.rows.map((row) => ({
       id: row.id,
-      width: row.fill * 100,
-      color: row.attainment < 100 ? "var(--color-negative)" : "var(--color-ink-2)",
+      width: attainmentWidth(row.attainment),
+      color: meetsPlan(row.attainment) ? "var(--color-ink-2)" : "var(--color-negative)",
     })),
     4,
     36
   )
-  const charts = model.rows.map((row) => {
-    const trend = <Spark label={`${row.name} revenue`} values={row.spark} format={dollars} period={model.period} selected={model.sparkSelected} width={64} height={22} />
-    return [row.id, { trend, bar: bars[row.id] }] as const
+  const withCharts = <Row extends MarketsModel["rows"][number]>({ spark, ...row }: Row) => ({
+    ...row,
+    trend: <Spark label={`${row.name} revenue`} values={spark} format={dollars} period={period} selected={sparkSelected} width={64} height={22} />,
+    bar: bars[row.id] ?? null,
   })
+  const table: ChartRows = model.snapshot ? { snapshot: true, rows: model.rows.map(withCharts) } : { snapshot: false, rows: model.rows.map(withCharts) }
   return (
     <>
       {definitions}
-      <MarketsFrame model={model} dense={dense} charts={Object.fromEntries(charts)} />
+      <MarketsFrame model={{ title, period, selected, ...table }} dense={dense} />
     </>
   )
 }

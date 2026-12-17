@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import * as echarts from "echarts/core"
 import { NuqsTestingAdapter } from "nuqs/adapters/testing"
 import { afterEach, expect, test, vi } from "vitest"
-import { Radar } from "@desk/radar-chart"
+import { Radar } from "@desk/radar/radar-chart"
 import { ViewProvider } from "@desk/use-view"
 import { radarModel } from "@server/analysis"
 import { catalog } from "@server/catalog"
@@ -53,6 +53,10 @@ test("a renderer failure releases the chart and leaves all three markets availab
   renderComparison()
   expect(chart.isDisposed()).toBe(true)
   expect(screen.getAllByRole("combobox")).toHaveLength(3)
-  expect(screen.getAllByRole("cell")).toHaveLength(15)
+  const first = within(screen.getByRole("combobox", { name: "First market" }))
+  expect(first.getAllByRole("option")).toHaveLength(11)
+  expect(first.queryByRole("option", { name: /China|United Kingdom/ })).toBeNull()
+  const table = screen.getByRole("table", { name: /Values and ranks among 13 markets/ })
+  expect(within(table).getAllByRole("cell")).toHaveLength(15)
   expect(screen.queryByRole("grid")).toBeNull()
 })

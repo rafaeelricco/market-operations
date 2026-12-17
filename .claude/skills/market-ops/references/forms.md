@@ -1,8 +1,8 @@
 # Forms
 
-[AlertSheet](../../../../components/desk/alerts.tsx) owns the fields and dialog. [useAlertSave](../../../../components/desk/use-alert-save.ts) owns each save.
+[AlertSheet](../../../../components/desk/alerts/alert-sheet.tsx) owns the fields and dialog. [useAlertSave](../../../../components/desk/alerts/use-alert-save.ts) owns each save.
 [domain/alerts.ts](../../../../domain/alerts.ts) owns validation, matching, duplicate detection, and transitions.
-[save-alert.ts](../../../../components/desk/save-alert.ts) simulates the cancellable save. [Desk](../../../../components/desk/desk.tsx) owns saved rules in memory and receives `onSaved(rule)` and `onRemoved(id)`. Reloading
+[save-alert.ts](../../../../components/desk/alerts/save-alert.ts) simulates the cancellable save. [Desk](../../../../components/desk/desk.tsx) owns saved rules in memory and receives `onSaved(rule)` and `onRemoved(id)`. Reloading
 clears them. Alerts send no notifications and need no endpoint or browser storage.
 
 ## Schema
@@ -26,8 +26,8 @@ Use the exported `alertDraft` schema and types. Keep each constraint and its mes
 - Use React Hook Form's `useForm<AlertDraftInput, unknown, AlertDraft>` with `zodResolver(alertDraft)`,
   `mode: "onTouched"` and `<form noValidate>`. Seed defaults from the current place when the sheet mounts.
   Preserve edits through rerenders. A new form identity can remount with a key.
-- Derive the preview in render with `useWatch({ control })` and `alertDraft.safeParse(draft)`. On success,
-  `matchingMarkets(preview.data, snapshots)` uses strict above/below comparisons. Equality never triggers.
+- Watch the five named fields with `useWatch` and parse the draft with `alertDraft.safeParse` during render.
+  `matchingMarkets` returns `hits` and the `total` in scope. Strict above/below comparisons exclude equality.
   Distinguish zero matches from an incomplete rule. Announce the preview politely.
 - The [page](../../../../app/page.tsx) supplies `snapshotsAt(LATEST_PERIOD)` across all products, even when the
   dashboard shows an earlier month. Reuse those snapshots for saved rules and the Attention panel.

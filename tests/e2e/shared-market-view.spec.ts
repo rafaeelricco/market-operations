@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { delayBoard } from "./delay-board"
 
 const markets = (page: Page) => page.getByRole("region", { name: "Markets", exact: true })
 const marketFilter = (page: Page) => page.getByRole("searchbox", { name: "Filter markets by name" })
@@ -76,23 +77,14 @@ test("Attention keeps a shared filter across tabs, reload and board history", as
 
 test("filtering Attention while a reporting month loads keeps the new figures and the filter", async ({ page }) => {
   await page.goto("/?mode=analyst&market=de")
-  const held = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  await page.route("**/*", async (route) => {
-    if (route.request().headers().rsc !== "1") return route.continue()
-    const response = await route.fetch()
-    held.resolve()
-    await release.promise
-    await route.fulfill({ response })
-  })
-
+  const board = await delayBoard(page)
   try {
     await page.getByLabel("Reporting month").selectOption("2026-03")
-    await held.promise
+    await board.held
     await page.getByRole("button", { name: "Off track", exact: true }).click()
     await expect(page).toHaveURL(/attention=off_track/)
   } finally {
-    release.resolve()
+    board.release()
   }
   await expect(page.getByRole("region", { name: "Figures", exact: true })).toContainText("$1,211,930")
   await expect(page.getByRole("button", { name: "Off track", exact: true })).toHaveAttribute("aria-pressed", "true")

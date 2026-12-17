@@ -6,18 +6,16 @@ When the body closes without a terminal event, `chatStep` marks the active turn 
 
 export { type Answer, type ChatFailure, type Turn, type ChatState, type ChatInput, EMPTY_CHAT, chatStep, turnsOf, isBusy, failureMessage, canRetry }
 
-import { type Failure as Fail, failure } from "@lib/error"
-import type { ChatEvent } from "@api/chat"
+import { type Failure as Fail, failure } from "@lib/failure"
+import type { DoneEvent } from "@api/chat-contract"
 import type { ReadFailure } from "@api/read-chat"
 import type { Evidence } from "@domain/citations"
-
-type Done = Extract<ChatEvent, { type: "done" }>
 
 type Answer =
   | {
       kind: "normal" | "low_confidence"
       evidence: Evidence[]
-      confidence: Done["confidence"]
+      confidence: DoneEvent["confidence"]
     }
   | { kind: "abstain" }
 

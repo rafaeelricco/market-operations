@@ -31,7 +31,7 @@ on port 3100. Use `make install-browser` if Chromium is missing. When a dev serv
 - [Vitest](../../../../vitest.config.ts) discovers tests under `tests/`. Test pure decisions with plain values
   and pass time, ids and dependencies explicitly. Exercise the effect separately with a controllable result.
   Test failure, cancellation, replacement and unmount where applicable.
-- For the [route](../../../../tests/chat.test.ts), call `POST` with a real `Request` and read the body.
+- For the [route](../../../../tests/chat-route.test.ts), call `POST` with a real `Request` and read the body.
   For the [reader](../../../../tests/read-chat.test.ts), inject the POST adapter or a body split across chunks.
 - For components, use Testing Library with `// @vitest-environment jsdom` first, `userEvent` and queries by
   role and accessible name. Use `NuqsTestingAdapter` with `searchParams` and `onUrlUpdate` for URL controls.

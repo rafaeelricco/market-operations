@@ -1,17 +1,19 @@
 /*
 Prepared answers must cite the dates and subjects in the question.
 Numeric dates use US month-first order or ISO year-first order. Only the risk answer covers a partial quarter.
+Impossible dates leave a question unsupported. Projections and valid dates outside the data take priority.
 The latest cited month is the answer period. Earlier months supply comparison baselines.
 */
 
 export { normalizeQuestion, scopeOf, coversScope }
 
-import type { Citation } from "@domain/citations"
+import type { Citation } from "@api/chat-contract"
+import { marketsOf, regionsOf, productsOf } from "@domain/catalog"
 import { LATEST_PERIOD, PERIODS, previousPeriod, type Period } from "@domain/ids"
-import { catalog, marketsOf, productsOf, regionsOf } from "@server/catalog"
+import { catalog } from "@server/catalog"
 
 type DateRange = { months: Period[]; unit: "month" | "quarter" | "half" | "year" }
-type Scope = { phrase: string; dates: DateRange[] }
+type Scope = { type: "scope"; phrase: string; dates: DateRange[] }
 
 const normalizeQuestion = (question: string): string =>
   question
@@ -28,9 +30,10 @@ const normalizeQuestion = (question: string): string =>
 const projection =
   /\b(?:will|next fiscal year|year[ -]end|end of (?:the |this )?year|in (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:days?|weeks?|months?|quarters?|years?))\b/
 
-function scopeOf(question: string): Scope | null {
+function scopeOf(question: string): Scope | { type: "outside" } | { type: "malformed" } {
   const dates = datesIn(question)
-  if (projection.test(question) || dates.some(({ months }) => months.length === 0)) return null
+  if (projection.test(question) || dates.some((range) => range?.months.length === 0)) return { type: "outside" }
+  if (!dates.every((range) => range !== null)) return { type: "malformed" }
 
   const phrase = question
     .replace(datePhrase, " ")
@@ -39,7 +42,7 @@ function scopeOf(question: string): Scope | null {
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^(?:give me a|tell us about|may i see) /, "")
-  return { phrase, dates }
+  return { type: "scope", phrase, dates }
 }
 
 function coversScope({ phrase, dates }: Scope, citations: readonly Citation[], quarterToDate: boolean): boolean {
@@ -81,10 +84,11 @@ function labelsFor(period: Period): string[] {
 const calendar = PERIODS.map((period) => ({ period, year: period.slice(0, 4), labels: labelsFor(period) }))
 const labels = [...new Set(calendar.flatMap((month) => month.labels))]
 const names = labels.filter((label) => /^\D/.test(label)).join("|")
+const dateLabel = `\\d{1,2}|${names}`
 const year = "(?:19|20|21)\\d{2}"
-const day = "(?:[ /-](?:0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)?)?"
-const monthFirst = `(${labels.join("|")})\\.?${day}(?: of)?[,/ -]+(${year})`
-const yearFirst = `(${year})(?:[/ -]+(${labels.join("|")})${day})?`
+const optionalDay = "(?:[ /-](\\d{1,2})(?:st|nd|rd|th)?)?"
+const monthFirst = `(${dateLabel})\\.?${optionalDay}(?: of)?[,/ -]+(${year})`
+const yearFirst = `(${year})(?:[/ -]+(${dateLabel})${optionalDay})?`
 const standalone = `(?!may\\s+(?:i|we|you)\\b)(${names})`
 const date = new RegExp(`\\b(?:${monthFirst}|${yearFirst}|${standalone})\\b`, "g")
 
@@ -97,11 +101,21 @@ function unitOf(label: string | undefined): DateRange["unit"] {
   return "month"
 }
 
-function datesIn(question: string): DateRange[] {
-  return Array.from(question.matchAll(date), ([, before, last, first, after, bare]) => {
-    const year = first ?? last
-    const label = before ?? after ?? bare
-    const months = calendar.filter((month) => (!year || year === month.year) && (!label || month.labels.includes(label))).map((month) => month.period)
-    return { months, unit: unitOf(label) }
+function isCalendarDay(year: string, period: Period, day: number): boolean {
+  const lastDay = new Date(Date.UTC(Number(year), Number(period.slice(5)), 0)).getUTCDate()
+  return day >= 1 && day <= lastDay
+}
+
+function datesIn(question: string): (DateRange | null)[] {
+  return Array.from(question.matchAll(date), ([, usLabel, usDay, usYear, isoYear, isoLabel, isoDay, bare]) => {
+    const year = usYear ?? isoYear
+    const label = usLabel ?? isoLabel ?? bare
+    const day = usDay ?? isoDay
+    const unit = unitOf(label)
+    const candidates = calendar.filter((month) => !label || month.labels.includes(label))
+    if (!candidates[0]) return null
+    if (day && (!year || unit !== "month" || !isCalendarDay(year, candidates[0].period, Number(day)))) return null
+    const months = candidates.filter((month) => !year || year === month.year).map((month) => month.period)
+    return { months, unit }
   })
 }

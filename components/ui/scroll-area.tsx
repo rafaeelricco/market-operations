@@ -1,13 +1,17 @@
+/*
+The Desk scroll area keeps keyboard focus visible in tables with a pinned first column.
+`revealColumn` scrolls only the table viewport so the board keeps its position.
+*/
+
 "use client"
 
-export { ScrollArea, ScrollBar, revealColumn }
+export { ScrollArea, revealColumn }
 
 import { ScrollArea as Base } from "@base-ui/react/scroll-area"
 import type { ComponentProps, ReactNode } from "react"
 import { cn } from "@ui/utils"
 
-// Only move this viewport. A table can sit far below the visible part of the board.
-function revealColumn(viewport: HTMLElement, cell: HTMLElement, inset = 4) {
+function revealColumn(viewport: HTMLElement, cell: HTMLElement, inset = 4): void {
   const pinned = cell.closest("tr")?.cells[0]
   if (!pinned || pinned.contains(cell) || viewport.scrollWidth <= viewport.clientWidth) return
   const bounds = viewport.getBoundingClientRect()

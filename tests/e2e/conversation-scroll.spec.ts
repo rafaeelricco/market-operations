@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
-import type { ChatEvent } from "@api/chat"
+import type { ChatEvent } from "@api/chat-contract"
 
 const done: ChatEvent = {
   type: "done",

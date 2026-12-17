@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import data from "@/data.json"
-import { attentionMarketsOf } from "@domain/catalog"
-import { catalog, catalogFrom, marketsOf } from "@server/catalog"
+import { attentionMarketsOf, marketsOf, productsOf, regionsOf } from "@domain/catalog"
+import { catalog, catalogFrom } from "@server/catalog"
 import { snapshotsAt } from "@server/metrics"
 import { LATEST_PERIOD, MARKET_IDS, PERIODS, PRODUCT_IDS, REGION_IDS } from "@domain/ids"
 
@@ -11,6 +11,17 @@ test("the literal id lists match data.json in order", () => {
   expect(PRODUCT_IDS).toEqual(data.products.map((p) => p.id))
   expect(PERIODS).toEqual(data.meta.periods)
   expect(LATEST_PERIOD).toBe(data.meta.latestPeriod)
+})
+
+test("ordered catalog lists match the dataset even when the indexes were built in reverse", () => {
+  const { catalog } = catalogFrom({
+    markets: data.markets.toReversed(),
+    regions: data.regions.toReversed(),
+    products: data.products.toReversed(),
+  })
+  expect(marketsOf(catalog).map(({ id }) => id)).toEqual(data.markets.map(({ id }) => id))
+  expect(regionsOf(catalog)).toEqual(data.regions)
+  expect(productsOf(catalog)).toEqual(data.products)
 })
 
 test("the catalog rejects missing and duplicate markets", () => {

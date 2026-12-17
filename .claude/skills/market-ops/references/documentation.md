@@ -51,7 +51,7 @@ visible in the imports and exports. Describe stages and outcomes instead of indi
 
 ## Example
 
-The [copilot hook](../../../../components/desk/use-copilot.ts) exposes a type and a value. Its header explains
+The [copilot hook](../../../../components/desk/copilot/use-copilot.ts) exposes a type and a value. Its header explains
 what happens to work that outlives an action.
 
 ```ts
@@ -61,7 +61,7 @@ The copilot conversation and its active reader.
 Each question gets a fresh run id, even when the user repeats the same question.
 
     ask
-        |-- 1. halt        cancel the previous read
+        |-- 1. cancelActiveRead
         |-- 2. dispatch    append the new turn
         +--> 3. readChat   deliver events for this run
 

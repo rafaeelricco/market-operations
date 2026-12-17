@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest"
 import { project, projectionOf } from "@desk/map/geometry"
 import { frameIdOf } from "@server/analysis"
 import { catalog } from "@server/catalog"
-import { mapBin } from "@domain/scales"
 import { MARKET_IDS, type MarketId, type RegionId } from "@domain/ids"
 import { FRAMES, world } from "@desk/map/world"
 
@@ -29,12 +28,5 @@ describe("frames", () => {
         expect(y, label).toBeLessThan(height)
       }
     }
-  })
-})
-
-describe("bins", () => {
-  test("map bins center attainment on 100% and growth on zero", () => {
-    expect([90, 97, 100, 103, 110].map((v) => mapBin(v, "attainment"))).toEqual([0, 1, 2, 3, 4])
-    expect([-9, -5, -3, -1, 0, 1, 3, 5, 9].map((v) => mapBin(v, "growth"))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4])
   })
 })

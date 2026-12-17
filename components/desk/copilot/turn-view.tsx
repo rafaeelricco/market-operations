@@ -16,7 +16,6 @@ import { LATEST_PERIOD, PERIODS } from "@domain/ids"
 import { type Scope, type View, sameScope } from "@domain/view"
 import { GlideList } from "@ui/glide-list"
 import { AlertTriangle, Check, Copy, Database, InfoCircle, Refresh } from "@ui/icons"
-import { Thinking } from "@ui/thinking"
 import { useCopy } from "@ui/use-copy"
 import { cn } from "@ui/utils"
 
@@ -44,7 +43,7 @@ function Reply({ turn, catalog, view, retry, onInspect }: { turn: Turn; catalog:
     case "streaming":
       return (
         <>
-          <ReplyHead>{turn.text === "" && <Thinking className="ml-auto" />}</ReplyHead>
+          <ReplyHead>{turn.text === "" && <span className="ml-auto animate-pulse whitespace-nowrap text-muted motion-reduce:animate-none">Reading sales records…</span>}</ReplyHead>
           {turn.text !== "" && <PlainText text={turn.text} mode="streaming" />}
         </>
       )
