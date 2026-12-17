@@ -14,6 +14,7 @@ type Money = (value: number, signed?: boolean) => string
 
 const LOCALE = "en-US"
 const CURRENCY = "USD"
+const CURRENCY_SYMBOL = "$"
 
 const monthShort = new Intl.DateTimeFormat(LOCALE, {
   month: "short",
@@ -40,7 +41,6 @@ const money = new Intl.NumberFormat(LOCALE, {
   currency: CURRENCY,
   maximumFractionDigits: 0,
 })
-const CURRENCY_SYMBOL = money.formatToParts(0).find((part) => part.type === "currency")?.value ?? CURRENCY
 const whole = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 })
 const oneDecimal = new Intl.NumberFormat(LOCALE, {
   minimumFractionDigits: 1,

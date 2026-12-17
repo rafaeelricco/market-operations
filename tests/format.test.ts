@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { compact, count, dollars, formatPeriod, formatPeriodLong, percent, points } from "@domain/format"
+import { CURRENCY_SYMBOL, compact, count, dollars, formatPeriod, formatPeriodLong, percent, points } from "@domain/format"
 
 test("reporting months have short and long labels", () => {
   expect(formatPeriod("2026-03")).toBe("Mar 2026")
@@ -10,6 +10,11 @@ test("dollars use a true minus and an optional plus", () => {
   expect(dollars(22_850_419)).toBe("$22,850,419")
   expect(dollars(-102_095)).toBe("−$102,095")
   expect(dollars(101_971, true)).toBe("+$101,971")
+})
+
+test("exact and compact amounts share the currency symbol", () => {
+  expect(dollars(1)).toBe(`${CURRENCY_SYMBOL}1`)
+  expect(compact(1)).toBe(`${CURRENCY_SYMBOL}1`)
 })
 
 test("compact dollars distinguish millions from thousands", () => {

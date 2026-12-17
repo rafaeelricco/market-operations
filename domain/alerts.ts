@@ -42,7 +42,7 @@ type Measure = (typeof MEASURE_IDS)[number]
 
 type MeasureSpec = {
   label: string
-  unit: string
+  unit: "%" | typeof CURRENCY_SYMBOL
   min: number
   max: number
   start: number
