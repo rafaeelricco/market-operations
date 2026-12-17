@@ -15,7 +15,7 @@ An unavailable save withdraws the pending row. Retry reuses the failed rule. Unm
 export { AlertSheet }
 
 import { ScrollArea } from "@ui/scroll-area"
-import { useId, type ReactNode } from "react"
+import { useId, type ChangeEvent, type ReactNode } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AlertTriangle, BellRing, Check, Refresh, X } from "@ui/icons"
@@ -127,6 +127,7 @@ function AlertSheet({
     handleSubmit,
     setValue,
     setError,
+    clearErrors,
     setFocus,
     formState: { errors },
   } = useForm<AlertDraftInput, unknown, AlertDraft>({
@@ -143,9 +144,16 @@ function AlertSheet({
 
   const draft = useWatch({ control })
   const preview = alertDraft.safeParse(draft)
-  const measure = draft.measure ?? "attainment"
+  const { scope, measure = "attainment", direction } = draft
   const spec = MEASURES[measure]
   const busy = submit.status === "submitting"
+
+  const measureField = register("measure", {
+    onChange(event: ChangeEvent<HTMLInputElement>) {
+      const selected = MEASURE_IDS.find((id) => id === event.target.value)
+      if (selected) setValue("threshold", String(MEASURES[selected].start), { shouldValidate: true })
+    },
+  })
 
   function save(parsed: AlertDraft) {
     if (busy) return
@@ -163,6 +171,11 @@ function AlertSheet({
     startAlertSave({ ...parsed, id: crypto.randomUUID() })
   }
 
+  function retry(rule: AlertRule) {
+    if (errors.scope?.type === "duplicate") clearErrors("scope")
+    startAlertSave(rule)
+  }
+
   function removeAlert(id: string) {
     dismissSavedNotice(id)
     onRemoved(id)
@@ -171,7 +184,8 @@ function AlertSheet({
 
   const rules = visibleRules(saved, submit)
   const errorId = (field: string) => `${id}-${field}-error`
-  const scopeError = errors.scope?.message
+  const duplicate = scope && direction && isDuplicate(saved, { scope, measure, direction })
+  const scopeError = errors.scope?.type === "duplicate" && !duplicate ? undefined : errors.scope?.message
   const thresholdError = errors.threshold?.message
   const titleId = `${id}-title`
 
@@ -248,7 +262,7 @@ function AlertSheet({
               <p className="flex-1">
                 {alertSaveMessage(submit.failure)} “{describeRule(submit.rule, catalog)}” was removed from your alerts.
               </p>
-              <button type="button" onClick={() => startAlertSave(submit.rule)} className={textButtonClass}>
+              <button type="button" onClick={() => retry(submit.rule)} className={textButtonClass}>
                 <Refresh size={14} aria-hidden="true" />
                 Retry
               </button>
@@ -305,16 +319,7 @@ function AlertSheet({
                 <div className="flex flex-wrap gap-2">
                   {MEASURE_IDS.map((m) => (
                     <Choice key={m}>
-                      <input
-                        type="radio"
-                        value={m}
-                        {...register("measure", {
-                          onChange: () =>
-                            setValue("threshold", String(MEASURES[m].start), {
-                              shouldValidate: true,
-                            }),
-                        })}
-                      />
+                      <input type="radio" value={m} {...measureField} />
                       {MEASURES[m].label}
                     </Choice>
                   ))}
@@ -409,7 +414,7 @@ function Preview({ rule, snapshots }: { rule: AlertDraft; snapshots: readonly Ma
     <>
       <p>
         <strong className="font-display text-[15px] leading-none font-semibold text-ink">{hits.length}</strong> of {total} {plural(total, "market", "markets")} would trigger in{" "}
-        {formatPeriodLong(LATEST_PERIOD)}
+        {formatPeriodLong(LATEST_PERIOD)} across all products
       </p>
       {hits.length > 0 && (
         <ul aria-label="Markets that would trigger" className="mt-2.5 flex flex-wrap gap-2">
