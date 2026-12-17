@@ -120,10 +120,16 @@ describe("heatmapModel", () => {
 })
 
 describe("radarModel", () => {
-  const markets = MARKET_IDS.map((id) => radarModel({ ...portfolio, place: { type: "market", id } }).primary)
+  const snapshotModel = (view: View) => {
+    const model = radarModel(view)
+    if (!model.snapshot) throw new Error("Expected the latest all-product snapshot")
+    return model
+  }
+  const markets = MARKET_IDS.map((id) => snapshotModel({ ...portfolio, place: { type: "market", id } }).primary)
 
   test("ranks every market within 1..13 on every axis", () => {
-    const model = radarModel(portfolio)
+    const model = snapshotModel(portfolio)
+    expect(model.axes).toEqual(["revenue", "growth", "attainment", "units", "marketShare"])
     expect(markets.map(({ id }) => id)).toEqual(MARKET_IDS)
     for (const axis of model.axes) {
       const scores = markets.map((market) => market.scores[axis])
@@ -137,12 +143,34 @@ describe("radarModel", () => {
     }
   })
 
-  test("portfolio share uses the market's fraction of portfolio revenue", () => {
-    const model = radarModel(portfolio)
-    expect(model.primary.id).toBe("de")
-    expect(model.primary.scores.portfolioShare.value).toBeCloseTo((1_676_586 / 22_850_419) * 100, 6)
-    const total = markets.reduce((sum, m) => sum + m.scores.portfolioShare.value, 0)
-    expect(total).toBeCloseTo(100, 6)
+  test("market share is the snapshot figure, ranked among all markets independently of revenue", () => {
+    const shares = Object.fromEntries(markets.map(({ id, scores }) => [id, scores.marketShare]))
+    expect(shares.cn).toEqual({ value: 37.2, rank: 1, reach: 1 })
+    expect(shares.jp).toMatchObject({ value: 26.1, rank: 5 })
+    expect(shares.de).toMatchObject({ value: 8.9, rank: 12 })
+    expect(shares.us).toEqual({ value: 8.8, rank: 13, reach: 0.25 })
+    expect(markets.filter(({ scores }) => scores.marketShare.rank !== scores.revenue.rank).length).toBeGreaterThan(0)
+  })
+
+  test("an earlier month or a product filter drops the market share axis and its scores", () => {
+    const views: View[] = [
+      { ...portfolio, period: "2026-03" },
+      { ...portfolio, product: "veltrix" },
+    ]
+    for (const view of views) {
+      const model = radarModel({ ...view, compare2: "gb" })
+      expect(model.snapshot).toBe(false)
+      expect(model.axes).toEqual(["revenue", "growth", "attainment", "units"])
+      for (const market of [model.primary, model.comparison, model.third]) {
+        expect(Object.keys(market?.scores ?? {})).toEqual(model.axes)
+      }
+    }
+  })
+
+  test("the remaining axes rank the selected month, not the snapshot", () => {
+    const march = radarModel({ ...germany, compare: "jp" })
+    expect(march.period).toBe("2026-03")
+    expect(march.primary.scores.revenue).toMatchObject({ value: 1_211_930, rank: 8 })
   })
 
   test("ties share a rank", () => {
@@ -159,7 +187,7 @@ describe("radarModel", () => {
       third: null,
     })
     expect(radarSelection({ ...defaults, compare: "br", compare2: "mx" }, catalog.markets)).toEqual({ primary: "br", comparison: "mx", third: null })
-    const model = radarModel({
+    const model = snapshotModel({
       ...portfolio,
       place,
       compare: "jp",

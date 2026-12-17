@@ -193,7 +193,7 @@ These recipes describe the Desk prototype. The linked files point to the corresp
 
 ### Analyst comparisons
 
-[RadarFrame](../../../../components/desk/radar/radar-frame.tsx) and [HeatmapFrame](../../../../components/desk/heatmap/heatmap-frame.tsx). The radar compares two or three markets by global rank on revenue, YoY, attainment, units and portfolio share, with #1 at the edge. The heatmap prints signed forecast gaps in percentage points for the selected region’s peers. Arrow keys, Home and End move focus through the grid.
+[RadarFrame](../../../../components/desk/radar/radar-frame.tsx) and [HeatmapFrame](../../../../components/desk/heatmap/heatmap-frame.tsx). The radar compares two or three markets by global rank on revenue, YoY, attainment, units and market share, with #1 at the edge. Market share appears only in the latest all-products snapshot. The heatmap prints signed forecast gaps in percentage points for the selected region’s peers. Arrow keys, Home and End move focus through the grid.
 
 ### Evidence
 

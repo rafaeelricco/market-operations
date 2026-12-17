@@ -9,6 +9,7 @@ Server models for the map, market comparisons and the sales records behind a cit
 
 The bridge explains the change across all products in the selected place.
 The first month has no previous record to compare or bridge from.
+The radar ranks market share only in the latest all-product snapshot.
 */
 
 export {
@@ -17,6 +18,7 @@ export {
   type MapModel,
   type RadarAxis,
   type RadarMarket,
+  type RadarBoard,
   type RadarModel,
   type HeatRow,
   type HeatmapModel,
@@ -35,13 +37,13 @@ export {
 
 import "server-only"
 import { marketsOf, productsOf, regionsOf, scopeNameOf } from "@domain/catalog"
-import { catalog } from "@server/catalog"
+import { catalog, snapshotShare } from "@server/catalog"
 import { dollars } from "@domain/format"
 import { hasSnapshot, marketStatusOf, type MarketStatus } from "@domain/market-status"
 import { heatStep, mapBin, type HeatStep, type MapBin } from "@domain/scales"
 import { previousPeriod, type MarketId, type Period, type ProductId, type RegionId, type Status } from "@domain/ids"
 import { membersOf, metricsOf, productChanges } from "@server/metrics"
-import { PORTFOLIO, radarSelection, windowPeriods, type Metric, type Place, type RadarSelection, type Scope, type View } from "@domain/view"
+import { radarSelection, windowPeriods, type Metric, type Place, type RadarSelection, type Scope, type View } from "@domain/view"
 
 type FrameId = "world" | RegionId
 
@@ -118,61 +120,52 @@ const mapModel = (view: View): MapModel => {
   }
 }
 
-const RADAR_AXES = ["revenue", "growth", "attainment", "units", "portfolioShare"] as const
-type RadarAxis = (typeof RADAR_AXES)[number]
+const SALES_AXES = ["revenue", "growth", "attainment", "units"] as const
+const SNAPSHOT_AXES = [...SALES_AXES, "marketShare"] as const
+type SalesAxis = (typeof SALES_AXES)[number]
+type RadarAxis = (typeof SNAPSHOT_AXES)[number]
 
 type RadarScore = {
   value: number
   rank: number
   reach: number
 }
-type RadarMarket = {
+type RadarMarket<Axis extends RadarAxis = RadarAxis> = {
   id: MarketId
   name: string
-  scores: Record<RadarAxis, RadarScore>
+  scores: Record<Axis, RadarScore>
 }
+type RadarBoard<Axis extends RadarAxis> = RadarSelection<RadarMarket<Axis>> & { axes: readonly Axis[] }
 
-type RadarModel = RadarSelection<RadarMarket> & {
+type RadarModel = {
   period: Period
-  axes: RadarAxis[]
   choices: readonly Pick<RadarMarket, "id" | "name">[]
-}
+} & (({ snapshot: true } & RadarBoard<RadarAxis>) | ({ snapshot: false } & RadarBoard<SalesAxis>))
+
+type AxisRecord<Axis extends RadarAxis> = <T>(valueOf: (axis: Axis) => T) => Record<Axis, T>
 
 const rankOf = (value: number, values: readonly number[]): number => 1 + values.filter((other) => other > value).length
 
 const reachOf = (rank: number, count: number): number => 0.25 + (0.75 * (count - rank)) / Math.max(1, count - 1)
 
-const byAxis = <T>(valueOf: (axis: RadarAxis) => T): Record<RadarAxis, T> => ({
+const bySalesAxis: AxisRecord<SalesAxis> = (valueOf) => ({
   revenue: valueOf("revenue"),
   growth: valueOf("growth"),
   attainment: valueOf("attainment"),
   units: valueOf("units"),
-  portfolioShare: valueOf("portfolioShare"),
 })
 
-const radarModel = (view: View): RadarModel => {
-  const portfolioRevenue = metricsOf({
-    place: PORTFOLIO,
-    product: view.product,
-    period: view.period,
-  }).actual
-  const measures = marketsOf(catalog).map(({ id, name }) => {
-    const { actual, growth, attainment, units } = metricsOf({
-      place: marketPlace(id),
-      product: view.product,
-      period: view.period,
-    })
-    const values: Record<RadarAxis, number> = {
-      revenue: actual,
-      growth,
-      attainment,
-      units,
-      portfolioShare: (actual / portfolioRevenue) * 100,
-    }
-    return { id, name, values }
-  })
+const bySnapshotAxis: AxisRecord<RadarAxis> = (valueOf) => ({ ...bySalesAxis(valueOf), marketShare: valueOf("marketShare") })
+
+const salesValues = (scope: Scope): Record<SalesAxis, number> => {
+  const { actual, growth, attainment, units } = metricsOf(scope)
+  return { revenue: actual, growth, attainment, units }
+}
+
+const radarBoard = <Axis extends RadarAxis>(view: View, axes: readonly Axis[], byAxis: AxisRecord<Axis>, valuesOf: (id: MarketId) => Record<Axis, number>): RadarBoard<Axis> => {
+  const measures = marketsOf(catalog).map(({ id, name }) => ({ id, name, values: valuesOf(id) }))
   const portfolioValues = byAxis((axis) => measures.map((m) => m.values[axis]))
-  const scoredMarket = (id: MarketId): RadarMarket => {
+  const scoredMarket = (id: MarketId): RadarMarket<Axis> => {
     const market = measures.find((market) => market.id === id)
     if (!market) throw new Error(`Missing radar measures for ${id}`)
     const scores = byAxis((axis) => {
@@ -185,13 +178,20 @@ const radarModel = (view: View): RadarModel => {
   }
   const { primary, comparison, third } = radarSelection(view, catalog.markets)
   return {
-    period: view.period,
-    axes: [...RADAR_AXES],
-    choices: measures.map(({ id, name }) => ({ id, name })),
+    axes,
     primary: scoredMarket(primary),
     comparison: scoredMarket(comparison),
     third: third ? scoredMarket(third) : null,
   }
+}
+
+const radarModel = (view: View): RadarModel => {
+  const period = view.period
+  const choices = marketsOf(catalog).map(({ id, name }) => ({ id, name }))
+  const sales = (id: MarketId) => salesValues({ place: marketPlace(id), product: view.product, period })
+  if (!hasSnapshot(view)) return { period, choices, snapshot: false, ...radarBoard(view, SALES_AXES, bySalesAxis, sales) }
+  const snapshot = (id: MarketId) => ({ ...sales(id), marketShare: snapshotShare(id) })
+  return { period, choices, snapshot: true, ...radarBoard(view, SNAPSHOT_AXES, bySnapshotAxis, snapshot) }
 }
 
 type HeatCell = {

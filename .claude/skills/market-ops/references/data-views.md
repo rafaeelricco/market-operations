@@ -26,7 +26,7 @@ ratios. A mean of monthly percentages gives each month the same weight regardles
   cross-region comparisons. Use `radarSelection` for distinct display and drill targets. Keep the original
   comparison keys in shared links. Rank every series against the full portfolio.
 - [`hasSnapshot`](../../../../domain/market-status.ts) limits the dataset's market status and market share to the latest all-products snapshot. Elsewhere
-  use `meetsPlan` on unrounded attainment. The radar computes share of portfolio revenue separately.
+  use `meetsPlan` on unrounded attainment. The radar ranks market share only in that snapshot and omits the axis elsewhere.
 - `metricsOf` expects rows for every valid scope. Missing rows there violate a [tested invariant](../../../../tests/metrics.test.ts).
   For a legitimately empty series or filtered list, show a reason and skip mounting the chart. The first month has
   no previous-month comparison. Render that absence explicitly and keep a measured zero visible.
