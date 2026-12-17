@@ -37,7 +37,7 @@ function RecordFrame({ model, source = true }: { model: RecordModel; source?: bo
       }
       flush
     >
-      <dl className="grid grid-cols-2 gap-y-3 px-0 pt-3 pb-2 @lg:grid-cols-3 @4xl:grid-cols-6">
+      <dl className="grid gap-y-3 pt-3 pb-2 @min-[20rem]:grid-cols-2 @lg:grid-cols-3 @4xl:grid-cols-6">
         <Figure term="Actual">{dollars(model.actual)}</Figure>
         <Figure term="Forecast">{dollars(model.forecast)}</Figure>
         <Figure term="Gap to forecast" tone={toneOf(model.gap)}>
@@ -80,7 +80,7 @@ function RecordFrame({ model, source = true }: { model: RecordModel; source?: bo
 
 function Figure({ term, tone = "neutral", children }: { term: string; tone?: Tone; children: ReactNode }) {
   return (
-    <div className={cn("min-w-0 px-3 py-0.5", "@max-lg:even:border-l @lg:@max-4xl:not-nth-[3n+1]:border-l @4xl:not-first:border-l")}>
+    <div className={cn("min-w-0 px-3 py-0.5", "@min-[20rem]:@max-lg:even:border-l @lg:@max-4xl:not-nth-[3n+1]:border-l @4xl:not-first:border-l")}>
       <dt className="text-xs text-muted">{term}</dt>
       <dd className={cn("mt-1 font-display text-xl/tight font-medium tracking-tight whitespace-nowrap @max-[21rem]:text-lg/tight", TONE_TEXT[tone])}>{children}</dd>
     </div>

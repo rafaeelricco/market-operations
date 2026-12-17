@@ -12,6 +12,7 @@ Queued jumps belong to the requested mode. A new mode or record cancels the jump
 The phone and floating queries match the md and rail breakpoints. The server assumes a docked panel.
 The board reserves the docked panel's width, so a first paint that arrives before the panel does not reflow.
 Keep the opener through overlay handoffs and use the panel trigger if resizing hides it.
+The first two explicit tab stops also support plain Tab in WebKit. A skip does not change the URL.
 */
 
 "use client"
@@ -40,6 +41,7 @@ const COVERAGE = `${formatPeriodLong(PERIODS[0])} – ${formatPeriodLong(LATEST_
 
 const PHONE = "(width < 48rem)"
 const FLOATING = "(width < 68.75rem)"
+const skipButton = "absolute -top-full left-3 z-50 rounded-control bg-action px-3 py-2 font-medium text-surface shadow-floating focus:top-3"
 
 function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(
@@ -59,15 +61,18 @@ function useMediaQuery(query: string): boolean {
 
 function useOverlayFocus(
   surface: Surface,
-  modal: boolean
+  modal: boolean,
+  activeTab: PanelTab | null
 ): {
   nav: RefObject<HTMLElement | null>
   panel: RefObject<HTMLDivElement | null>
   panelTrigger: RefObject<HTMLButtonElement | null>
+  requestComposerFocus(opener: HTMLButtonElement): void
 } {
   const panel = useRef<HTMLDivElement>(null)
   const nav = useRef<HTMLElement>(null)
   const panelTrigger = useRef<HTMLButtonElement>(null)
+  const pendingComposerOpener = useRef<HTMLButtonElement>(null)
   const wasModal = useRef(false)
   const target =
     surface === "panel" ? panel
@@ -77,7 +82,7 @@ function useOverlayFocus(
   const open = target !== null
   useEffect(() => {
     if (!open) return
-    const opener = document.activeElement
+    const opener = pendingComposerOpener.current ?? document.activeElement
     const fallback = panelTrigger.current
     return () => {
       if (!wasModal.current) return
@@ -88,10 +93,24 @@ function useOverlayFocus(
 
   useEffect(() => {
     wasModal.current = modal
-    if (modal) target?.current?.focus({ preventScroll: true })
+    if (modal && !pendingComposerOpener.current) target?.current?.focus({ preventScroll: true })
   }, [target, modal])
 
-  return { nav, panel, panelTrigger }
+  useEffect(() => {
+    if (activeTab !== "copilot" || !pendingComposerOpener.current) return
+    pendingComposerOpener.current = null
+    focusComposer()
+  }, [activeTab])
+
+  function focusComposer() {
+    panel.current?.querySelector("textarea")?.focus({ preventScroll: true })
+  }
+  function requestComposerFocus(opener: HTMLButtonElement) {
+    if (activeTab === "copilot") focusComposer()
+    else pendingComposerOpener.current = opener
+  }
+
+  return { nav, panel, panelTrigger, requestComposerFocus }
 }
 
 type RecordSource = { scope: Scope; button: HTMLButtonElement }
@@ -175,7 +194,7 @@ function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalo
     return () => document.removeEventListener("keydown", onKey)
   }, [])
 
-  const { nav, panel, panelTrigger } = useOverlayFocus(surface, boardInert)
+  const { nav, panel, panelTrigger, requestComposerFocus } = useOverlayFocus(surface, boardInert, activeTab)
 
   useEffect(() => {
     if (pendingSection.current && superseded(pendingSection.current, view)) pendingSection.current = null
@@ -195,12 +214,21 @@ function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalo
     else setDocked(true)
   }
   function closePanel() {
-    if (floating) send({ type: "closed", surface: "panel" })
-    else setDocked(false)
+    send({ type: "closed", surface: "panel" })
+    if (!floating) setDocked(false)
   }
   function togglePanel(next: PanelTab) {
     if (activeTab === next) closePanel()
     else openPanel(next)
+  }
+  function skipToDashboard() {
+    pendingSection.current = null
+    if (main.current) revealSection(main.current, "overview")
+  }
+  function skipToCopilot(opener: HTMLButtonElement) {
+    pendingSection.current = null
+    requestComposerFocus(opener)
+    openPanel("copilot")
   }
   function ask(question: string) {
     openPanel("copilot")
@@ -255,6 +283,13 @@ function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalo
       onKeyDown={closeOnEscape}
       className="relative flex h-dvh w-full min-w-0 overflow-clip bg-canvas"
     >
+      <button type="button" tabIndex={0} inert={overlayOpen} className={skipButton} onClick={skipToDashboard}>
+        Skip to dashboard
+      </button>
+      <button type="button" tabIndex={0} inert={overlayOpen} className={skipButton} aria-controls={panelId} onClick={(event) => skipToCopilot(event.currentTarget)}>
+        Skip to Copilot
+      </button>
+
       <Navigation controls={controls} nav={nav} floatingPanelOpen={floatingPanelOpen} activeTab={activeTab} alertCount={alerts.length} jump={jump} togglePanel={togglePanel} />
 
       <div inert={boardInert} className={cn("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface", "md:my-2 md:mr-2 md:rounded-frame md:shadow-ring", docked && "rail:mr-88")}>

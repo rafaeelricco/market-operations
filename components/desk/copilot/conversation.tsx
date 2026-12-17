@@ -26,22 +26,6 @@ import { cn } from "@ui/utils"
 const scopeLabel = ({ place, product, period }: Scope, catalog: Catalog): string =>
   [productNameOf(product, catalog), placeNameOf(place, catalog), formatPeriod(period)].filter((part) => part !== null).join(" · ")
 
-const announcement = (last: Turn | undefined): string => {
-  if (!last) return ""
-  switch (last.status) {
-    case "streaming":
-      return "Generating answer"
-    case "stopped":
-      return "Stopped. Partial answer."
-    case "failed":
-      return ""
-    case "answered":
-      return "Answer ready"
-    default:
-      return last satisfies never
-  }
-}
-
 function revealReply(viewport: HTMLElement, content: HTMLElement): void {
   const turn = content.querySelector("article:last-of-type")
   if (!turn) return
@@ -268,9 +252,6 @@ function Conversation({
           </button>
         </div>
       </form>
-      <p role="status" className="sr-only">
-        {announcement(last)}
-      </p>
     </div>
   )
 }

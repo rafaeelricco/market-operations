@@ -3,6 +3,7 @@ The side panel switches between Attention and the Desk's copilot conversation.
 Selecting a market opens its latest all-product view. Explain starts a question in the copilot tab.
 The panel takes focus when a question replaces the button that started it.
 Keep an existing thread mounted across tabs so a reader's scroll position survives the switch.
+The status stays mounted before Explain starts the first turn. Attention silences a background reply.
 */
 
 "use client"
@@ -13,11 +14,11 @@ import { ScrollArea } from "@ui/scroll-area"
 import { useRef, useState } from "react"
 import { Attention } from "@desk/attention"
 import { Conversation } from "@desk/copilot/conversation"
+import { turnAnnouncement } from "@desk/copilot/turn-view"
 import type { Copilot } from "@desk/copilot/use-copilot"
 import { useView } from "@desk/use-view"
 import type { AlertRule } from "@domain/alerts"
 import type { Catalog, MarketSnapshot } from "@domain/catalog"
-import { isBusy } from "@domain/chat"
 import { LATEST_PERIOD } from "@domain/ids"
 import type { InspectRecord } from "@desk/surface"
 import { ChatPlus, SidebarRight } from "@ui/icons"
@@ -55,7 +56,7 @@ function Panel({
   const { view, update } = useView()
   const panel = useRef<HTMLElement>(null)
   const [draft, setDraft] = useState("")
-  const hasConversation = isBusy(copilot.state) || copilot.state.history.length > 0
+  const last = copilot.state.active ?? copilot.state.history.at(-1)
   const ask = (question: string) => {
     if (!(document.activeElement instanceof HTMLTextAreaElement)) {
       panel.current?.focus({ preventScroll: true })
@@ -73,7 +74,7 @@ function Panel({
     >
       <header className="flex h-14 flex-none items-center gap-1 border-b px-3">
         <Toggle label="Panel view" values={TABS} value={tab} onChange={onTabChange} labelOf={tabLabel} className="mr-auto pointer-coarse:[&_button]:min-h-11" />
-        {tab === "copilot" && hasConversation && (
+        {tab === "copilot" && last && (
           <button
             type="button"
             aria-label="New conversation"
@@ -113,9 +114,10 @@ function Panel({
           />
         </ScrollArea>
       )}
-      {(tab === "copilot" || hasConversation) && (
-        <Conversation hidden={tab !== "copilot"} catalog={catalog} copilot={copilot} view={view} draft={draft} setDraft={setDraft} onAsk={ask} onInspect={onInspect} />
-      )}
+      {(tab === "copilot" || last) && <Conversation hidden={tab !== "copilot"} catalog={catalog} copilot={copilot} view={view} draft={draft} setDraft={setDraft} onAsk={ask} onInspect={onInspect} />}
+      <p role="status" aria-live={tab === "attention" && last ? "off" : "polite"} className="sr-only">
+        {turnAnnouncement(last, catalog)}
+      </p>
     </aside>
   )
 }

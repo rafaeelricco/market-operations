@@ -39,6 +39,7 @@ test("stopping, retrying and resetting a streamed answer preserves only the inte
     name: /Answer to: Give me a portfolio summary/,
   })
   await expect(answers).toHaveCount(1)
+  await expect(answers).toContainText("AI-generated")
   await page.getByRole("button", { name: "Stop generating" }).click()
   await expect(answers).toContainText("Partial answer")
   await answers.getByRole("button", { name: "Retry" }).click()
