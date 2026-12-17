@@ -1,5 +1,5 @@
 {
-  "note": "The first keyword match must cite the requested dates and named markets, regions and products. Unmatched questions get a low-confidence fallback. Dates outside the dataset trigger an abstention unless the fixture simulates an error. See CONTRACT.md.",
+  "note": "The chat route matches complete phrases after removing dates. Citations must cover the requested scope. Error and projection triggers take priority. See CONTRACT.md.",
   "default": {
     "id": "default",
     "kind": "low_confidence",
@@ -33,7 +33,21 @@
     },
     {
       "id": "at-risk",
-      "keywords": ["at risk", "at-risk", "off track", "off-track", "risk this quarter", "markets to watch"],
+      "quarterToDate": true,
+      "keywords": [
+        "at risk",
+        "off track",
+        "markets to watch",
+        "germany and markets to watch",
+        "which markets are at risk",
+        "which markets were at risk",
+        "which markets are off track",
+        "which markets are at risk and why",
+        "which markets are off track and why",
+        "was germany at risk",
+        "is germany at risk",
+        "is germany off track"
+      ],
       "kind": "normal",
       "answer": {
         "text": "For April and May 2026, the two available months of Q2, the portfolio was $121,110 above forecast. The May snapshot marks the United Kingdom ($117,597 below forecast), France, Italy and Brazil at risk. Germany and Spain are off track. The flags describe May only, and the records don’t establish why sales fell short or how the flags were assigned.",
@@ -52,8 +66,8 @@
     },
     {
       "id": "germany-dip",
-      "keywords": ["germany", "german"],
-      "excludes": ["forecast", "attainment", "growth", "year over year", "yoy", "units", "share", "profit", "margin"],
+      "keywords": ["what happened in germany", "why did germany’s revenue dip", "why did germany’s sales dip", "why did revenue dip in germany"],
+      "datedKeywords": ["germany", "germany’s revenue", "germany’s sales", "how did veltrix perform in germany"],
       "kind": "normal",
       "answer": {
         "text": "Germany’s revenue fell $452,949 from $1,664,879 in February to $1,211,930 in March 2026. All five products declined, and Veltrix fell $138,898. The sales records show the size of the decline but cannot establish why it happened.",
@@ -67,7 +81,17 @@
     },
     {
       "id": "apac-vs-europe",
-      "keywords": ["apac", "compare apac", "apac and europe", "europe and apac", "europe vs"],
+      "keywords": [
+        "apac and europe",
+        "apac vs europe",
+        "europe and apac",
+        "europe vs apac",
+        "compare apac and europe",
+        "compare europe and apac",
+        "compare apac and europe on growth",
+        "compare apac and europe on forecast attainment",
+        "compare apac and europe on growth and forecast attainment"
+      ],
       "kind": "normal",
       "answer": {
         "text": "In May 2026, APAC grew 11.5% year over year and reached 104.9% of forecast. Europe grew 1.7% year over year and reached 95.4% of forecast. Both regions grew, but only APAC exceeded its target.",
@@ -80,7 +104,15 @@
     },
     {
       "id": "forecast-miss",
-      "keywords": ["forecast miss", "driving the", "missing forecast", "under forecast", "forecast gap", "portfolio's forecast"],
+      "keywords": [
+        "forecast miss",
+        "forecast gap",
+        "what’s behind the forecast miss",
+        "what is behind the forecast miss",
+        "what’s driving the forecast miss",
+        "what’s driving the portfolio’s forecast miss",
+        "what’s driving germany’s forecast miss"
+      ],
       "kind": "low_confidence",
       "answer": {
         "text": "In May 2026, the portfolio finished $101,971 above forecast on $22,850,419 of revenue against a $22,748,448 target. The largest shortfalls were in Germany ($141,058 below), the United Kingdom ($117,597 below) and Italy ($61,722 below). Gains elsewhere offset these misses. The figures don’t tell us what caused them.",
@@ -90,7 +122,7 @@
     },
     {
       "id": "summary-long",
-      "keywords": ["summary", "overview", "how is the portfolio", "portfolio health", "full picture", "give me a full"],
+      "keywords": ["summary", "overview", "portfolio summary", "portfolio overview", "how is the portfolio", "portfolio health", "full picture", "the full picture"],
       "kind": "normal",
       "answer": {
         "text": "In May 2026, portfolio revenue was $22,850,419, up 7.3% year over year and $101,971 above forecast.\n\nChina was the largest market at $3,776,883. The United States followed at $2,949,131.\n\nAPAC beat forecast by $440,302. North America added another $42,524 above forecast.\n\nEurope finished $341,426 below forecast despite growing year over year. LATAM also grew, but fell $39,429 short of forecast.",
