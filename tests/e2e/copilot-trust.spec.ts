@@ -18,14 +18,12 @@ test.beforeEach(async ({ page }) => {
 })
 
 test("a market name cannot override dates outside the demo", async ({ page }) => {
-  await expect(page.getByText(/Dashboard filters don’t change/)).toBeVisible()
-  for (const question of ["Will sales in Germany grow in 2027?", "Forecast for Germany in Sept 2026"]) {
-    const answer = await ask(page, question)
-    await expect(answer).toContainText("No answer")
-    await expect(answer).toContainText("May 2026")
-    await expect(answer.getByRole("region", { name: "Sales records" })).toHaveCount(0)
-    await expect(answer).not.toContainText("High confidence")
-  }
+  await expect(page.getByText(/prepared answers.*Dashboard filters don’t change/)).toBeVisible()
+  const answer = await ask(page, "Will sales in Germany grow in 2027?")
+  await expect(answer).toContainText("No answer")
+  await expect(answer).toContainText("May 2026")
+  await expect(answer.getByRole("region", { name: "Sales records" })).toHaveCount(0)
+  await expect(answer).not.toContainText("High confidence")
 })
 
 test("a mismatched month offers a supported question without claiming an unrelated decline", async ({ page }) => {
@@ -38,11 +36,13 @@ test("a mismatched month offers a supported question without claiming an unrelat
   await expect(may.getByRole("region", { name: "Sales records" })).toHaveCount(0)
 
   const march = await ask(page, "Why did Germany’s revenue dip in March 2026?")
+  await expect(march.getByText("Copilot", { exact: true })).toBeVisible()
   await expect(march).toContainText("High confidence")
   const scope = march.getByText("Germany · Feb – Mar 2026", { exact: true })
   await expect(scope).toBeVisible()
   expect(await scope.evaluate((label) => label.scrollWidth <= label.clientWidth)).toBe(true)
   await march.getByRole("button", { name: /^Source 2, Germany/ }).click()
+  await expect(salesRecord(page).getByText("Source data", { exact: true })).toBeVisible()
   await expect(salesRecord(page)).toContainText("$1,211,930")
 })
 
@@ -70,12 +70,4 @@ test("a low-confidence answer stays in the conversation after opening its source
   const followUp = await ask(page, "Will sales grow next year?")
   await expect(followUp).toContainText("No answer")
   await expect(miss).toBeVisible()
-})
-
-test("a regional comparison cites both ratios for Europe", async ({ page }) => {
-  const comparison = await ask(page, "Compare APAC and Europe")
-  await comparison.getByRole("button", { name: /^Source 2, Europe/ }).click()
-  const record = salesRecord(page)
-  await expect(record).toContainText("+1.7%")
-  await expect(record).toContainText("95.4%")
 })

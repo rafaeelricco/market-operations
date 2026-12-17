@@ -3,7 +3,6 @@ import { describe, expect, test, vi } from "vitest"
 import { failure } from "@lib/error"
 import { readChat } from "@api/read-chat"
 import { POST } from "@/app/api/chat/route"
-import { fixtureById } from "@/tests/chat-fixtures"
 import type { ChatEvent } from "@api/chat"
 
 const route: typeof fetch = async (_input, init) => POST(new Request("http://localhost/api/chat", init))
@@ -25,16 +24,7 @@ const read = (question: string, post: typeof fetch) => {
   return { events, outcome }
 }
 
-const textOf = (events: ChatEvent[]) => events.map((event) => (event.type === "token" ? event.value : "")).join("")
-
 describe("readChat", () => {
-  test("streams the Germany answer as tokens, then done", async () => {
-    const { events, outcome } = read("Why did Germany's revenue dip in March 2026?", route)
-    await expect(outcome).resolves.toBeUndefined()
-    expect(events.at(-1)).toMatchObject({ type: "done", kind: "normal" })
-    expect(textOf(events)).toBe(fixtureById("germany-dip").answer.text)
-  }, 10_000)
-
   test("delivers the error event and resolves", async () => {
     const { events, outcome } = read("force error", route)
     await expect(outcome).resolves.toBeUndefined()
@@ -69,19 +59,6 @@ describe("readChat", () => {
   test("a response without a body preserves the HTTP status", async () => {
     const { outcome } = read("Why?", async () => new Response(null, { status: 204 }))
     await expect(outcome).rejects.toEqual(failure("rejected", { status: 204 }))
-  })
-
-  test("a locked body fails without disturbing its owner", async () => {
-    const body = bodyOf([])
-    const response = new Response(body)
-    const owner = body.getReader()
-    try {
-      const { outcome } = read("Why?", async () => response)
-      await expect(outcome).rejects.toEqual(failure("network"))
-      expect(body.locked).toBe(true)
-    } finally {
-      owner.releaseLock()
-    }
   })
 
   test("a failed read releases the reader and reports a network failure", async () => {

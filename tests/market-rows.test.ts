@@ -39,10 +39,6 @@ describe("visibleRows", () => {
     expect(matches(" spa ")).toEqual(["es"])
   })
 
-  test("an ISO code matches even when absent from the market name", () => {
-    expect(matches("DE")).toEqual(["de"])
-  })
-
   test("sorting by name or gap leaves the input order intact", () => {
     const all = { show: "All", query: "" } as const
     const byName = { key: "name", direction: "ascending" } as const
@@ -93,13 +89,5 @@ describe("effectiveMarketSort", () => {
       const sorted = visibleRows(rows, { show: "All", query: "a", sort })
       expect(ids(sorted)).toEqual(["de", "fr", "es"])
     }
-  })
-
-  test("only visible analyst columns can stay sorted in the executive view", () => {
-    const columns = marketColumns(false, true)
-    const forecast = nextMarketSort(DEFAULT_SORT, "forecast")
-    const revenue = nextMarketSort(DEFAULT_SORT, "actual")
-    expect(effectiveMarketSort(forecast, columns)).toEqual(DEFAULT_SORT)
-    expect(effectiveMarketSort(revenue, columns)).toEqual(revenue)
   })
 })

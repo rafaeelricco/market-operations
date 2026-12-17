@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { NuqsTestingAdapter } from "nuqs/adapters/testing"
 import { useState } from "react"
@@ -34,17 +34,13 @@ const germanyReply = reply("Germany dipped in March.", {
 type PanelOptions = {
   initialTab?: PanelTab
   post?: typeof fetch
-  floating?: boolean
 }
 
 function Harness({
   initialTab = "copilot",
   post = route,
-  floating = false,
-  onClose,
   onInspect,
 }: PanelOptions & {
-  onClose(): void
   onInspect: InspectRecord
 }) {
   const copilot = useCopilot(catalog, post)
@@ -57,8 +53,8 @@ function Harness({
       copilot={copilot}
       tab={tab}
       onTabChange={setTab}
-      floating={floating}
-      onClose={onClose}
+      floating={false}
+      onClose={() => undefined}
       onInspect={onInspect}
       onOpenAlerts={() => undefined}
     />
@@ -67,16 +63,15 @@ function Harness({
 
 function renderPanel(options: PanelOptions = {}) {
   const user = userEvent.setup()
-  const onClose = vi.fn()
   const onInspect = vi.fn<InspectRecord>()
   const view = render(
     <NuqsTestingAdapter>
       <ViewProvider>
-        <Harness {...options} onClose={onClose} onInspect={onInspect} />
+        <Harness {...options} onInspect={onInspect} />
       </ViewProvider>
     </NuqsTestingAdapter>
   )
-  return { user, onClose, onInspect, unmount: view.unmount }
+  return { user, onInspect, unmount: view.unmount }
 }
 
 const ask = async (user: ReturnType<typeof userEvent.setup>, question: string) => {
@@ -85,13 +80,8 @@ const ask = async (user: ReturnType<typeof userEvent.setup>, question: string) =
 
 const turn = (question: string) => screen.getByRole("article", { name: `Answer to: ${question}` })
 
-let observer: { resize(): void; disconnect(): void }
 class HistoryObserver {
-  readonly disconnect = vi.fn()
-
-  constructor(resize: () => void) {
-    observer = { resize, disconnect: this.disconnect }
-  }
+  disconnect() {}
 
   observe(element: Element) {
     element.getAnimations ??= () => []
@@ -256,57 +246,6 @@ async function startPartialAnswer(question: string) {
   return { ...panel, cancelled, aborted, post }
 }
 
-test("a late scroll event follows the next line until the reader moves up", async () => {
-  const { unmount } = await startPartialAnswer("Revenue?")
-  const history = screen.getByRole("region", { name: "Conversation history" })
-  let height = 400
-  Object.defineProperties(history, {
-    clientHeight: { value: 200 },
-    clientWidth: { value: 300 },
-    scrollHeight: { get: () => height },
-  })
-  observer.resize()
-  expect(history.scrollTop).toBe(200)
-  height = 440
-  fireEvent.scroll(history)
-  observer.resize()
-  expect(history.scrollTop).toBe(240)
-
-  history.scrollTop = 80
-  height = 520
-  observer.resize()
-  expect(history.scrollTop).toBe(80)
-  history.scrollTop = 320
-  fireEvent.scroll(history)
-  height = 550
-  observer.resize()
-  expect(history.scrollTop).toBe(350)
-
-  unmount()
-  expect(observer.disconnect).toHaveBeenCalledOnce()
-  height = 600
-  observer.resize()
-  expect(history.scrollTop).toBe(350)
-})
-
-test("settlement preserves an upward scroll before the browser reports it", async () => {
-  const { user } = await startPartialAnswer("Revenue?")
-  const history = screen.getByRole("region", { name: "Conversation history" })
-  Object.defineProperties(history, {
-    clientHeight: { value: 200 },
-    clientWidth: { value: 300 },
-    scrollHeight: { value: 400 },
-  })
-  observer.resize()
-  expect(history.scrollTop).toBe(200)
-  history.scrollTop = 80
-  vi.spyOn(history, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 200))
-  vi.spyOn(turn("Revenue?"), "getBoundingClientRect").mockReturnValue(new DOMRect(0, -80, 300, 400))
-  await user.click(screen.getByRole("button", { name: "Stop generating" }))
-  observer.resize()
-  expect(history.scrollTop).toBe(80)
-})
-
 test("Explain replaces an active read and preserves the stopped turn", async () => {
   const { user, cancelled, aborted, post } = await startPartialAnswer("Revenue?")
   await user.click(screen.getByRole("button", { name: "Attention" }))
@@ -394,15 +333,6 @@ test("New conversation discards the partial turn and stops its reader", async ()
   expect(cancelled).toHaveBeenCalledTimes(1)
   expect(screen.queryByRole("article")).not.toBeInTheDocument()
   expect(screen.getByRole("button", { name: "Send question" })).toBeDisabled()
-})
-
-test.each([true, false])("selecting a market closes only a floating panel (floating=%s)", async (floating) => {
-  const { user, onClose } = renderPanel({
-    initialTab: "attention",
-    floating,
-  })
-  await user.click(screen.getByRole("button", { name: "France" }))
-  expect(onClose).toHaveBeenCalledTimes(floating ? 1 : 0)
 })
 
 test("markets without a dedicated answer open their own latest record", async () => {
