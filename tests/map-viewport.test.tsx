@@ -2,21 +2,23 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { NuqsTestingAdapter } from "nuqs/adapters/testing"
-import { createLoader } from "nuqs/server"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { renderPlot } from "@desk/echarts"
+import { isMarketControl, mapFocusTarget, mapTabStop } from "@desk/map/focus"
 import { Geography } from "@desk/map/map-chart"
 import { world } from "@desk/map/world"
-import { viewOf, viewParsers } from "@desk/query"
+import { loadQuery, viewOf } from "@desk/query"
 import { ViewProvider } from "@desk/use-view"
 import { catalog } from "@server/catalog"
 import { mapModel } from "@server/analysis"
 
-const load = createLoader(viewParsers)
+vi.mock("@desk/echarts", { spy: true })
+
 const map = (query = "", compact = false) => (
   <NuqsTestingAdapter searchParams={query}>
     <ViewProvider markets={catalog.markets}>
-      <Geography model={mapModel(viewOf(load(query)))} compact={compact} />
+      <Geography model={mapModel(viewOf(loadQuery(query)))} compact={compact} />
     </ViewProvider>
   </NuqsTestingAdapter>
 )
@@ -61,6 +63,35 @@ test("all thirteen markets have named country shapes before the first measuremen
   expect(plot()).toHaveAccessibleDescription(/13 markets, from 92.2% in Germany to 106.6% in China.*arrow keys/)
   expect(tabStops()).toHaveLength(1)
   expect(tabStops()[0]).toHaveAccessibleName(/^Germany,/)
+  expect(mapFocusTarget(plot())).toBe(tabStops()[0])
+})
+
+test("a failed regional render leaves the five European markets selectable in the table", () => {
+  vi.mocked(renderPlot).mockReturnValueOnce(null)
+  const { container } = render(map("?market=gb"))
+  const table = within(screen.getByRole("table", { name: "Forecast attainment by market, United Kingdom" }))
+  expect(table.getAllByRole("button")).toHaveLength(5)
+  const britain = table.getByRole("button", { name: "United Kingdom", pressed: true })
+  expect(britain).toBeEnabled()
+  expect(isMarketControl(britain)).toBe(true)
+  expect(mapFocusTarget(container)).toBe(britain)
+  expect(mapTabStop(container)).toBe(table.getByRole("button", { name: "Germany" }))
+  expect(table.queryByRole("button", { name: "China" })).toBeNull()
+  expect(screen.queryByRole("group", { name: / map,/ })).toBeNull()
+})
+
+test("board focus prefers the selected country while the map tab stop follows keyboard previews", async () => {
+  const user = userEvent.setup()
+  const { container } = render(map("?market=it"))
+  const italy = within(plot()).getByRole("button", { pressed: true })
+  expect(isMarketControl(italy)).toBe(true)
+  expect(isMarketControl(screen.getByRole("button", { name: "Show world" }))).toBe(false)
+  act(() => italy.focus())
+  await user.keyboard("{Home}")
+  const germany = within(plot()).getByRole("button", { name: /^Germany,/ })
+  expect(germany).toHaveFocus()
+  expect(mapTabStop(container)).toBe(germany)
+  expect(mapFocusTarget(container)).toBe(italy)
 })
 
 test("regional and compact changes preserve the focused country and its measured projection", async () => {

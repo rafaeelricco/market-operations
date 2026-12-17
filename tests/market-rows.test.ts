@@ -1,9 +1,8 @@
 import { describe, expect, test } from "vitest"
 import type { MarketShow } from "@domain/view"
-import type { MarketRow } from "@server/overview"
-import { DEFAULT_SORT, effectiveMarketSort, marketColumns, nextMarketSort, visibleRows } from "@desk/market-rows"
+import { nextMarketSort, visibleRows, type MarketRow } from "@desk/market-rows"
 
-const row = (id: MarketRow["id"], name: string, gap: number): MarketRow => ({
+const row = (id: MarketRow["id"], name: string, gap: number): Extract<MarketRow, { marketShare: null }> => ({
   id,
   name,
   iso2: id.toUpperCase(),
@@ -16,19 +15,31 @@ const row = (id: MarketRow["id"], name: string, gap: number): MarketRow => ({
   attainment: 100 + gap / 10,
   units: 10,
   marketShare: null,
-  fill: 0.5,
-  spark: [],
+  trend: null,
+  bar: null,
   status: { type: "plan", met: gap >= 0 },
 })
 const france = row("fr", "France", -10)
 const spain = row("es", "Spain", 20)
 const germany = row("de", "Germany", -50)
-const rows = [france, spain, germany]
+const plan = { snapshot: false as const, rows: [france, spain, germany] }
+const status = { type: "snapshot", status: "on_track" } as const
+const snapshot = {
+  snapshot: true as const,
+  rows: [
+    { ...france, status, marketShare: 2 },
+    { ...spain, status, marketShare: 4 },
+    { ...germany, status, marketShare: 0 },
+  ],
+}
+
+const all = { dense: true, show: "All", query: "", sort: null } as const
+const defaultSort = { key: "gap", direction: "ascending" } as const
 
 const ids = (markets: MarketRow[]) => markets.map((market) => market.id)
 
 describe("visibleRows", () => {
-  const matches = (query: string, show: MarketShow = "All") => ids(visibleRows(rows, { show, query, sort: DEFAULT_SORT }))
+  const matches = (query: string, show: MarketShow = "All") => ids(visibleRows(plan, { ...all, show, query }).rows)
 
   test("the watchlist keeps flagged markets, worst gap first", () => {
     expect(matches("", "Watchlist")).toEqual(["de", "fr"])
@@ -40,54 +51,54 @@ describe("visibleRows", () => {
   })
 
   test("sorting by name or gap leaves the input order intact", () => {
-    const all = { show: "All", query: "" } as const
     const byName = { key: "name", direction: "ascending" } as const
     const byGap = { key: "gap", direction: "descending" } as const
-    expect(ids(visibleRows(rows, { ...all, sort: byName }))).toEqual(["fr", "de", "es"])
-    expect(ids(visibleRows(rows, { ...all, sort: byGap }))).toEqual(["es", "fr", "de"])
-    expect(rows).toEqual([france, spain, germany])
+    expect(ids(visibleRows(plan, { ...all, sort: byName }).rows)).toEqual(["fr", "de", "es"])
+    expect(ids(visibleRows(plan, { ...all, sort: byGap }).rows)).toEqual(["es", "fr", "de"])
+    expect(plan.rows).toEqual([france, spain, germany])
   })
 })
 
 describe("nextMarketSort", () => {
   test("the same header flips; a new one starts A–Z for names, largest first for figures", () => {
-    expect(nextMarketSort(DEFAULT_SORT, "gap")).toEqual({
+    expect(nextMarketSort(defaultSort, "gap")).toEqual({
       key: "gap",
       direction: "descending",
     })
-    expect(nextMarketSort(DEFAULT_SORT, "name")).toEqual({
+    expect(nextMarketSort(defaultSort, "name")).toEqual({
       key: "name",
       direction: "ascending",
     })
-    expect(nextMarketSort(DEFAULT_SORT, "actual")).toEqual({
+    expect(nextMarketSort(defaultSort, "actual")).toEqual({
       key: "actual",
       direction: "descending",
     })
   })
 })
 
-describe("effectiveMarketSort", () => {
+describe("visible market columns", () => {
+  const requested = nextMarketSort(defaultSort, "marketShare")
+
   test("share sorting follows the column and preserves a measured zero", () => {
-    const requested = nextMarketSort(DEFAULT_SORT, "marketShare")
-    const status = { type: "snapshot", status: "on_track" } as const
-    const snapshots = [
-      { ...france, status, marketShare: 2 },
-      { ...spain, status, marketShare: 4 },
-      { ...germany, status, marketShare: 0 },
-    ]
-    const sort = effectiveMarketSort(requested, marketColumns(true, true))
+    const { columns, rows, sort } = visibleRows(snapshot, { ...all, sort: requested })
+    expect(columns).toContain("marketShare")
     expect(sort).toEqual(requested)
-    const sorted = visibleRows(snapshots, { show: "All", query: "", sort })
-    expect(ids(sorted)).toEqual(["es", "fr", "de"])
+    expect(ids(rows)).toEqual(["es", "fr", "de"])
+    expect(rows.at(-1)?.marketShare).toBe(0)
   })
 
   test("a hidden market share column falls back to gap sorting", () => {
-    const requested = nextMarketSort(DEFAULT_SORT, "marketShare")
-    for (const columns of [marketColumns(true, false), marketColumns(false, true)]) {
-      const sort = effectiveMarketSort(requested, columns)
-      expect(sort).toEqual(DEFAULT_SORT)
-      const sorted = visibleRows(rows, { show: "All", query: "a", sort })
-      expect(ids(sorted)).toEqual(["de", "fr", "es"])
+    for (const table of [visibleRows(plan, { ...all, sort: requested }), visibleRows(snapshot, { ...all, dense: false, sort: requested })]) {
+      expect(table.columns).not.toContain("marketShare")
+      expect(table.sort).toEqual(defaultSort)
+      expect(ids(table.rows)).toEqual(["de", "fr", "es"])
     }
+  })
+
+  test("compact rows ignore a requested sort on hidden units", () => {
+    const table = visibleRows(plan, { ...all, dense: false, sort: nextMarketSort(defaultSort, "units") })
+    expect(table.columns).not.toContain("units")
+    expect(table.sort).toEqual(defaultSort)
+    expect(ids(table.rows)).toEqual(["de", "fr", "es"])
   })
 })

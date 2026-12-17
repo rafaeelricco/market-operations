@@ -1,27 +1,33 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react"
 import { NuqsTestingAdapter } from "nuqs/adapters/testing"
-import { createLoader } from "nuqs/server"
 import { renderToString } from "react-dom/server"
-import { afterEach, expect, test } from "vitest"
-import { Revenue } from "@desk/revenue-chart"
+import { afterEach, assert, expect, test, vi } from "vitest"
+import { renderPlot } from "@desk/echarts"
+import { Revenue } from "@desk/revenue/revenue-chart"
 import { Kpis } from "@desk/kpis"
 import { Markets } from "@desk/inline-charts"
+import { MarketsFrame } from "@desk/markets"
 import { Spark } from "@desk/spark-chart"
-import { viewOf, viewParsers } from "@desk/query"
+import { loadQuery as load, viewOf } from "@desk/query"
 import { ViewProvider } from "@desk/use-view"
 import { catalog } from "@server/catalog"
 import { dollars, percent } from "@domain/format"
 import { kpisModel, marketsModel, revenueModel } from "@server/overview"
 
-const load = createLoader(viewParsers)
-afterEach(cleanup)
+vi.mock("@desk/markets", { spy: true })
+vi.mock("@desk/echarts", { spy: true })
+
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
 
 test("the revenue chart distinguishes a miss, a gain and an exact forecast match", () => {
   const model = revenueModel(viewOf(load("?months=6")))
   const points = model.points.map((point, i) => {
-    const gap = [-100, 100, 0][i] ?? point.gap
-    return { ...point, forecast: point.actual - gap, gap }
+    const gap = [-100, 100, 0][i]
+    return gap === undefined ? point : { ...point, forecast: point.actual - gap, gap }
   })
   const frame = document.createElement("div")
   frame.innerHTML = renderToString(
@@ -32,7 +38,7 @@ test("the revenue chart distinguishes a miss, a gain and an exact forecast match
     </NuqsTestingAdapter>
   )
   const fills = Array.from(frame.querySelectorAll(".revenue-bars path"), (bar) => bar.getAttribute("fill"))
-  expect(fills[model.selectedIndex]).toBe("var(--color-action)")
+  expect(fills[model.selected.index]).toBe("var(--color-action)")
   expect(fills.slice(points.length, points.length + 3)).toEqual(["var(--color-negative)", "var(--color-positive)", "var(--color-line-strong)"])
 })
 
@@ -55,8 +61,7 @@ test("KPI trends describe their own year and the selected month in the correct u
   expect(screen.getAllByRole("img")).toHaveLength(3)
 })
 
-test("each market row retains its button and names its revenue trend at the first month", () => {
-  const query = "?market=de&period=2024-06&mode=analyst"
+function renderMarkets(query: string) {
   const model = marketsModel(viewOf(load(query)))
   render(
     <NuqsTestingAdapter searchParams={query}>
@@ -65,7 +70,11 @@ test("each market row retains its button and names its revenue trend at the firs
       </ViewProvider>
     </NuqsTestingAdapter>
   )
+  return model
+}
 
+test("each market row retains its button and names its revenue trend at the first month", () => {
+  const model = renderMarkets("?market=de&period=2024-06&mode=analyst")
   for (const [index, market] of model.rows.entries()) {
     const row = within(screen.getByRole("row", { name: new RegExp(`^${market.name} `) }))
     expect(row.getByRole("button", { name: market.name })).toHaveAttribute("aria-pressed", String(market.id === model.selected))
@@ -77,6 +86,32 @@ test("each market row retains its button and names its revenue trend at the firs
       `in May 2025. Low ${dollars(Math.min(...market.spark))}, high ${dollars(Math.max(...market.spark))}. Selected June 2024, ${dollars(market.actual)}.`
     )
   }
+})
+
+test("only the rendered market charts travel with each sortable row", () => {
+  renderMarkets("?mode=analyst&sort=marketShare.desc")
+  const props = vi.mocked(MarketsFrame).mock.calls[0]?.[0]
+  assert.isDefined(props)
+  expect(props).not.toHaveProperty("charts")
+  expect(props.model).not.toHaveProperty("sparkSelected")
+  expect(props.model.rows).toHaveLength(13)
+  for (const row of props.model.rows) {
+    expect(row).not.toHaveProperty("spark")
+    expect(row).not.toHaveProperty("fill")
+    expect(row.trend).toBeTruthy()
+    expect(row.bar).toBeTruthy()
+  }
+})
+
+test("a failed market bar and trend keep the figures, summary and market button", () => {
+  vi.mocked(renderPlot).mockReturnValueOnce(null).mockReturnValueOnce(null)
+  renderMarkets("?mode=analyst&market=de&search=Germany")
+  const germany = screen.getByRole("row", { name: /^Germany / })
+  expect(within(germany).getByRole("button", { name: "Germany" })).toBeEnabled()
+  expect(germany.querySelector("use")).toBeNull()
+  expect(within(germany).queryByRole("img")).toBeNull()
+  expect(germany).toHaveTextContent("92.2%")
+  expect(germany).toHaveTextContent(/Germany revenue, 12-month trend.*Selected May 2026, \$1,676,586/)
 })
 
 test("equal endpoints with a zero in between describe the range and preserve the zero", () => {

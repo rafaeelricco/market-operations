@@ -40,7 +40,7 @@ against the source and report it. Preserve the [wire contract](../../../../CONTR
 | Existing decisions, schemas, model builders or selectors                                        | [Domain](domain.md)               |
 | Module placement, dependencies, splitting or moving files                                       | [Ownership](ownership.md)         |
 | Creating a file, changing ownership, updating imports or exports, writing or reviewing comments | [Documentation](documentation.md) |
-| `Result`, `Failure` or `Future`                                                                 | [Core library](lib.md)            |
+| `Failure` or `Future`                                                                           | [Core library](lib.md)            |
 | A failure, throw, catch or rejection                                                            | [Errors](errors.md)               |
 | State, retries, async work or cleanup                                                           | [Effects](effects.md)             |
 | A page, server read, URL selection or client component                                          | [Pages](pages.md)                 |

@@ -1,65 +1,44 @@
 # Market Operations
 
-[Open the live dashboard](https://market-operations.vercel.app/) · [Download the two-minute walkthrough](docs/walkthrough.mp4?raw=1) · [Run locally](#run-locally)
+Market Operations helps you track sales across markets and products. Compare results with the forecast, ask Copilot what changed and check the sales records it cites.
 
-In May 2026, sales beat forecast by **$101,971**, yet six markets needed attention. Market Operations lets a commercial director spot an exception, ask Copilot about it and check the answer against the sales records. An analyst can open the same view to compare markets, months and products.
+[Open the live dashboard](https://market-operations.vercel.app/) · [Download the two-minute walkthrough](docs/walkthrough.mp4?raw=1) · [Run locally](#getting-started)
 
 [![May portfolio showing $22.85M revenue, 100.4% attainment, three top movers and six markets needing attention](docs/screenshots/executive-overview.png)](https://market-operations.vercel.app/)
 
-## Follow Germany’s March decline
+## Getting started
 
-1. In **Attention**, choose **Explain** on Germany. Copilot streams a prepared answer. The numbered links appear when the answer finishes. On a phone, use the chat bubble in the top bar to open the panel or reopen it after viewing a source.
-2. Open [source 2](https://market-operations.vercel.app/?market=de&period=2026-03&evidence=true). March revenue was **$1,211,930**, down **$452,949** from February and **$102,095** below the March forecast.
-3. Open [source 3](https://market-operations.vercel.app/?market=de&product=veltrix&period=2026-03&evidence=true). Veltrix contributed **$138,898** of the decline. Scroll to **Change by product** to see all five contributions. The records show how much sales changed. They cannot establish why.
-4. Return to the dashboard and try [Analyst mode](https://market-operations.vercel.app/?mode=analyst&market=de&period=2026-03&compare=fr&compare2=gb). Select a heatmap cell or a revenue bar, then use **Copy link to this view** to share the selection.
+You’ll need Node.js 24 or newer and [pnpm 12.29.0](package.json). If you’re using a version manager, you can switch to Node.js 24 to match [CI](.github/workflows/check.yml).
 
-[![Copilot source 3 beside the March Veltrix sales record for Germany, showing $427,196 actual and $461,648 forecast](docs/screenshots/copilot-evidence.png)](https://market-operations.vercel.app/?market=de&product=veltrix&period=2026-03&evidence=true)
-
-More screenshots show [Analyst figures](docs/screenshots/analyst-dashboard.png), [the radar, map and heatmap](docs/screenshots/geographic-comparison.png), [alert configuration](docs/screenshots/alert-configuration.png) and [the phone layout](docs/screenshots/mobile-dashboard.png).
-
-## Run locally
-
-Use Node.js 24 or newer and pnpm 12.29.0, pinned in [package.json](package.json). The data and mock backend ship with the app. No API keys or environment files are required.
+The app comes with a mock backend, so you can run it without setting up API keys or an `.env` file.
 
 ```sh
 make install
 make dev
 ```
 
-Open [localhost:3000](http://localhost:3000/). Without Make, run `pnpm install --frozen-lockfile` and `pnpm dev`. Run `make` to list the available commands.
+Once the server is running, open [localhost:3000](http://localhost:3000/) in your browser.
 
-## How a selection reaches the screen
+You can also run `make` to see all available commands. If you prefer to use pnpm directly, run `pnpm install --frozen-lockfile` and then `pnpm dev`.
 
-```mermaid
-flowchart TD
-  URL[Reporting URL] --> Page[Next.js page]
-  Sales[data.json] --> Models[Server reporting models]
-  Page --> Models
-  Models --> Board[Executive, Analyst or evidence view]
-  Board -->|Change selection| URL
-  Board -->|Preview a rule| Alerts[Session alerts]
-  Board -->|Ask a question| Chat[Copilot]
-  Chat -->|POST| Route[Chat route]
-  Fixtures[fixtures.json] --> Route
-  Route -->|Stream events| Chat
-  Chat -->|Open a citation| URL
-```
+## How it works
 
-The [App Router page](app/page.tsx) parses the URL and the [Board](components/desk/board.tsx) builds only the active layout. The server keeps an index of the fixed series. A reporting change costs a server round trip, but the browser receives the values it needs without downloading the whole series or keeping a second data cache.
+For this take-home, imagine you’re a commercial director reviewing the sales results for May 2026.
 
-[ViewProvider](components/desk/use-view.tsx) and the server share [nuqs parsers](components/desk/query.ts). A link opens the Executive portfolio for May 2026 by default.
+Sales were **$101,971** above forecast, but six markets still needed attention. Let’s take a closer look at Germany and see what happened there in March.
 
-| What changes                   | URL examples                                                                                                                                                                | Behavior                                                                           |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Place, product, mode or record | `region=eu`, `market=de`, `product=veltrix`, `mode=analyst`, `evidence=true`                                                                                                | Push a history entry. A valid market takes precedence over a region.               |
-| Month, window, map or peers    | `period=2026-03`, `months=12`, `from=2025-06`, `metric=growth`, `compare=fr`, `compare2=gb`                                                                                 | Replace the entry. Selecting a month inside the window keeps that window in place. |
-| Markets table                  | [Filtered watchlist](https://market-operations.vercel.app/?mode=analyst&show=watchlist&search=Germany&sort=gap.asc) with `show=watchlist`, `search=Germany`, `sort=gap.asc` | Replace the entry locally. Filtering and sorting leave the board totals unchanged. |
+1. In **Attention**, choose **Explain** next to Germany. On mobile, open the chat bubble first. Copilot streams a prepared answer about March, then shows numbered sources.
+2. [Source 2](https://market-operations.vercel.app/?market=de&period=2026-03&evidence=true) shows March revenue of **$1,211,930**, down **$452,949** from February and **$102,095** below forecast.
+3. [Source 3](https://market-operations.vercel.app/?market=de&product=veltrix&period=2026-03&evidence=true) attributes **$138,898** of the drop to Veltrix. **Change by product** shows how much each product declined. The records can’t tell you why.
+4. Go back and open [Analyst mode](https://market-operations.vercel.app/?mode=analyst&market=de&period=2026-03&compare=fr&compare2=gb). Select a heatmap cell or a revenue bar, then choose **Copy link to this view**.
 
-Use the evidence view’s **Back** button to restore the selection from before the first citation. It keeps the current mode, even after a same-tab reload. A recipient of an evidence link returns to that record’s own scope. Copy uses the current table inputs even when rapid typing has delayed address-bar updates. Chat history, drafts and saved rules stay in memory and disappear on reload.
+[![Copilot source 3 beside the March Veltrix sales record for Germany, showing $427,196 actual and $461,648 forecast](docs/screenshots/copilot-evidence.png)](https://market-operations.vercel.app/?market=de&product=veltrix&period=2026-03&evidence=true)
 
-## How to read the numbers
+More screenshots show [Analyst figures](docs/screenshots/analyst-dashboard.png), [the radar, map and heatmap](docs/screenshots/geographic-comparison.png), [alert configuration](docs/screenshots/alert-configuration.png) and [the phone layout](docs/screenshots/mobile-dashboard.png).
 
-[The dataset](data.json) has 1,560 monthly rows covering 13 markets in four regions, five products and 24 months from June 2024 through May 2026. [The index](server/metrics.ts) checks identifiers, duplicates and coverage. It sums USD amounts and units before computing ratios.
+### Reading the numbers
+
+The [dataset](data.json) covers 13 markets, four regions and five products from June 2024 through May 2026. The [server](server/metrics.ts) checks all 1,560 rows for gaps and duplicates, then calculates percentages from totals.
 
 | Measure               | Calculation                                                |
 | --------------------- | ---------------------------------------------------------- |
@@ -68,23 +47,138 @@ Use the evidence view’s **Back** button to restore the selection from before t
 | Year-over-year growth | Percentage change from the supplied prior-year sales value |
 | Heatmap               | Attainment minus 100%, in percentage points                |
 
-- **Executive** shows the selected month and up to three movers by absolute year-over-year change. Selecting a market switches the movers to products. The revenue chart totals the visible 6, 12 or 24 months. Its bars, ticks and points show actual sales, forecast and prior-year sales. A separate strip shows each month’s gap.
-- **Analyst** adds exact figures, a monthly heatmap and a radar comparing two or three markets. Ranks include all 13 markets. Ties share a rank, and first place sits at the edge. The table gives the actual values. The share axis expresses revenue as a fraction of portfolio sales, so the two rankings coincide.
-- **Geography** shades countries by attainment or annual growth. Selecting one country keeps regional peers available. The map’s list gives exact figures, including for countries that are difficult to target on a phone.
-- **Market status and share** come from the supplied May all-product snapshot. Spain is off track despite beating forecast. Germany’s 8.9% market share and its 7.3% share of portfolio revenue measure different things. Other months and product selections use unrounded attainment against plan and omit snapshot share.
-- **Needs attention** follows the selected scope. In Germany in March, all five products missed plan. The **Attention** panel always tracks the six flagged markets in the May snapshot.
-- **Evidence** shows the selected sales record. The product breakdown explains the change from the previous month across all five products. June 2024 has no previous month in the dataset.
+**Needs attention** changes with your selection. The **Attention** panel and alert previews always use May 2026 across all products.
 
-## Copilot and failure handling
+Spain beat its forecast, but the dataset still flags it as off track.
 
-[The route](app/api/chat/route.ts) takes only the question. The first [fixture](fixtures.json) with a matching keyword wins, with a low-confidence fallback. Recognized dates outside the reporting window trigger an abstention unless the question requests a simulated error. Suggestions can reflect the current view, but dashboard filters and previous turns never reach the route. An in-range keyword match can still answer a different question. Check the stated scope and records.
+Germany’s market share (8.9%) and its share of portfolio revenue (7.3%) measure different things.
 
-| Try asking                          | What to look for                                                                          |
-| ----------------------------------- | ----------------------------------------------------------------------------------------- |
-| “Give me a portfolio summary”       | Stop the stream, keep the partial text and retry as a new turn.                           |
-| “What’s behind the forecast miss?”  | Low confidence. May finished above plan overall despite shortfalls in individual markets. |
-| “How will Germany perform in 2027?” | Copilot declines to project beyond May 2026.                                              |
-| “force error”                       | The mock returns a failure. Retrying the same trigger reproduces it.                      |
+## Design decisions
+
+With so much information to display, I was worried the dashboard would feel overwhelming.
+
+So I started with the questions I thought people would ask.
+
+- How is the business performing?
+- Are we meeting our targets?
+- What needs my attention today?
+- Which markets are underperforming, and by how much?
+- What explains those changes?
+- How can I verify the explanation?
+
+I organized the information in layers. Start with an overview, then explore a market or product that catches your attention.
+
+**Executive** helps you decide where to focus. You can see monthly totals, what changed since last year and which products drove the change. The chart compares sales with forecast and last year over 6, 12 or 24 months.
+
+**Analyst** lets you dig deeper into the same data with exact figures, a monthly heatmap and a radar chart.
+
+Compare two or three markets on the radar. It ranks them across all 13 markets, with first place at the edge. Revenue and portfolio share rank alike because both use the same sales figures.
+
+### Copilot
+
+I wanted Copilot to help people investigate problems and make decisions with confidence.
+
+That means showing where an answer comes from, how reliable it is and when the data can’t answer the question.
+
+The dashboard uses sales records, while [Copilot](components/desk/copilot/) streams [prepared answers](fixtures.json).
+
+Like the [starter handler](reference/chat-route.ts), the [mock route](app/api/chat/route.ts) only receives your question. Filters and chat history don’t affect the reply.
+
+| Try asking                          | What happens                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------------- |
+| “Give me a portfolio summary”       | Stop midway, keep the partial reply and retry.                                     |
+| “What’s behind the forecast miss?”  | Low confidence. Some markets missed forecast, but May finished above plan overall. |
+| “How will Germany perform in 2027?” | Copilot explains that the data ends in May 2026.                                   |
+| “force error”                       | Simulates a timeout on every attempt.                                              |
+
+The mock checks your wording and whether the sources cover your question. Unrecognized phrases and invalid dates get a low-confidence reply without citations.
+
+Even with a match, check that the sources answer what you meant.
+
+## Technical decisions
+
+### Architecture
+
+I went with [Next.js](app/page.tsx) and TypeScript, as suggested in the assignment.
+
+I wanted to keep most of the data processing on the server and use React in the browser to handle the interactions.
+
+```mermaid
+flowchart LR
+    subgraph Server
+        Data[data.json] --> Sales[Sales calculations]
+        Fixtures[fixtures.json] --> API[Chat API]
+    end
+
+    subgraph Browser
+        Dashboard[Dashboard]
+        Copilot[AI Copilot]
+    end
+
+    Sales -->|Metrics and charts| Dashboard
+    API -->|Streamed answers| Copilot
+    Copilot -->|Open citation| Dashboard
+```
+
+For example, when you select Germany, the server calculates the numbers for that market and [renders the corresponding charts](components/desk/board.tsx). The browser handles things like tooltips, keyboard navigation and filter changes.
+
+This means we make another request when switching markets, but we avoid sending the entire dataset and the ECharts runtime to the browser.
+
+The Copilot works independently through a streaming API. When you open a citation, the dashboard takes you to the corresponding sales record.
+
+### State management
+
+I wanted people to share the view they were looking at, so I kept the selection in the URL using [nuqs](components/desk/query.ts).
+
+| State                                     | Where it lives   |
+| ----------------------------------------- | ---------------- |
+| Sales data and calculations               | Server           |
+| Selected market, product, period and mode | URL              |
+| Chart comparisons and table filters       | URL              |
+| Conversations and saved alerts            | React state      |
+| Tooltips, dialogs and focus               | React components |
+
+[ViewProvider](components/desk/use-view.tsx) coordinates URL changes. [Desk](components/desk/desk.tsx) keeps conversations and saved alerts across views until you reload.
+
+Switching markets, products or modes, or opening and closing a sales record, adds a history entry. Changing only the month or comparison updates the current entry. **Back** returns you to your previous view. Sorting a [watchlist](https://market-operations.vercel.app/?mode=analyst&show=watchlist&search=Germany&sort=gap.asc) leaves totals unchanged.
+
+### Components and styling
+
+I used Base UI for scrolling and shared Tailwind [tokens](app/globals.css) to keep charts and [controls](components/ui/) consistent.
+
+[Navigation](components/desk/navigation.tsx) handles the sidebar and header. I grouped the [dashboard components](components/desk/) by feature.
+
+### Organizing the code
+
+Almost everything outside React was ending up in `lib/`. I’ve seen how hard that gets to maintain. So I asked the AI to look at one of my projects and apply the same principles here.
+
+I kept [reusable code](lib/), [data access](server/), [business rules](domain/) and [UI components](components/desk/) separate.
+
+I use pure functions where I can. For example, I can test a failed alert save without rendering the form.
+
+### Charts
+
+I started with Apache ECharts, then tried custom SVGs to control how bars and labels lined up. I wasn’t sure I wanted to maintain every chart myself, so I gave ECharts another try.
+
+I ended up using [ECharts](components/desk/echarts.tsx) to render SVG on the server and React for resizing, tooltips and keyboard navigation.
+
+This keeps ECharts out of the browser bundle but adds work on the server and makes responses larger.
+
+I checked the migration with visual comparisons and keyboard tests.
+
+The [revenue](components/desk/revenue/) and [radar](components/desk/radar/) charts use the same calculations to draw the charts and position their [controls](components/desk/revenue/revenue-frame.tsx).
+
+On the [map](components/desk/map/map-chart.tsx), I reused the Natural Earth paths for keyboard selection.
+
+### Streaming
+
+I used `fetch` so I could POST a question and let users stop a reply midstream.
+
+A server-sent event can arrive in chunks, so the [reader](src/api/read-chat.ts) waits for the full event before Zod checks it against the [contract](CONTRACT.md).
+
+The [reducer](domain/chat.ts) ignores late events from previous requests so they can’t interrupt the current reply.
+
+React renders answers as plain text. [Citations](domain/citations.ts) only become clickable when they match a sales record.
 
 ```sh
 curl -N http://localhost:3000/api/chat \
@@ -92,23 +186,35 @@ curl -N http://localhost:3000/api/chat \
   -d '{"question":"What happened in Germany?"}'
 ```
 
-Streaming `fetch` supports a POST body and cancellation. [The reader](src/api/read-chat.ts) buffers incomplete UTF-8 and Server-Sent Event frames. Zod checks the [wire format](CONTRACT.md) at runtime. [The reducer](domain/chat.ts) keeps one active turn, ignores stale events and preserves partial text on interruption. A completed answer renders as plain text with numbered links. [Citation resolution](domain/citations.ts) leaves unknown or conflicting references visible without a link.
+### Alerts
 
-### Try an alert failure
+I used React Hook Form for [alerts](components/desk/alerts/) and Zod for validation. Fluture lets me cancel saves and streams the same way.
 
-Open [Germany with a simulated failure](https://market-operations.vercel.app/?market=de&fail=1), choose **Set alert** and save the default rule. The preview checks May’s all-product data. The dashboard and alerts calculate Germany’s 92.2% attainment from $1,676,586 in sales divided by $1,817,644 in forecast, even though the supplied summary lists 92.0%. That falls below the 95% threshold.
+When you save an alert, it appears in the list right away. If the save fails, the row disappears but you keep your draft.
 
-React Hook Form manages edits and Zod checks the rule. A pending row appears during the 450 ms simulated save. On failure the row disappears, the draft survives and the simulation clears. Choose **Retry** to submit the original rule with a new attempt ID, or edit the draft and choose **Save alert**. Only one rule per scope, measure and direction can be active. This demo sends no notifications.
+Try opening [Germany](https://market-operations.vercel.app/?market=de&fail=1) and saving the default rule under **Set alert**. After the simulated failure, retry the original rule or edit it first. The demo sends no notifications.
 
-## Engineering decisions
+I noticed Germany’s May summary listed 92.0% attainment. Dividing sales by forecast ($1,676,586 ÷ $1,817,644) gives 92.24%.
 
-- **Boundaries.** [Domain rules](domain/) take plain values. [Server modules](server/) read the dataset. [Desk components](components/desk/) own interaction, focus and cancellation. The shared [library](lib/) wraps typed results, failures and Fluture. A single cancellation convention covers both the stream and alert timer, at the cost of learning another abstraction.
-- **Charts.** [Apache ECharts](components/desk/echarts.tsx) renders SVG on the server for revenue, radar, sparklines, the heatmap, geography, status and share bars, attainment and the product waterfall. This keeps the chart runtime out of the browser bundle. Server rendering costs CPU and adds SVG to HTML and reporting updates. Grouped bars share one plot per group, and each heatmap row shares one plot across its month cells.
-- **Controls and styling.** React handles URL selections, focus, tooltips and responsive labels. Tailwind v4 maps [design tokens](app/globals.css) to [shared controls](components/ui/) and chart colors. A [custom ECharts series](components/desk/map/map-chart.tsx) uses the same Natural Earth paths as the keyboard targets. [Revenue](components/desk/revenue.tsx) keeps the forecast ticks and prior-year markers aligned with the bars. If a plot fails, its values remain available through tables, lists or text.
-- **Accessibility.** Arrow keys move through months, heatmap cells and countries. Enter selects a country. Escape dismisses overlays and restores focus. A pending alert save keeps its dialog open until it settles. Opening a citation focuses the matching record when it arrives. Exact tables, text summaries, signed values and status labels supplement charts and color. Live regions announce turn states and save results. Reduced motion limits transitions.
-- **Standards.** Strict TypeScript checks indexed access and optional properties. ESLint enforces import boundaries. SonarJS limits cognitive complexity to 10 per function, including tests. For this fixed dataset, the checks prioritize calculations, state transitions and real browser journeys over a coverage percentage or large snapshots of generated SVG.
+I used the calculated value for charts and alerts. It’s below the default 95% threshold.
 
-## Verification
+## Accessibility
+
+I wanted people to explore the dashboard with a keyboard.
+
+Use the arrow keys to move through months, heatmap cells and countries. Enter selects a country. Escape closes overlays and returns focus to the previous control.
+
+When you open a citation, focus moves to the record once it loads.
+
+Tables, labels and signed values let you read the numbers without relying on color or charts.
+
+The app respects reduced motion preferences and announces chat and save updates through ARIA live regions.
+
+I used [axe](tests/e2e/accessibility.spec.ts) to check selected screens against WCAG 2.1 A and AA and tested [radar focus in high contrast](tests/e2e/comparison.spec.ts).
+
+I’d still like to test the application with screen readers and physical devices.
+
+## Testing
 
 ```sh
 make check
@@ -116,16 +222,33 @@ make install-browser
 PLAYWRIGHT_PRODUCTION=1 make test-e2e
 ```
 
-`make check` runs both lint checks, generates route types, type-checks, runs Vitest and builds for production. Install Chromium once and after Playwright upgrades. The browser suite starts Next.js on port 3100. Stop `make dev` before using the default development-mode `make test-e2e`. For a production preview use `make start` after the build.
+`make check` runs the linters, checks the types, runs Vitest and creates a production build.
 
-- **Vitest** checks that revenue adds up across the hierarchy in June 2024 (first month), March 2026 (Germany’s dip) and May 2026 (latest snapshot). It also checks prepared answers against the dataset, malformed stream frames, cancellation, stale events, citation resolution and alert rollback.
-- **Playwright** covers Chromium desktop and phone layouts, history, copied links, chart navigation, focus and failure recovery. Automated axe checks target WCAG 2.1 A and AA rules on selected screens.
-- **Deliberate limits.** The mock assistant tests cover the assignment questions, unsupported requests and known date regressions. They skip equivalent phrasings. Chart checks focus on values, keyboard access and readable alternatives. Exact pixel alignment across breakpoints is left to visual review.
-- Additional local checks exercised navigation, scrolling and cited records in Chromium, Firefox and WebKit. Firefox reported a scroll performance warning during the Analyst journey. Manual screen-reader testing and physical device checks remain open.
+Reinstall Chromium after Playwright upgrades. The tests use port 3100. Stop `make dev` before running `make test-e2e` in development mode.
 
-## Performance and deployment
+### What I tested
 
-A long answer used to move upward as text and sources arrived. Replies now grow downward, follow the stream until the reader scrolls up or focuses an earlier answer, and preserve the reading position across tab changes.
+I focused on mistakes that could change the numbers or stop someone from finishing a task.
+
+I used [Vitest](tests/) for calculations, components, streaming and failed saves. [Integration tests](tests/chat-route.test.ts) send questions to the endpoint and check the events it returns.
+
+With [Playwright](tests/e2e/), I tested sharing, keyboard navigation and recovery from failures on desktop and mobile layouts.
+
+I can test chart values and whether a tooltip opens. But I still use the app myself to check alignment, see which numbers stand out and judge how the interactions feel.
+
+### What I skipped
+
+Since Copilot uses prepared answers, I tested the assignment questions and known date issues. I skipped testing every possible phrasing.
+
+I kept strict TypeScript, import restrictions and a cognitive complexity limit of 10 per function.
+
+In personal projects, I also check dependency graphs for circular imports. That felt excessive for a fixed dataset and mock backend. I’d revisit those checks and add integration tests as the app grows.
+
+## Production
+
+### Performance
+
+I measured a local production build **before the ECharts migration**. Each result is the median of three cold runs per device profile.
 
 | Local measurement          | Desktop | Emulated phone |     Budget |
 | -------------------------- | ------: | -------------: | ---------: |
@@ -134,26 +257,50 @@ A long answer used to move upward as text and sources arrived. Replies now grow 
 | Cumulative Layout Shift    |   0.000 |          0.006 |      ≤ 0.1 |
 | Initial encoded JavaScript |  323 KB |         323 KB |   ≤ 350 KB |
 
-These medians come from three cold browser runs per profile on a local production build before the ECharts migration. Chromium ran at 1440 × 900 and 375 × 812. The phone profile used 4× CPU slowdown, 100 ms latency and 3.2 Mbps downstream. Each run streamed the summary, opened Germany’s Veltrix citation, returned and switched to Analyst. No tasks over 50 ms were observed during the summary stream. Field performance is still unknown.
+I ran Chromium at 1440 × 900 and 375 × 812. On mobile, I used a 4× CPU slowdown, 100 ms latency and a 3.2 Mbps connection.
 
-[GitHub Actions](.github/workflows/check.yml) installs the frozen lockfile and runs the checks above on pull requests. Vercel creates previews and deploys `main`. The dynamic board and chat need a Next.js runtime. Serve hashed assets from the CDN and preserve the chat route’s `no-cache, no-transform` response and incremental delivery. After release, check the deployed commit, a shared record, streaming and Stop. If verification fails, restore the previous working production deployment and verify it before resuming releases.
+Each time, I asked for a portfolio summary, opened Veltrix’s sales record, went back and switched to Analyst.
 
-[Page](app/error.tsx) and [root](app/global-error.tsx) fallbacks let the reader retry the current URL. [Local telemetry](components/web-vitals.tsx) emits `market-ops:telemetry` on `window` with a named Web Vital and finite value, or the failed boundary. No external collector receives events. For a wider rollout, forward only those fields, check the 75th percentile by device and measure time to first token, interruptions and failed saves. Keep URLs, questions, answers and exception details out of reports.
+No task exceeded 50 ms during streaming. Firefox separately flagged slow scrolling in Analyst.
 
-## AI-assisted workflow
+If you scroll up during a reply, auto-scroll stops so you can keep reading.
 
-The [project skill](.claude/skills/market-ops/SKILL.md) defines module ownership, naming, failure handling and verification. Codex split the work into pull requests. Separate read-only reviews checked assumptions against the implementation. One example was a review of the date guard. A test using `06/01/2026` reproduced a match for January when the intended US date was June 1, outside the data. The date guard now reads that US date as June 1 and the [regression test](tests/chat.test.ts) checks for an abstention.
+### Deployment
 
-A useful task template was to specify the observed behavior, expected result, files owned by the change and proof required. For the alert form, that meant showing the pending row on a short phone, forcing failure, editing the threshold and retrying. A browser test verifies that exactly one original rule survives.
+[GitHub Actions](.github/workflows/check.yml) runs the checks described above on every pull request. Vercel creates preview deployments and deploys changes from `main`.
 
-## Personal reflections
+The dashboard and chat need a Next.js runtime. I’d cache hashed assets on the CDN and keep `no-cache, no-transform` on chat responses so replies arrive incrementally.
 
-I wanted to bring some of the patterns I've been using in my own projects to this take-home, especially pure functions, explicit state transitions and typed failures. One thing I asked the AI to change was how it organized the code. Almost everything outside React ended up in `lib/`. I've seen this happen in other projects, and after a while it's hard to tell what belongs there. So I asked it to keep only the reusable abstractions in `lib/` and separate the business rules, data access and UI. For example, I can test what happens when an alert save fails without rendering the form.
+### Error handling and monitoring
 
-We started with ECharts and tried drawing the charts ourselves with SVG. The current version uses ECharts to generate the SVG and keeps the controls in React. As we worked on the design, I wanted more control over how the bars and labels lined up and how people could interact with the charts. The trade-off is that we're also responsible for things like resizing and keyboard navigation.
+I added [page](app/error.tsx) and [root](app/global-error.tsx) error boundaries so users can retry when something goes wrong.
 
-If I were building an MVP, I'd spend less time on the custom visualizations and more time going through the whole flow with users. Can they spot a market that's underperforming, ask the copilot what happened, check the numbers behind the answer and decide what to do next?
+[Telemetry](components/web-vitals.tsx) stays in the browser.
 
-## Next steps
+In production, I’d track Web Vitals at the 75th percentile by device, rendering errors, time to first token and failed saves.
 
-The next product test is whether a reviewer can tell which figures belong to the dashboard and which belong to a prepared answer, especially after changing the month. A production pilot would also need durable alert rules, delivery feedback and manual assistive technology checks. The current exercise keeps the original [dataset](data.json) and [reference handler](reference/chat-route.ts) alongside the [running mock](app/api/chat/route.ts).
+I’d keep URLs, questions, answers and raw exceptions out of those reports.
+
+## How I used AI
+
+I used Claude and Codex. Most of my tokens went into testing. While the agents worked, I read the code, used the app and took notes.
+
+Several prototypes met the requirements, but I wasn’t happy with how they looked or felt to use.
+
+So I brought in visual references and guided the next iterations. I think this is where human judgment makes a big difference.
+
+I updated the [agent instructions](.claude/skills/market-ops/SKILL.md) as I made decisions about the architecture.
+
+For fixes, I described what happened, what I expected, which files to change and how to verify the result.
+
+Codex split the work into pull requests. A separate review caught a date we were reading as January. The [regression test](tests/chat-route.test.ts) checks that `06/01/2026` means June 1, outside the dataset.
+
+## What I’d do with more time
+
+I’d start by watching real users. I based the design on the requirements, visual references and my own judgment. I’d like to see how well it works in practice.
+
+Can people spot an underperforming market, investigate it, check Copilot’s answer and decide what to do next? After switching months, can they tell which figures belong to the answer?
+
+I’d also try larger datasets, missing records, slower responses and less predictable AI answers.
+
+Before a pilot, I’d replace the mock backend, save alerts across sessions and track notification delivery.

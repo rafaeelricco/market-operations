@@ -1,9 +1,9 @@
 import type { MarketSnapshot } from "@domain/catalog"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import { failure } from "@lib/error"
+import { failure } from "@lib/failure"
 import { catalog } from "@server/catalog"
 import { alertDraft, describeRule, formatMatch, isDuplicate, matchingMarkets, submitStep, visibleRules, type AlertDraftInput, type AlertRule, type AlertSubmit } from "@domain/alerts"
-import { saveAlert } from "@desk/save-alert"
+import { saveAlert } from "@desk/alerts/save-alert"
 
 const draft: AlertDraftInput = {
   scope: "de",
@@ -83,11 +83,13 @@ describe("alertDraft", () => {
 describe("matchingMarkets", () => {
   test.each(["below", "above"] as const)("a value equal to the threshold never triggers a %s alert", (direction) => {
     const condition = { ...rule, threshold: 92, direction }
-    expect(matchingMarkets(condition, snapshots)).toEqual([])
+    expect(matchingMarkets(condition, snapshots)).toEqual({ hits: [], total: 1 })
   })
 
   test("a market alert checks just that market", () => {
-    expect(matchingMarkets(rule, snapshots).map((market) => market.id)).toEqual(["de"])
+    const { hits, total } = matchingMarkets(rule, snapshots)
+    expect(total).toBe(1)
+    expect(hits.map((market) => market.id)).toEqual(["de"])
   })
 
   test("both European markets exceed 90% attainment", () => {
@@ -97,7 +99,9 @@ describe("matchingMarkets", () => {
       direction: "above",
       threshold: 90,
     }
-    expect(matchingMarkets(europe, snapshots).map((market) => market.id)).toEqual(["de", "fr"])
+    const { hits, total } = matchingMarkets(europe, snapshots)
+    expect(total).toBe(2)
+    expect(hits.map((market) => market.id)).toEqual(["de", "fr"])
   })
 
   test("a portfolio alert finds every market with a negative gap", () => {
@@ -107,7 +111,9 @@ describe("matchingMarkets", () => {
       measure: "gap",
       threshold: 0,
     }
-    expect(matchingMarkets(portfolio, snapshots).map((market) => market.id)).toEqual(["de", "us"])
+    const { hits, total } = matchingMarkets(portfolio, snapshots)
+    expect(total).toBe(3)
+    expect(hits.map((market) => market.id)).toEqual(["de", "us"])
   })
 })
 

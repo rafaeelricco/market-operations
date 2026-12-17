@@ -2,8 +2,8 @@
 Server models for the map, market comparisons and the sales records behind a citation.
 
     View
-        |-- map     --> selected market and its regional peers
-        |-- radar   --> two or three markets ranked against the portfolio, with ties sharing a rank
+        |-- map     --> ranked markets in the frame and background ids for the remaining outlines
+        |-- radar   --> all choices and portfolio ranks for the compared markets, with ties sharing a rank
         |-- heatmap --> forecast gaps in percentage points for the same markets as the map
         +--> record --> figures for the exact scope
 
@@ -26,24 +26,22 @@ export {
   type BridgeModel,
   frameIdOf,
   mapModel,
-  ranksOf,
+  rankOf,
   radarModel,
   heatmapModel,
   recordModel,
-  bridgeAxis,
   bridgeModel,
-  bridgeCaption,
 }
 
 import "server-only"
-import { scopeNameOf } from "@domain/catalog"
-import { catalog, marketsOf, productsOf, regionsOf } from "@server/catalog"
+import { marketsOf, productsOf, regionsOf, scopeNameOf } from "@domain/catalog"
+import { catalog } from "@server/catalog"
 import { dollars } from "@domain/format"
 import { hasSnapshot, marketStatusOf, type MarketStatus } from "@domain/market-status"
 import { heatStep, mapBin, type HeatStep, type MapBin } from "@domain/scales"
 import { previousPeriod, type MarketId, type Period, type ProductId, type RegionId, type Status } from "@domain/ids"
 import { membersOf, metricsOf, productChanges } from "@server/metrics"
-import { PORTFOLIO, radarPair, windowPeriods, type Metric, type Place, type Scope, type View } from "@domain/view"
+import { PORTFOLIO, radarSelection, windowPeriods, type Metric, type Place, type RadarSelection, type Scope, type View } from "@domain/view"
 
 type FrameId = "world" | RegionId
 
@@ -71,7 +69,6 @@ type MapMarket = {
   status: MarketStatus
   value: number
   bin: MapBin
-  inScope: boolean
 }
 
 type MapModel = {
@@ -81,29 +78,34 @@ type MapModel = {
   frameName: string
   selected: MarketId | null
   scopeName: string
-  markets: MapMarket[]
+  backgroundIds: MarketId[]
   list: MapMarket[]
 }
 
 const mapModel = (view: View): MapModel => {
   const frame = frameIdOf(view.place, regionOf)
-  const markets = marketsOf(catalog).map(({ id, name, regionId, status }): MapMarket => {
+  const backgroundIds: MarketId[] = []
+  const list: MapMarket[] = []
+  for (const { id, name, regionId, status } of marketsOf(catalog)) {
+    if (frame !== "world" && frame !== regionId) {
+      backgroundIds.push(id)
+      continue
+    }
     const metrics = metricsOf({
       place: marketPlace(id),
       product: view.product,
       period: view.period,
     })
     const value = metrics[view.metric]
-    return {
+    list.push({
       id,
       name,
       regionId,
       status: marketStatusOf(view, status, metrics.attainment),
       value,
       bin: mapBin(value, view.metric),
-      inScope: frame === "world" || frame === regionId,
-    }
-  })
+    })
+  }
   return {
     metric: view.metric,
     snapshot: hasSnapshot(view),
@@ -111,8 +113,8 @@ const mapModel = (view: View): MapModel => {
     frameName: frame === "world" ? "All regions" : catalog.regions[frame].name,
     selected: selectedMarket(view.place),
     scopeName: scopeNameOf(view, catalog),
-    markets,
-    list: markets.filter((m) => m.inScope).sort((a, b) => a.value - b.value),
+    backgroundIds,
+    list: list.sort((a, b) => a.value - b.value),
   }
 }
 
@@ -130,27 +132,15 @@ type RadarMarket = {
   scores: Record<RadarAxis, RadarScore>
 }
 
-type RadarModel = {
+type RadarModel = RadarSelection<RadarMarket> & {
   period: Period
   axes: RadarAxis[]
-  markets: RadarMarket[]
-  primary: RadarMarket
-  comparison: RadarMarket
-  third: RadarMarket | null
+  choices: readonly Pick<RadarMarket, "id" | "name">[]
 }
 
-const ranksOf = (values: readonly number[]): number[] => {
-  const descending = [...values].sort((x, y) => y - x)
-  return values.map((v) => descending.indexOf(v) + 1)
-}
+const rankOf = (value: number, values: readonly number[]): number => 1 + values.filter((other) => other > value).length
 
 const reachOf = (rank: number, count: number): number => 0.25 + (0.75 * (count - rank)) / Math.max(1, count - 1)
-
-const radarMarket = (markets: readonly RadarMarket[], id: MarketId): RadarMarket => {
-  const market = markets.find((market) => market.id === id)
-  if (!market) throw new Error(`Missing radar scores for ${id}`)
-  return market
-}
 
 const byAxis = <T>(valueOf: (axis: RadarAxis) => T): Record<RadarAxis, T> => ({
   revenue: valueOf("revenue"),
@@ -181,25 +171,26 @@ const radarModel = (view: View): RadarModel => {
     }
     return { id, name, values }
   })
-  const ranks = byAxis((axis) => ranksOf(measures.map((m) => m.values[axis])))
-  const markets = measures.map(({ id, name, values }, index): RadarMarket => {
+  const portfolioValues = byAxis((axis) => measures.map((m) => m.values[axis]))
+  const scoredMarket = (id: MarketId): RadarMarket => {
+    const market = measures.find((market) => market.id === id)
+    if (!market) throw new Error(`Missing radar measures for ${id}`)
     const scores = byAxis((axis) => {
-      const rank = ranks[axis][index]
-      if (rank === undefined) throw new Error(`Missing ${axis} rank for ${id}`)
+      const value = market.values[axis]
+      const rank = rankOf(value, portfolioValues[axis])
       const reach = reachOf(rank, measures.length)
-      return { value: values[axis], rank, reach }
+      return { value, rank, reach }
     })
-    return { id, name, scores }
-  })
-  const { primary, comparison } = radarPair(view.place, view.compare, catalog.markets)
-  const third = view.compare2
+    return { id, name: market.name, scores }
+  }
+  const { primary, comparison, third } = radarSelection(view, catalog.markets)
   return {
     period: view.period,
     axes: [...RADAR_AXES],
-    markets,
-    primary: radarMarket(markets, primary),
-    comparison: radarMarket(markets, comparison),
-    third: third && third !== primary && third !== comparison ? radarMarket(markets, third) : null,
+    choices: measures.map(({ id, name }) => ({ id, name })),
+    primary: scoredMarket(primary),
+    comparison: scoredMarket(comparison),
+    third: third ? scoredMarket(third) : null,
   }
 }
 
@@ -215,7 +206,6 @@ type HeatmapModel = {
   periods: Period[]
   period: Period
   selected: MarketId | null
-  placeName: string
   groups: HeatGroup[]
 }
 
@@ -234,7 +224,6 @@ const heatmapModel = (view: View): HeatmapModel => {
     periods,
     period: view.period,
     selected: selectedMarket(view.place),
-    placeName: scopeNameOf(view, catalog),
     groups: regionsOf(catalog)
       .filter(({ id }) => frame === "world" || frame === id)
       .map(({ id, name }) => ({
@@ -268,7 +257,7 @@ const changeSince = (actual: number, prior: number, period: Period): NonNullable
   changePct: (actual / prior - 1) * 100,
 })
 
-const recordModel = (view: View): RecordModel => {
+const recordModel = (view: Scope): RecordModel => {
   const { actual, forecast, gap, priorYear, units, growth, attainment } = metricsOf(view)
   const before = previousPeriod(view.period)
   return {
@@ -324,7 +313,7 @@ const bridgeAxis = (values: readonly number[]): { floor: number; ceil: number } 
   }
 }
 
-const bridgeModel = (view: View): BridgeModel => {
+const bridgeModel = (view: Scope): BridgeModel => {
   const basket: Scope = {
     place: view.place,
     product: null,

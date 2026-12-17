@@ -8,8 +8,8 @@ export { Radar }
 
 import "server-only"
 import { renderPlot, type PlotOptions } from "@desk/echarts"
-import { RadarFrame } from "@desk/radar"
-import { CENTER, RADIUS, seriesOf } from "@desk/radar-layout"
+import { RadarFrame } from "@desk/radar/radar-frame"
+import { CENTER, RADIUS, seriesOf } from "@desk/radar/radar-layout"
 import type { RadarModel } from "@server/analysis"
 
 const line = "var(--color-line)"

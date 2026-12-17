@@ -12,10 +12,9 @@ The reader reports `rejected`, `network` or `malformed`. Cancellation suppresses
 
 export { type ReadFailure, readChat }
 
-import { type Failure, failure } from "@lib/error"
+import { type Failure, failure } from "@lib/failure"
 import { Future } from "@lib/future"
-import { type Result, andThen } from "@lib/result"
-import { type ChatEvent, chatEvent } from "@api/chat"
+import { type ChatEvent, type ChatRequest, chatEvent } from "@api/chat-contract"
 
 type ReadFailure = Failure<"rejected", { status: number }> | Failure<"malformed"> | Failure<"network">
 
@@ -26,7 +25,7 @@ function readChat(question: string, post: typeof fetch, onEvent: (event: ChatEve
     void post("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ question } satisfies ChatRequest),
       signal,
     })
       .then(
@@ -83,29 +82,25 @@ function deliverFrames(frames: readonly string[], signal: AbortSignal, onEvent: 
     if (signal.aborted) break
     if (!frame.trim()) continue
     const event = eventOf(frame)
-    if (!event.ok) return event.error
-    onEvent(event.value)
+    if (event.type === "malformed") return event
+    onEvent(event)
   }
   return null
 }
 
 const PREFIX = "data: "
-const MALFORMED_FRAME = { ok: false, error: failure("malformed") } as const
+const MALFORMED_FRAME = failure("malformed")
 
-const eventOf = (frame: string): Result<Failure<"malformed">, ChatEvent> => {
+function eventOf(frame: string): ChatEvent | Failure<"malformed"> {
   if (!frame.startsWith(PREFIX)) return MALFORMED_FRAME
-  return andThen(jsonOf(frame.slice(PREFIX.length)), (json) => {
-    const parsed = chatEvent.safeParse(json)
-    return parsed.success ? { ok: true, value: parsed.data } : MALFORMED_FRAME
-  })
-}
-
-const jsonOf = (text: string): Result<Failure<"malformed">, unknown> => {
+  const text = frame.slice(PREFIX.length)
+  let json: unknown
   try {
-    const value: unknown = JSON.parse(text)
-    return { ok: true, value }
+    json = JSON.parse(text)
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error
     return MALFORMED_FRAME
   }
+  const parsed = chatEvent.safeParse(json)
+  return parsed.success ? parsed.data : MALFORMED_FRAME
 }

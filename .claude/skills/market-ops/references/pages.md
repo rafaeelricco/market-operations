@@ -6,7 +6,7 @@ composing the result. Read the installed Next.js guides for the APIs you touch (
 ## Where the read lives
 
 1. [The server page](../../../../app/page.tsx) receives `PageProps<"/">` and awaits `searchParams`. Parse that
-   plain object with the loader from `createLoader(viewParsers)`, then pass the query to `viewOf`. The separate `fail=1` flag controls
+   plain object with `loadQuery` from `@desk/query`, then pass the query to `viewOf`. The separate `fail=1` flag controls
    [alert save failures](forms.md) and stays outside the view.
 2. Pass the shell the plain `catalog`, `snapshotsAt(LATEST_PERIOD)` and `failSaves`. The latest all-products snapshots
    serve alerts and attention even when the board shows an earlier period.
@@ -24,7 +24,7 @@ without importing the dataset. See the [serialization rules](lib.md#boundary) fo
 reads the shared `ViewProvider`, which calls `useQueryStates` once. Keep one `NuqsAdapter` in [the layout](../../../../app/layout.tsx).
 
 - Define each key once in `viewParsers`. Use `nuqs/server` for parser factories shared with a Server Component and for
-  `createLoader`. The root `nuqs` entry declares `"use client"`. Keep hooks there. Check the import in
+  `loadQuery`, `serializeQuery` and `serializeFilters`. The root `nuqs` entry declares `"use client"`. Keep hooks there. Check the import in
   `components/desk/query.ts` itself. A server-safe loader in the page cannot fix a parser created from the client entry.
   Verify with a production build. Unit tests alone can miss this boundary.
 - `viewOf` gives a valid market precedence over a region. With neither, it selects the portfolio. Convert select
@@ -35,13 +35,20 @@ reads the shared `ViewProvider`, which calls `useQueryStates` once. Keep one `Nu
   re-centers it. Use `windowPeriods` for the resulting span and let the transition manage `from`.
 - `isNavigation` pushes history for place, product, mode or evidence changes. A change only to the month, window,
   metric or comparison replaces the entry. Those changes request fresh server models. Updates limited to
-  `search`, `show` and `sort` replace the entry with shallow routing. Keep the mode default for omitted `show`.
+  `attention`, `search`, `show` and `sort` replace the entry with shallow routing unless a board is pending.
+  `filterParsers` also limits history mirroring to those keys. Keep the mode default for omitted `show`.
   Render navigation progress from `pending`. Copy with `linkToView` to include edits queued for the URL.
 - `ViewProvider` saves the original filters with each evidence history entry. Reload and browser navigation restore them.
   A direct evidence link falls back to the current scope. Returning from a citation keeps the current mode.
+  Keep history mirroring optional. Restore an origin after a shallow write only if the latest update succeeded
+  and the URL still matches. Multiple updates can share a single nuqs promise.
+- Keep a queued section jump tied to its requested mode. Cancel it if a new mode or record supersedes it.
+  Wait for the matching board before moving focus. Exercise delayed responses in [board focus](../../../../tests/e2e/board-focus.spec.ts).
 
 ## Client islands
 
+- [Desk](../../../../components/desk/desk.tsx) passes state and callbacks to the
+  [navigation controls](../../../../components/desk/navigation.tsx). They share the shell's client boundary.
 - Put `"use client"` at the smallest interactive entry that needs hooks, event handlers or browser APIs. Its
   runtime imports join the client bundle. Pass server-rendered children through a slot.
 - Keep ephemeral state with its narrowest owner. Use `surfaceStep` for mutually exclusive overlays and

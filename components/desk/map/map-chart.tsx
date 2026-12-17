@@ -7,7 +7,7 @@ export { Geography }
 
 import "server-only"
 import { renderPlot } from "@desk/echarts"
-import { MapFrame } from "@desk/map/map"
+import { MapFrame } from "@desk/map/map-frame"
 import { BIN_COLOR, world } from "@desk/map/world"
 import type { MapModel } from "@server/analysis"
 

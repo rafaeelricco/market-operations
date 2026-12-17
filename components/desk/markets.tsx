@@ -1,7 +1,7 @@
 /*
 The market table shows the watchlist or all markets in scope.
 
-Search, sorting and row selection follow the URL without changing the underlying sales figures.
+Search, sorting and row selection follow the URL. Each row carries its server-rendered charts.
 Explicit tab stops keep adjacent sort buttons reachable with plain Tab in WebKit.
 */
 
@@ -9,7 +9,6 @@ Explicit tab stops keep adjacent sort buttons reachable with plain Tab in WebKit
 
 export { MarketsFrame }
 
-import type { ReactNode } from "react"
 import { ScrollArea } from "@ui/scroll-area"
 import type { MarketShow, MarketSort } from "@domain/view"
 import { Delta, Frame, MarketStatusMark } from "@desk/frame"
@@ -18,25 +17,22 @@ import { glideRows } from "@ui/glide-list"
 import { ArrowUp, Search, SortDownUp } from "@ui/icons"
 import { Toggle } from "@ui/toggle"
 import { compact, count, formatPeriod, percent } from "@domain/format"
-import type { MarketRow, MarketsModel } from "@server/overview"
-import { DEFAULT_SORT, MARKET_LABELS, effectiveMarketSort, marketColumns, nextMarketSort, visibleRows } from "@desk/market-rows"
+import type { MarketsModel } from "@server/overview"
+import { MARKET_LABELS, nextMarketSort, visibleRows, type ChartRows, type MarketRow } from "@desk/market-rows"
 import { cn } from "@ui/utils"
 
 const SHOWS = ["Watchlist", "All"] as const satisfies readonly MarketShow[]
 
 type MarketsProps = {
-  model: MarketsModel
+  model: Pick<MarketsModel, "title" | "period" | "selected"> & ChartRows
   dense: boolean
-  charts: Partial<Record<MarketRow["id"], { trend: ReactNode; bar: ReactNode }>>
 }
 
-function MarketsFrame({ model, dense, charts }: MarketsProps) {
+function MarketsFrame({ model, dense }: MarketsProps) {
   const { view, update } = useView()
   const show = view.show ?? (dense ? "All" : "Watchlist")
   const query = view.search
-  const columns = marketColumns(dense, model.snapshot)
-  const sort = effectiveMarketSort(view.sort ?? DEFAULT_SORT, columns)
-  const rows = visibleRows(model.rows, { show, query, sort })
+  const { columns, sort, rows } = visibleRows(model, { dense, show, query, sort: view.sort })
 
   const toggle = (row: MarketRow) =>
     update({
@@ -120,11 +116,11 @@ function MarketsFrame({ model, dense, charts }: MarketsProps) {
                     <Delta value={row.growth} format={(v) => percent(v, true)} />
                   </td>
                   <td>
-                    <Attainment row={row} bar={charts[row.id]?.bar} />
+                    <Attainment attainment={row.attainment} bar={row.bar} />
                   </td>
                   {dense && <td>{count(row.units)}</td>}
                   {dense && row.marketShare !== null && <td>{percent(row.marketShare)}</td>}
-                  <td className="text-start!">{charts[row.id]?.trend}</td>
+                  <td className="text-start!">{row.trend}</td>
                   <td className="text-start!">
                     <MarketStatusMark status={row.status} />
                   </td>
@@ -158,7 +154,7 @@ function SortHeader({ label, align, direction, onSort }: { label: string; align:
   )
 }
 
-function Attainment({ row, bar }: { row: MarketRow; bar: ReactNode }) {
+function Attainment({ attainment, bar }: Pick<MarketRow, "attainment" | "bar">) {
   return (
     <span className="inline-flex items-center justify-end gap-2">
       {bar && (
@@ -167,7 +163,7 @@ function Attainment({ row, bar }: { row: MarketRow; bar: ReactNode }) {
           <span className="absolute inset-y-0 left-1/2 w-px bg-surface" />
         </i>
       )}
-      {percent(row.attainment)}
+      {percent(attainment)}
     </span>
   )
 }

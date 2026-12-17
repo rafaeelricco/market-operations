@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest"
 import data from "@/data.json"
-import { catalog, marketsOf, productsOf, regionsOf } from "@server/catalog"
+import { marketsOf, productsOf, regionsOf } from "@domain/catalog"
+import { catalog } from "@server/catalog"
 import { LATEST_PERIOD, PERIODS, type Period } from "@domain/ids"
 import { metricsOf, monthlyMetricsOf, productChanges, totalsFrom } from "@server/metrics"
 import { PORTFOLIO, type Place } from "@domain/view"

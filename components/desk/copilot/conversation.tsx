@@ -9,9 +9,9 @@ export { Conversation }
 
 import type { InspectRecord } from "@desk/surface"
 import { useLayoutEffect, useRef, type FormEvent, type KeyboardEvent, type RefObject } from "react"
-import { TurnView } from "@desk/answer"
-import { suggestions } from "@desk/questions"
-import type { Copilot } from "@desk/use-copilot"
+import { TurnView } from "@desk/copilot/turn-view"
+import { suggestions } from "@desk/copilot/questions"
+import type { Copilot } from "@desk/copilot/use-copilot"
 import { type Catalog, placeNameOf, productNameOf } from "@domain/catalog"
 import { type Turn, isBusy, turnsOf } from "@domain/chat"
 import { formatPeriod, formatPeriodLong } from "@domain/format"
@@ -53,13 +53,12 @@ function revealReply(viewport: HTMLElement, content: HTMLElement): void {
 
 type ReadingPosition = { run: number; top: number | null; pinned: boolean }
 
-function useConversationScroll(
-  run: number | undefined,
-  streaming: boolean
-): {
+function useConversationScroll(last: Pick<Turn, "run" | "status"> | undefined): {
   viewport: RefObject<HTMLElement | null>
   content: RefObject<HTMLDivElement | null>
 } {
+  const run = last?.run
+  const streaming = last?.status === "streaming"
   const viewport = useRef<HTMLElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const position = useRef<ReadingPosition | null>(null)
@@ -123,7 +122,7 @@ function Conversation({
 }: {
   hidden: boolean
   catalog: Catalog
-  copilot: Copilot
+  copilot: Pick<Copilot, "state" | "stop">
   view: View
   draft: string
   setDraft(value: string): void
@@ -134,7 +133,7 @@ function Conversation({
   const turns = turnsOf(copilot.state)
   const busy = isBusy(copilot.state)
   const last = turns.at(-1)
-  const { viewport, content } = useConversationScroll(last?.run, busy)
+  const { viewport, content } = useConversationScroll(last)
   const asked = turns.map((turn) => turn.question)
   const available = suggestions(asked, view.place)
   const offer = !busy && !draft ? available[0] : undefined

@@ -1,5 +1,6 @@
 /*
 The fixture-backed chat endpoint streams one answer per question.
+At startup the route validates the fallback and abstention and separates error triggers from prepared answers.
 
     POST
         |-- 1. chatRequest --> trimmed question or HTTP 400
@@ -14,25 +15,33 @@ export { POST }
 
 import { z } from "zod"
 import fixtures from "@/fixtures.json"
-import { coversScope, normalizeQuestion, scopeOf } from "@/app/api/chat/coverage"
-import { type ChatEvent, chatRequest, doneEvent } from "@api/chat"
+import { coversScope, normalizeQuestion, scopeOf } from "@/app/api/chat/question-scope"
+import { type ChatEvent, chatRequest, doneEvent } from "@api/chat-contract"
 
 const TOKEN_DELAY_MS = 35
 
 const keywords = z.array(z.string().toLowerCase()).default([])
+const answer = doneEvent.pick({ citations: true, confidence: true }).extend({ text: z.string() })
+const uncited = answer.extend({ citations: z.tuple([]) })
+const fallback = z.object({ kind: z.literal("low_confidence"), answer: uncited.extend({ confidence: z.literal("low") }) })
 const fixture = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("error"), keywords, error: z.string() }),
+  z.object({ kind: z.literal("abstain"), keywords, answer: uncited }),
   z.object({
-    kind: z.enum(["normal", "low_confidence", "abstain"]),
+    kind: z.enum(["normal", "low_confidence"]),
     keywords,
     datedKeywords: keywords,
     quarterToDate: z.boolean().default(false),
-    answer: doneEvent.pick({ citations: true, confidence: true }).extend({ text: z.string() }),
+    answer,
   }),
 ])
-type Fixture = z.infer<typeof fixture>
+type Fixture = z.infer<typeof fixture> | z.infer<typeof fallback>
 
-const catalog = z.object({ default: fixture, fixtures: z.array(fixture) }).parse(fixtures)
+const { default: defaultAnswer, fixtures: entries } = z.object({ default: fallback, fixtures: z.array(fixture) }).parse(fixtures)
+const errors = entries.filter((item) => item.kind === "error")
+const abstention = entries.find((item) => item.kind === "abstain")
+if (!abstention) throw new Error("fixtures.json: missing abstention")
+const prepared = entries.filter((item) => item.kind !== "error" && item.kind !== "abstain")
 
 async function POST(request: Request): Promise<Response> {
   const body: unknown = await request.json().catch((error: unknown) => {
@@ -45,22 +54,21 @@ async function POST(request: Request): Promise<Response> {
   return eventStream(eventsOf(match), request.signal)
 }
 
-function fixtureFor(question: string): Fixture {
+const fixtureFor = (question: string): Fixture => {
   const asked = normalizeQuestion(question)
   const mentions = (keyword: string) => asked.includes(keyword)
-  const error = catalog.fixtures.find((item) => item.kind === "error" && item.keywords.some(mentions))
+  const error = errors.find((item) => item.keywords.some(mentions))
   if (error) return error
 
   const scope = scopeOf(asked)
-  const abstention = catalog.fixtures.find((item) => item.kind === "abstain")
-  if (!scope || abstention?.keywords.some(mentions)) return abstention ?? catalog.default
+  if (scope.type === "outside" || abstention.keywords.some(mentions)) return abstention
+  if (scope.type === "malformed") return defaultAnswer
 
-  const match = catalog.fixtures.find((item) => {
-    if (item.kind === "error" || item.kind === "abstain") return false
+  const match = prepared.find((item) => {
     const supported = item.keywords.includes(scope.phrase) || (scope.dates.length > 0 && item.datedKeywords.includes(scope.phrase))
     return supported && coversScope(scope, item.answer.citations, item.quarterToDate)
   })
-  return match ?? catalog.default
+  return match ?? defaultAnswer
 }
 
 function* eventsOf(fixture: Fixture): Generator<ChatEvent, void> {

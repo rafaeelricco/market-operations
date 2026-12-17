@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest"
 import { compact } from "@domain/format"
-import type { MarketId } from "@domain/ids"
-import { isFlagged, marketStatusOf } from "@domain/market-status"
+import { PERIODS, type MarketId } from "@domain/ids"
+import { MONTHS } from "@domain/view"
+import { isFlagged, marketStatusOf, meetsPlan } from "@domain/market-status"
 import { kpisModel, marketsModel, productsModel, revenueModel, topMovers, windowTotals, type Mover } from "@server/overview"
 import { germanyMarch, mayPortfolio } from "@/tests/views"
 
@@ -88,6 +89,14 @@ describe("topMovers", () => {
 })
 
 describe("revenueModel", () => {
+  test.each(MONTHS)("each %i-month window identifies the selected point among its own totals", (months) => {
+    for (const period of PERIODS) {
+      const { points, selected } = revenueModel({ ...mayPortfolio, months, period })
+      expect(selected.point.period).toBe(period)
+      expect(selected.point).toBe(points[selected.index])
+    }
+  })
+
   test("monthly revenue details show exact amounts for Analyst and evidence", () => {
     expect(revenueModel(mayPortfolio).precision).toBe("compact")
     expect(revenueModel({ ...mayPortfolio, mode: "analyst" }).precision).toBe("details")
@@ -99,7 +108,7 @@ describe("revenueModel", () => {
     expect(revenue.scope).toBe("Germany")
     expect(revenue.points).toHaveLength(12)
     expect(revenue.points[0]?.period).toBe("2025-06")
-    expect(revenue.points[revenue.selectedIndex]).toMatchObject({
+    expect(revenue.selected.point).toMatchObject({
       period: "2026-03",
       actual: 1_211_930,
       forecast: 1_314_025,
@@ -139,6 +148,13 @@ describe("productsModel", () => {
 })
 
 describe("marketStatusOf", () => {
+  test("meeting plan leaves a flagged snapshot status intact", () => {
+    expect(meetsPlan(100)).toBe(true)
+    const status = marketStatusOf(mayPortfolio, "off_track", 100)
+    expect(status).toEqual({ type: "snapshot", status: "off_track" })
+    expect(isFlagged(status)).toBe(true)
+  })
+
   test("historical months and filtered products use unrounded attainment", () => {
     const calyx = { ...mayPortfolio, product: "calyx" } as const
     for (const scope of [germanyMarch, calyx]) {
@@ -170,11 +186,21 @@ describe("marketsModel", () => {
 
   test("the May 2026 snapshot carries status and market share", () => {
     const markets = marketsModel(mayPortfolio)
+    expect(markets.snapshot).toBe(true)
     expect(markets.rows).toHaveLength(13)
     expect(markets.rows.find((row) => row.id === "de")).toMatchObject({
       marketShare: 8.9,
       status: { type: "snapshot", status: "off_track" },
     })
     expect(markets.rows.filter((row) => isFlagged(row.status))).toHaveLength(6)
+  })
+
+  test("a filtered product in the latest month uses plan rows throughout", () => {
+    const markets = marketsModel({ ...mayPortfolio, product: "veltrix" })
+    expect(markets.snapshot).toBe(false)
+    for (const row of markets.rows) {
+      expect(row.status).toEqual({ type: "plan", met: row.attainment >= 100 })
+      expect(row.marketShare).toBeNull()
+    }
   })
 })

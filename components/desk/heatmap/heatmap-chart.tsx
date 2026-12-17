@@ -8,7 +8,7 @@ export { Heatmap }
 
 import "server-only"
 import { renderPlot } from "@desk/echarts"
-import { HeatmapFrame } from "@desk/heatmap"
+import { HeatmapFrame } from "@desk/heatmap/heatmap-frame"
 import { HEAT_STEPS, type HeatStep } from "@domain/scales"
 import type { HeatmapModel, HeatRow } from "@server/analysis"
 

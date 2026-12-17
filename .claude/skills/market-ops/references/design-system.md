@@ -165,51 +165,51 @@ When the mode or evidence changes, the frames fade and rise 8px over 360ms, each
 
 ## Components
 
-Each recipe names the file that implements it under `desk/`.
+These recipes describe the Desk prototype. The linked files point to the corresponding app components. See [the implementation guide](design.md#components) for the current controls.
 
 ### Shell
 
-`desk.tsx`. The sidebar holds the brand mark, search (⌘K), Workspace and Monitor groups, Settings and the user. Attention and Copilot in the sidebar toggle the panel and show `aria-pressed`. The header holds the breadcrumb, the Executive / Analyst switch and Copy link. The page head holds the title, scope line, market, product and month selects, and Set alert. Settings sets figures to Compact or Exact and tables to Comfortable or Dense.
+[Desk](../../../../components/desk/desk.tsx) and [navigation](../../../../components/desk/navigation.tsx). The sidebar holds the brand mark, search (⌘K), Workspace and Monitor groups, Settings and the user. Attention and Copilot in the sidebar toggle the panel and show `aria-pressed`. The header holds the breadcrumb, the Executive / Analyst switch and Copy link. The page head holds the title, scope line, market, product and month selects, and Set alert. Settings sets figures to Compact or Exact and tables to Comfortable or Dense.
 
 ### Frame
 
-`Frame` in `parts.tsx`. A section with a hatched header (title, optional icon, tools on the right) and a white inset body. `flush` removes the inset padding for tables. Never add a colored edge. Selection shows inside the content.
+[Frame](../../../../components/desk/frame.tsx). A section with a hatched header (title, optional icon, tools on the right) and a white inset body. `flush` removes the inset padding for tables. Never add a colored edge. Selection shows inside the content.
 
 ### KPI cards
 
-`Kpis` in `kpis.tsx`. Revenue, attainment and year-over-year growth mark the selected month on their sparklines and describe the dated trend in the accessible name. Attainment and growth draw their baselines. The attention card summarizes market status.
+[Kpis](../../../../components/desk/kpis.tsx). Revenue, attainment and year-over-year growth mark the selected month on their sparklines and describe the dated trend in the accessible name. Attainment and growth draw their baselines. The attention card summarizes market status.
 
 ### Revenue performance
 
-`RevenueFrame` in `revenue.tsx`. Bars rise from zero. The selected month is graphite with a lime chip naming the month and amount. Forecast is a tick, prior year a ring. An aligned strip below shows the gap to forecast. 6M, 12M and 24M set the window. Columns are buttons with roving focus and labels such as “Mar 2026, actual $1,211,930”. The table toggle swaps the chart for the same values as a table.
+[RevenueFrame](../../../../components/desk/revenue/revenue-frame.tsx). Bars rise from zero. The selected month is graphite with a lime chip naming the month and amount. Forecast is a tick, prior year a ring. An aligned strip below shows the gap to forecast. 6M, 12M and 24M set the window. Columns are buttons with roving focus and labels such as “Mar 2026, actual $1,211,930”. The table toggle swaps the chart for the same values as a table.
 
 ### Geography
 
-`MapFrame` in `map/map.tsx`. Each country in scope takes the attainment or growth fill. Selecting one frames its region and outlines the market. The map and the ranked list expose the same values and open the same market.
+[MapFrame](../../../../components/desk/map/map-frame.tsx). Each country in scope takes the attainment or growth fill. Selecting one frames its region and outlines the market. The map and the ranked list expose the same values and open the same market.
 
 ### Markets and products
 
-`MarketsFrame` and `ProductsFrame` in `markets.tsx` and `products.tsx`. Markets has Watchlist and All, search, sortable headers with `aria-sort`, an attainment bar, a 12-month sparkline with a text equivalent and a status glyph with its word. Dense tables add forecast, prior year, units and market share. Clicking a product row filters by it, and clicking again clears it.
+[MarketsFrame](../../../../components/desk/markets.tsx) and [ProductsFrame](../../../../components/desk/products.tsx). Markets has Watchlist and All, search, sortable headers with `aria-sort`, an attainment bar, a 12-month sparkline with a text equivalent and a status glyph with its word. Dense tables add forecast, prior year, units and market share. Clicking a product row filters by it, and clicking again clears it.
 
 ### Analyst comparisons
 
-`RadarFrame` and `HeatmapFrame` in `radar.tsx` and `heatmap.tsx`. The radar compares two or three markets by global rank on revenue, YoY, attainment, units and portfolio share, with #1 at the edge. The heatmap prints signed forecast gaps in percentage points for the selected region’s peers. Arrow keys, Home and End move focus through the grid.
+[RadarFrame](../../../../components/desk/radar/radar-frame.tsx) and [HeatmapFrame](../../../../components/desk/heatmap/heatmap-frame.tsx). The radar compares two or three markets by global rank on revenue, YoY, attainment, units and portfolio share, with #1 at the edge. The heatmap prints signed forecast gaps in percentage points for the selected region’s peers. Arrow keys, Home and End move focus through the grid.
 
 ### Evidence
 
-`RecordFrame` and `BridgeFrame` in `evidence.tsx`. The record shows actual, forecast, gap, prior year, units and change on the previous month in whole dollars, with a provenance line and a Source data tag. The bridge walks the previous month to the selected month product by product and states its axis floor.
+[`RecordFrame` and `BridgeFrame`](../../../../components/desk/evidence.tsx). The record shows actual, forecast, gap, prior year, units and change on the previous month in whole dollars, with a provenance line and a Source data tag. The bridge walks the previous month to the selected month product by product and states its axis floor.
 
 ### Attention feed and copilot
 
-`panel.tsx`. The feed lists off-track and at-risk markets with All / Off track / At risk filters, each with its gap, growth and an Explain action. Explain asks a question about that market in the copilot. An answer shows a Copilot label with its scope and confidence, the streamed text with numbered citations, a computed check against the records, then the cited Sales records as rows. The composer offers one question for the current view. Tab accepts it, Enter sends, and Stop interrupts. Follow-ups never repeat a question already asked.
+[Panel](../../../../components/desk/panel.tsx), [Attention](../../../../components/desk/attention.tsx) and [Conversation](../../../../components/desk/copilot/conversation.tsx). The feed lists off-track and at-risk markets with All / Off track / At risk filters, each with its gap, growth and an Explain action. Explain asks a question about that market in the copilot. An answer shows a Copilot label with its scope and confidence, the streamed text with numbered citations, a computed check against the records, then the cited Sales records as rows. The composer offers one question for the current view. Tab accepts it, Enter sends, and Stop interrupts. Follow-ups never repeat a question already asked.
 
 ### Alerts
 
-`alerts.tsx`. A dialog built with React Hook Form and Zod: scope, measure, direction, threshold with per-measure ranges and frequency. A live preview lists the markets that would trigger now. Saving is optimistic. A failed save withdraws the rule, explains why and keeps the draft for Retry.
+[AlertSheet](../../../../components/desk/alerts/alert-sheet.tsx). A dialog built with React Hook Form and Zod: scope, measure, direction, threshold with per-measure ranges and frequency. A live preview lists the markets that would trigger now. Saving is optimistic. A failed save withdraws the rule, explains why and keeps the draft for Retry.
 
 ### Command menu
 
-`CommandMenu` in `../command.tsx`. ⌘K or Ctrl+K opens it, including on non-Latin layouts. Markets below forecast come first. Every word of the query must match the name, region, status or ISO code. Up and Down wrap. Enter runs the row. Escape or a click outside closes it and restores focus.
+[CommandMenu](../../../../components/desk/command-menu.tsx). ⌘K or Ctrl+K opens it, including on non-Latin layouts. Markets below forecast come first. Every word of the query must match the name, region, status or ISO code. Up and Down wrap. Enter runs the row. Escape or a click outside closes it and restores focus.
 
 ## Evidence behavior and edge cases
 
@@ -259,7 +259,7 @@ Answers replay the starter fixtures in the browser, in the same event shape as t
 
 ## Fluid Functionalism and shadcn
 
-Desk restyles shared behavior from `fluid.tsx` and `command.tsx` under `.desk`: `Toggle` for segmented controls with a gliding highlight, `GlideList` for list hover and selection, `IconSwap` for chart and table switches, `Kbd` for shortcuts, `Tooltips` for delayed labels and `Thinking` for answer status. `Select` in `primitives.tsx` is a native select with an icon and a visible value. When moving into the app, install the matching components from the `@fluid` registry in `components.json` and map the shadcn variables onto `--dk-*`: background to canvas, card and popover to surface, primary to action, muted to surface-2, border to line, ring to ink, radius to control.
+The prototype restyles shared controls under `.desk`. The app uses [shared primitives](../../../../components/ui/) and a [Desk command menu](../../../../components/desk/command-menu.tsx). The controls include `Toggle` for segmented controls with a gliding highlight, `GlideList` for list hover and selection, `IconSwap` for chart and table switches, `Kbd` for shortcuts, `Tooltips` for delayed labels and `Thinking` for answer status. [NativeSelect](../../../../components/ui/native-select.tsx) is a native select with an icon and a visible value. When moving into the app, install the matching components from the `@fluid` registry in `components.json` and map the shadcn variables onto `--dk-*`: background to canvas, card and popover to surface, primary to action, muted to surface-2, border to line, ring to ink, radius to control.
 
 ## Fonts and brand
 

@@ -3,7 +3,7 @@ The request and event schemas shared by the chat route and its streaming client.
 Citation fields stay optional until the client resolves them against the catalog.
 */
 
-export { type ChatEvent, chatRequest, doneEvent, chatEvent }
+export { type ChatRequest, type Citation, type DoneEvent, type ChatEvent, chatRequest, doneEvent, chatEvent }
 
 import { z } from "zod"
 
@@ -26,4 +26,7 @@ const doneEvent = z.object({
 
 const chatEvent = z.discriminatedUnion("type", [z.object({ type: z.literal("token"), value: z.string() }), doneEvent, z.object({ type: z.literal("error"), message: z.string() })])
 
+type ChatRequest = z.input<typeof chatRequest>
+type Citation = z.infer<typeof citation>
+type DoneEvent = z.infer<typeof doneEvent>
 type ChatEvent = z.infer<typeof chatEvent>

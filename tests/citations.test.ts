@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest"
 import fixtures from "@/fixtures.json"
 import { fixtureById } from "@/tests/chat-fixtures"
+import type { Citation } from "@api/chat-contract"
 import { catalog } from "@server/catalog"
-import { type Citation, type Evidence, attachCitations, evidenceOf, evidenceScope } from "@domain/citations"
+import { type Evidence, attachCitations, evidenceOf, evidenceScope } from "@domain/citations"
 
 const evidence = (citations: Citation[]): Evidence[] => citations.map((c, i) => evidenceOf(c, i + 1, catalog))
 
@@ -43,9 +44,13 @@ describe("evidenceOf", () => {
   })
 
   test.each<[string, Citation]>([
+    ["a label alone", { label: "  Mystery  " }],
+    ["a missing address with an explicit undefined field", { marketId: undefined, label: "Mystery" }],
     ["an unknown market", { marketId: "zz", label: "Mystery" }],
+    ["an unknown market alongside a known region", { marketId: "zz", regionId: "eu", label: "Mystery" }],
     ["an unknown region", { regionId: "mars", label: "Mystery" }],
     ["an unknown product", { productId: "widget", label: "Mystery" }],
+    ["an empty product alongside a known market", { productId: "", marketId: "de", label: "Mystery" }],
     ["a month outside the data", { marketId: "de", period: "2027-01", label: "Mystery" }],
     ["a market outside the region", { marketId: "de", regionId: "apac", label: "Mystery" }],
   ])("%s stays unresolved with its label", (_, citation) => {

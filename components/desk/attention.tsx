@@ -5,42 +5,21 @@ The Attention feed filters the latest market snapshots and shows how many market
 export { Attention }
 
 import type { InspectRecord } from "@desk/surface"
-import { StatusMark } from "@desk/frame"
-import { explainQuestion } from "@desk/questions"
+import { Delta, statusMarks, StatusMark } from "@desk/frame"
+import { explainQuestion } from "@desk/copilot/questions"
 import { useView } from "@desk/use-view"
 import { type AlertRule, describeRule, matchingMarkets } from "@domain/alerts"
 import { type AttentionMarket, type Catalog, type MarketSnapshot, attentionMarketsOf } from "@domain/catalog"
-import { type Tone, compact, count, formatPeriod, percent, toneOf } from "@domain/format"
+import { compact, count, formatPeriod, percent } from "@domain/format"
 import { LATEST_PERIOD } from "@domain/ids"
+import { STATUS_LABEL } from "@domain/market-status"
 import { ATTENTION_FILTERS, type AttentionFilter } from "@domain/view"
-import { AlertCircle, AlertTriangle, ArrowUpRight, BellRing } from "@ui/icons"
+import { ArrowUpRight, BellRing } from "@ui/icons"
 import { Toggle } from "@ui/toggle"
 import { dialogTrigger } from "@ui/use-dialog"
 import { cn } from "@ui/utils"
 
-const toneText: Record<Tone, string> = {
-  positive: "text-positive",
-  negative: "text-negative",
-  neutral: "text-muted",
-}
-
-const filterLabel = (filter: AttentionFilter): string => {
-  switch (filter) {
-    case "all":
-      return "All"
-    case "off_track":
-      return "Off track"
-    case "at_risk":
-      return "At risk"
-    default:
-      return filter satisfies never
-  }
-}
-
-const statusTile: Record<AttentionMarket["status"], typeof AlertCircle> = {
-  at_risk: AlertTriangle,
-  off_track: AlertCircle,
-}
+const filterLabel = (filter: AttentionFilter): string => (filter === "all" ? "All" : STATUS_LABEL[filter])
 
 const matches = (n: number): string => `${count(n)} ${n === 1 ? "match" : "matches"}`
 
@@ -78,7 +57,7 @@ function Attention({
             >
               <BellRing size={14} aria-hidden className="text-ink-2" />
               <span className="min-w-0 flex-1">{describeRule(rule, catalog)}</span>
-              <b className="flex-none font-semibold">{matches(matchingMarkets(rule, snapshots).length)}</b>
+              <b className="flex-none font-semibold">{matches(matchingMarkets(rule, snapshots).hits.length)}</b>
             </button>
           ))}
         </section>
@@ -127,7 +106,7 @@ function FeedItem({
   onExplain(question: string): void
   onInspect: InspectRecord
 }) {
-  const Icon = statusTile[market.status]
+  const { Icon, color } = statusMarks[market.status]
   const question = explainQuestion(market)
   const openRecord = (button: HTMLButtonElement) =>
     onInspect(
@@ -141,15 +120,7 @@ function FeedItem({
   return (
     <li className="flex gap-3 py-4 not-first:border-t not-first:border-dashed not-first:border-line-strong pointer-coarse:py-2">
       <span aria-hidden="true" className={cn("grid size-7 flex-none place-items-center rounded-control pointer-coarse:mt-2", selected ? "bg-lime text-lime-ink" : "bg-surface shadow-ring")}>
-        <Icon
-          size={16}
-          className={
-            selected ? undefined
-            : market.status === "off_track" ?
-              "text-negative"
-            : "text-warning"
-          }
-        />
+        <Icon size={16} className={selected ? undefined : color} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2 font-medium">
@@ -164,8 +135,8 @@ function FeedItem({
           <span className="font-display">{percent(snapshot.attainment)}</span>
         </div>
         <p className="mt-0.5 text-xs text-ink-2">
-          <StatusMark status={market.status} /> · <span className={toneText[toneOf(snapshot.gap)]}>{compact(snapshot.gap, true)}</span> vs forecast ·{" "}
-          <span className={toneText[toneOf(snapshot.growth)]}>{percent(snapshot.growth, true)}</span> YoY
+          <StatusMark status={market.status} /> · <Delta value={snapshot.gap} format={(value) => compact(value, true)} /> vs forecast ·{" "}
+          <Delta value={snapshot.growth} format={(value) => percent(value, true)} /> YoY
         </p>
         {market.anomaly && (
           <p className="mt-2 grid gap-0.5 rounded-control bg-surface-2 px-3 py-2 text-xs text-ink">

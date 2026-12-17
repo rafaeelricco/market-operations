@@ -1,11 +1,13 @@
 /*
 The command menu lists matching markets below forecast first, then other markets and actions.
+Every query offers the copilot action, even when no markets match.
 */
 
-export { type CommandItem, commandItems, wrapIndex }
+export { type CommandItem, commandItems }
 
-import type { Catalog, MarketSnapshot } from "@domain/catalog"
-import { MARKET_IDS, type MarketId, type Status } from "@domain/ids"
+import { marketsOf, type Catalog, type MarketSnapshot } from "@domain/catalog"
+import type { MarketId } from "@domain/ids"
+import { STATUS_LABEL, meetsPlan } from "@domain/market-status"
 
 type CommandItem = {
   label: string
@@ -21,36 +23,26 @@ type CommandItem = {
   | { type: "alerts"; key: "alerts"; group: "Actions" }
 )
 
-const STATUS_WORDS: Record<Status, string> = {
-  on_track: "On track",
-  at_risk: "At risk",
-  off_track: "Off track",
-}
+type CommandItems = [CommandItem, ...CommandItem[]]
 
 const wordsOf = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean)
 const matchesAll = (words: readonly string[], haystack: string): boolean => words.every((word) => haystack.toLowerCase().includes(word))
 
-const commandItems = (query: string, catalog: Catalog, snapshots: readonly MarketSnapshot[]): CommandItem[] => {
+const commandItems = (query: string, catalog: Catalog, snapshots: readonly MarketSnapshot[]): Readonly<CommandItems> => {
   const words = wordsOf(query)
-  const below = new Set(snapshots.filter((s) => s.attainment < 100).map((s) => s.id))
-  const markets = MARKET_IDS.map((id) => marketItem(id, below.has(id), catalog)).filter((item) => matchesAll(words, `${item.label} ${item.detail} ${catalog.markets[item.id].iso2}`))
-  const ordered = [...markets.filter((m) => m.group === "Below forecast"), ...markets.filter((m) => m.group === "Markets")]
-  return [...ordered, ...actionItems(query.trim(), words)]
-}
-
-const marketItem = (id: MarketId, belowForecast: boolean, catalog: Catalog): Extract<CommandItem, { type: "market" }> => {
-  const market = catalog.markets[id]
-  return {
-    type: "market",
-    key: `market-${id}`,
-    group: belowForecast ? "Below forecast" : "Markets",
-    id,
-    label: market.name,
-    detail: `${catalog.regions[market.regionId].name} · ${STATUS_WORDS[market.status]}`,
+  const below = new Set(snapshots.filter((s) => !meetsPlan(s.attainment)).map((s) => s.id))
+  const markets: Extract<CommandItem, { type: "market" }>[] = []
+  for (const { id, name, regionId, status, iso2 } of marketsOf(catalog)) {
+    const detail = `${catalog.regions[regionId].name} · ${STATUS_LABEL[status]}`
+    if (!matchesAll(words, `${name} ${detail} ${iso2}`)) continue
+    markets.push({ type: "market", key: `market-${id}`, group: below.has(id) ? "Below forecast" : "Markets", id, label: name, detail })
   }
+  const items = actionItems(query.trim(), words)
+  items.unshift(...markets.filter((m) => m.group === "Below forecast"), ...markets.filter((m) => m.group === "Markets"))
+  return items
 }
 
-const actionItems = (question: string, words: readonly string[]): CommandItem[] => {
+const actionItems = (question: string, words: readonly string[]): CommandItems => {
   const ask: CommandItem = {
     type: "ask",
     key: "ask",
@@ -68,5 +60,3 @@ const actionItems = (question: string, words: readonly string[]): CommandItem[] 
   }
   return matchesAll(words, "set a market alert notify threshold bell") ? [ask, alerts] : [ask]
 }
-
-const wrapIndex = (index: number, step: number, length: number): number => (length === 0 ? 0 : (((index + step) % length) + length) % length)

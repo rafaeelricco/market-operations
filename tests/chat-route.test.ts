@@ -1,7 +1,8 @@
 import { afterEach, assert, expect, test, vi } from "vitest"
 import { POST } from "@/app/api/chat/route"
+import fixtures from "@/fixtures.json"
 import { fixtureById } from "@/tests/chat-fixtures"
-import { chatEvent } from "@api/chat"
+import { chatEvent } from "@api/chat-contract"
 
 const post = (body: string, signal: AbortSignal | null = null) => POST(new Request("http://localhost/api/chat", { method: "POST", body, signal }))
 
@@ -27,13 +28,33 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+const fallback = fixtures.default
+const abstention = fixtureById("next-year")
+const citations = [{ period: "2026-05" }]
+
+test.each([
+  ["missing abstention", { ...fixtures, fixtures: [] }, /missing abstention/],
+  ["cited abstention", { ...fixtures, fixtures: [{ ...abstention, answer: { ...abstention.answer, citations } }] }, /citations/],
+  ["wrong default kind", { ...fixtures, default: { ...fallback, kind: "normal" } }, /kind/],
+  ["overconfident default", { ...fixtures, default: { ...fallback, answer: { ...fallback.answer, confidence: "high" } } }, /confidence/],
+  ["cited default", { ...fixtures, default: { ...fallback, answer: { ...fallback.answer, citations } } }, /citations/],
+] as const)("the route rejects invalid fixtures at startup (%s)", async (_, catalog, issue) => {
+  vi.resetModules()
+  vi.doMock("@/fixtures.json", () => ({ default: catalog }))
+  try {
+    await expect(import("@/app/api/chat/route")).rejects.toThrow(issue)
+  } finally {
+    vi.doUnmock("@/fixtures.json")
+  }
+})
+
 test.each(["{", '{"question":"  "}'])("rejects an invalid body %s before streaming", async (body) => {
   const response = await post(body)
   expect(response.status).toBe(400)
   expect(await response.json()).toEqual({ error: "A question is required." })
 })
 
-test.each(["force error", "Germany in Sept 2026, force error"])("streams only the error event for %s", async (question) => {
+test.each(["force error", "Germany in Sept 2026, force error", "Germany on 02/29/2026, force error"])("streams only the error event for %s", async (question) => {
   expect(await readEvents(question)).toEqual([
     {
       type: "error",
@@ -99,6 +120,20 @@ test.each([
   ["Germany on 03/99/2026", "default"],
   ["Germany on 2026-03-00", "default"],
   ["Germany on 2026-03-32", "default"],
+  ["Germany on 13/06/2026", "default"],
+  ["Germany on 2027-00-10", "default"],
+  ["Germany on 02/29/2026 and 03/01/2026", "default"],
+  ["Germany on 2026-02-29 and 2026-03-01", "default"],
+  ["Germany on February 29th, 2026 and March 1st, 2026", "default"],
+  ["Which markets are at risk on 04/31/2026 and 05/01/2026?", "default"],
+  ["Germany on 02/28/2026 and 03/01/2026", "germany-dip"],
+  ["Germany on 2026-02-28 and 2026-03-01", "germany-dip"],
+  ["Germany on Feb. 28, 2026 and March 1st, 2026", "germany-dip"],
+  ["Which markets are at risk on 04/30/2026 and 05/01/2026?", "at-risk"],
+  ["Germany on 2024-02-29", "next-year"],
+  ["Germany on 2027-02-29", "default"],
+  ["Germany on 02/29/2026 and 06/01/2026", "next-year"],
+  ["Will sales grow on 02/29/2026?", "next-year"],
   ["Germany’s revenue and headcount in March 2026?", "default"],
   ["Which markets are at risk of staff turnover?", "default"],
   ["Which markets are at risk in Mexico?", "default"],

@@ -97,6 +97,16 @@ test("one tab stop previews values and keeps focus through keyboard selection an
   await expect(map.getByRole("button")).toHaveCount(13)
 })
 
+test("a market selected in the evidence list receives focus on the replacement dashboard map", async ({ page }) => {
+  await page.goto("/?market=de&evidence=true")
+  const frame = geography(page)
+  await frame.getByRole("button", { name: /Show markets as a list/ }).press("Enter")
+  await frame.getByRole("button", { name: "Italy", exact: true }).press("Enter")
+  await expect(page).toHaveURL(/market=it/)
+  await expect(page).not.toHaveURL(/evidence=/)
+  await expect(plot(page).getByRole("button", { name: /^Italy,/, pressed: true })).toBeFocused()
+})
+
 test("a pointer preview and a list selection share the map's growth values", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/?period=2026-03")

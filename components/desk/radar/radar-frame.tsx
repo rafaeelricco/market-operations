@@ -2,6 +2,7 @@
 A comparison of two or three markets ranked against all markets on five measures.
 
 The outer edge represents first place. Only the first selector changes the board's market.
+Selectors follow the latest URL choices while the plot and table wait for the server's scores.
 The selectors and focus targets share the same markers over the server-rendered plot.
 Each selector updates its own URL key. Changing the first market also preserves an implicit comparison.
 The plot's arrow keys inspect values without changing the report.
@@ -13,7 +14,7 @@ export { RadarFrame }
 
 import { ScrollArea } from "@ui/scroll-area"
 import { useState, type KeyboardEvent, type ReactElement } from "react"
-import { CENTER, RADIUS, pointAt, seriesOf, type Series, type SeriesKey } from "@desk/radar-layout"
+import { CENTER, RADIUS, pointAt, seriesOf, type Series, type SeriesKey } from "@desk/radar/radar-layout"
 import { Frame } from "@desk/frame"
 import { useView } from "@desk/use-view"
 import { DataTable, Radar as RadarIcon } from "@ui/icons"
@@ -21,7 +22,7 @@ import { IconSwap } from "@ui/icon-swap"
 import { hasModifier } from "@ui/kbd"
 import { NativeSelect, NativeSelectOption } from "@ui/native-select"
 import { rovingIndex } from "@ui/toggle"
-import type { RadarAxis, RadarMarket, RadarModel } from "@server/analysis"
+import type { RadarAxis, RadarModel } from "@server/analysis"
 import { compact, count, formatPeriod, percent } from "@domain/format"
 import { isMarketId, type MarketId } from "@domain/ids"
 import { cn } from "@ui/utils"
@@ -55,21 +56,20 @@ const anchorOf = (x: number): "start" | "end" | "middle" =>
   : "middle"
 
 function RadarFrame({ model, chart }: { model: RadarModel; chart: ReactElement | null }) {
-  const { view, update } = useView()
+  const { radar, update } = useView()
   const [showTable, setTable] = useState(false)
   const table = showTable || !chart
-  const { primary, comparison, third } = model
+  const { primary, comparison, third } = radar
   const series = seriesOf(model)
-  const first = view.place.type === "market" ? view.place.id : primary.id
-  const explicit = view.compare === first ? null : view.compare
-  const next = model.markets.find((market) => market.id !== first && market.id !== (explicit ?? comparison.id))
+  const selections = seriesOf(radar)
+  const next = model.choices.find(({ id }) => id !== primary && id !== comparison)
 
   const select: Record<SeriesKey, (id: MarketId) => void> = {
     primary: (id) =>
       update({
         place: { type: "market", id },
         evidence: false,
-        ...(explicit === null ? { compare: comparison.id } : {}),
+        compare: comparison,
       }),
     comparison: (id) => update({ compare: id }),
     third: (id) => update({ compare2: id }),
@@ -102,12 +102,12 @@ function RadarFrame({ model, chart }: { model: RadarModel; chart: ReactElement |
             third ? "@min-[532px]/choices:grid-cols-3 pointer-coarse:@max-[620px]/choices:grid-cols-1" : "@min-[356px]/choices:grid-cols-2 pointer-coarse:@max-[412px]/choices:grid-cols-1"
           )}
         >
-          {series.map(({ key, market }) => (
+          {selections.map(({ key, market }) => (
             <MarketSelect
               key={key}
               seriesKey={key}
-              value={market.id}
-              markets={model.markets.filter((candidate) => series.every((s) => s.key === key || s.market.id !== candidate.id))}
+              value={market}
+              choices={model.choices.filter((candidate) => selections.every((s) => s.key === key || s.market !== candidate.id))}
               onSelect={select[key]}
             />
           ))}
@@ -117,14 +117,14 @@ function RadarFrame({ model, chart }: { model: RadarModel; chart: ReactElement |
         <RankTable model={model} series={series} />
       : <RadarPlot axes={model.axes} series={series} chart={chart} />}
       <p className={cn("mt-2 text-xs text-muted peer-focus-within/radar:hidden", table && "px-3 pb-2")}>
-        Rank among {model.markets.length} markets
+        Rank among {model.choices.length} markets
         {!table && " · #1 at the edge"} · {formatPeriod(model.period)}
       </p>
     </Frame>
   )
 }
 
-function MarketSelect({ seriesKey, value, markets, onSelect }: { seriesKey: SeriesKey; value: MarketId; markets: readonly RadarMarket[]; onSelect: (id: MarketId) => void }) {
+function MarketSelect({ seriesKey, value, choices, onSelect }: { seriesKey: SeriesKey; value: MarketId; choices: RadarModel["choices"]; onSelect: (id: MarketId) => void }) {
   return (
     <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 [&>div]:w-full">
       <svg aria-hidden="true" viewBox="-6 -6 12 12" className="size-3">
@@ -138,7 +138,7 @@ function MarketSelect({ seriesKey, value, markets, onSelect }: { seriesKey: Seri
           if (isMarketId(event.target.value)) onSelect(event.target.value)
         }}
       >
-        {markets.map((m) => (
+        {choices.map((m) => (
           <NativeSelectOption key={m.id} value={m.id}>
             {m.name}
           </NativeSelectOption>
@@ -250,7 +250,7 @@ function RankTable({ model, series }: { model: RadarModel; series: Series[] }) {
     <ScrollArea orientation="horizontal" className="mt-2" viewportProps={{ "aria-label": "Comparison columns" }}>
       <table className="w-full border-separate border-spacing-0 text-right whitespace-nowrap @max-xs:[&_tr>:not(:first-child)]:pl-1.25 @max-xs:[&_tr>:not(:last-child)]:pr-1.25">
         <caption className="sr-only">
-          Values and ranks among {model.markets.length} markets, {formatPeriod(model.period)}
+          Values and ranks among {model.choices.length} markets, {formatPeriod(model.period)}
         </caption>
         <thead>
           <tr className="text-xs text-muted">

@@ -25,7 +25,7 @@ const monthOnly = new Intl.DateTimeFormat("en-US", {
   month: "short",
   timeZone: "UTC",
 })
-const dateOf = (period: string) => new Date(`${period}-01T00:00:00Z`)
+const dateOf = (period: Period): Date => new Date(`${period}-01T00:00:00Z`)
 
 const formatPeriod = (period: Period): string => monthShort.format(dateOf(period))
 const formatPeriodLong = (period: Period): string => monthLong.format(dateOf(period))

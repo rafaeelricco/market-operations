@@ -1,11 +1,13 @@
 /*
 The catalog supplies names, snapshot metadata and the ranked markets that need attention.
+Market, region and product lists follow the dataset's ID order regardless of index insertion order.
 The Desk badge and Attention list both use the latest snapshot, regardless of the selected month.
 */
 
-export { type Region, type Product, type Market, type MarketSnapshot, type AttentionMarket, type Catalog, attentionMarketsOf, placeNameOf, productNameOf, scopeNameOf }
+export { type Market, type MarketSnapshot, type AttentionMarket, type Catalog, marketsOf, regionsOf, productsOf, attentionMarketsOf, placeNameOf, productNameOf, scopeNameOf }
 
-import type { MarketId, Period, ProductId, RegionId, Status } from "@domain/ids"
+import { MARKET_IDS, PRODUCT_IDS, REGION_IDS, type MarketId, type Period, type ProductId, type RegionId, type Status } from "@domain/ids"
+import { STATUS_SEVERITY } from "@domain/market-status"
 import type { Place, Scope } from "@domain/view"
 
 type Region = { id: RegionId; name: string }
@@ -34,19 +36,18 @@ type Catalog = {
   products: Record<ProductId, Product>
 }
 
+const marketsOf = (catalog: Catalog): Market[] => MARKET_IDS.map((id) => catalog.markets[id])
+const regionsOf = (catalog: Catalog): Region[] => REGION_IDS.map((id) => catalog.regions[id])
+const productsOf = (catalog: Catalog): Product[] => PRODUCT_IDS.map((id) => catalog.products[id])
+
 type AttentionMarket = Market & { status: Exclude<Status, "on_track"> }
 type AttentionRow = { market: AttentionMarket; snapshot: MarketSnapshot }
-
-const severity: Record<AttentionMarket["status"], number> = {
-  off_track: 0,
-  at_risk: 1,
-}
 
 const attentionMarketsOf = (catalog: Catalog, snapshots: readonly MarketSnapshot[]): AttentionRow[] =>
   snapshots
     .map((snapshot) => ({ market: catalog.markets[snapshot.id], snapshot }))
     .filter((row): row is AttentionRow => row.market.status !== "on_track")
-    .sort((a, b) => severity[a.market.status] - severity[b.market.status] || a.snapshot.gap - b.snapshot.gap)
+    .sort((a, b) => STATUS_SEVERITY[a.market.status] - STATUS_SEVERITY[b.market.status] || a.snapshot.gap - b.snapshot.gap)
 
 const placeNameOf = (place: Place, catalog: Catalog): string => {
   switch (place.type) {

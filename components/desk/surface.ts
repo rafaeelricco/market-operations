@@ -3,6 +3,7 @@ The Desk shell's overlay transitions and navigation labels.
 
 One overlay can be open at a time. The docked panel is independent.
 A late close event leaves a replacement overlay intact. The command shortcut preserves an open alert form.
+The shortcut falls back to the physical K key when the layout or modifier changes the character.
 */
 
 export {
@@ -11,6 +12,7 @@ export {
   type Section,
   type InspectRecord,
   NO_SURFACE,
+  isCommandShortcut,
   surfaceStep,
   isPanelShown,
   crumbsOf,
@@ -34,6 +36,14 @@ type SurfaceKind = Exclude<Surface, "none">
 type SurfaceEvent = { type: "open"; surface: SurfaceKind } | { type: "closed"; surface: SurfaceKind } | { type: "escape" } | { type: "shortcut" }
 
 const NO_SURFACE: Surface = "none"
+
+type ShortcutKey = Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "key" | "code">
+
+const isCommandShortcut = (event: ShortcutKey): boolean => {
+  if (event.shiftKey || !(event.metaKey || event.ctrlKey)) return false
+  const typed = /^[a-z0-9]$/i.test(event.key) && !event.altKey ? event.key.toLowerCase() : ""
+  return typed ? typed === "k" : event.code === "KeyK"
+}
 
 const surfaceStep = (state: Surface, event: SurfaceEvent): Surface => {
   switch (event.type) {

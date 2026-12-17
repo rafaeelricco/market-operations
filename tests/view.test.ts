@@ -1,16 +1,12 @@
-import { createSerializer } from "nuqs"
-import { createLoader } from "nuqs/server"
 import { expect, test } from "vitest"
 import { PERIODS } from "@domain/ids"
 import { mayPortfolio } from "@/tests/views"
 import { catalog } from "@server/catalog"
-import { MONTHS, changeView as applyChanges, windowPeriods, type View } from "@domain/view"
-import { isShallowUpdate, linkToView, queryOf, viewOf, viewParsers } from "@desk/query"
+import { MONTHS, changeView as applyChanges, radarSelection, windowPeriods, type View } from "@domain/view"
+import { isShallowUpdate, linkToView, loadQuery, queryOf, serializeFilters, serializeQuery, viewOf } from "@desk/query"
 
 const changeView = (view: View, changes: Partial<View>): View => applyChanges(view, changes, catalog.markets)
-const load = createLoader(viewParsers)
-const serialize = createSerializer(viewParsers)
-const viewAt = (search: string): View => viewOf(load(search))
+const viewAt = (search: string): View => viewOf(loadQuery(search))
 
 test.each(["", "?market=xx&period=2030-01&months=6garbage&attention=on_track"])("defaults to the May portfolio for query %j", (query) => {
   expect(viewAt(query)).toEqual(mayPortfolio)
@@ -36,7 +32,7 @@ test.each(MONTHS)("selecting a visible month preserves the %i-month window after
   const ticks = windowPeriods(view)
   for (const period of ticks) {
     const selected = changeView(view, { period })
-    const reloaded = viewAt(serialize(queryOf(selected)))
+    const reloaded = viewAt(serializeQuery(queryOf(selected)))
     expect(reloaded).toEqual(selected)
     expect(windowPeriods(reloaded)).toEqual(ticks)
   }
@@ -63,13 +59,13 @@ test("market preferences and an extra comparison survive serialization without l
     compare2: "jp",
     sort: { key: "gap", direction: "ascending" },
   })
-  expect(viewAt(serialize(queryOf(view)))).toEqual(view)
+  expect(viewAt(serializeQuery(queryOf(view)))).toEqual(view)
 })
 
 test("clearing Attention preserves the shared watchlist", () => {
   const view = viewAt("?attention=at_risk&show=watchlist")
   expect(view.attention).toBe("at_risk")
-  expect(viewAt(serialize(queryOf(view)))).toEqual(view)
+  expect(viewAt(serializeQuery(queryOf(view)))).toEqual(view)
   const cleared = linkToView("https://example.test/?attention=at_risk", { ...view, attention: "all" })
   expect(new URL(cleared).search).toBe("?show=watchlist")
 })
@@ -101,10 +97,33 @@ test("a newly copied URL uses pending edits, clears stale scope and preserves un
   expect(viewAt(copy.search)).toEqual(pending)
 })
 
+test("mirroring filters leaves the committed board, unrelated settings and fragment intact", () => {
+  const current = "https://example.test/?market=de&period=2025-09&search=old&fail=1#desk"
+  const pending = viewAt("?market=br&show=all&attention=at_risk&sort=gap.asc")
+  const url = new URL(serializeFilters(current, pending))
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    market: "de",
+    period: "2025-09",
+    fail: "1",
+    show: "all",
+    attention: "at_risk",
+    sort: "gap.asc",
+  })
+  expect(url.hash).toBe("#desk")
+})
+
 test("only table and Attention preferences can skip fetching the board", () => {
   expect(isShallowUpdate({ search: "G", show: "All", sort: null, attention: "at_risk" })).toBe(true)
   expect(isShallowUpdate({ attention: "off_track", period: "2025-04" })).toBe(false)
   expect(isShallowUpdate({ compare2: "fr" })).toBe(false)
+})
+
+test("regional defaults and drills need only each market's region", () => {
+  const markets = { ...catalog.markets, de: { regionId: "na" } } as const
+  const view = viewAt("?region=eu&compare2=jp")
+  expect(radarSelection(view, markets)).toEqual({ primary: "gb", comparison: "fr", third: "jp" })
+  const drill = applyChanges(view, { place: { type: "market", id: "fr" } }, markets)
+  expect(drill).toMatchObject({ compare: "gb", compare2: "jp" })
 })
 
 test.each([
@@ -118,7 +137,7 @@ test.each([
   ["?region=latam&compare=mx", "mx", "mx", null],
 ] as const)("a drill from %s into %s swaps a selected peer with the primary only for a distinct trio", (query, id, compare, compare2) => {
   const next = changeView(viewAt(query), { place: { type: "market", id } })
-  expect(viewAt(serialize(queryOf(next)))).toMatchObject({ place: { type: "market", id }, compare, compare2 })
+  expect(viewAt(serializeQuery(queryOf(next)))).toMatchObject({ place: { type: "market", id }, compare, compare2 })
 })
 
 test("explicit choices, resets and evidence navigation take precedence over a comparison swap", () => {
@@ -137,7 +156,7 @@ test.each([
   const initial = viewAt(`?mode=analyst&region=${region}&compare2=${compare2}`)
   const market = changeView(initial, { place: { type: "market", id: peer } })
   const back = changeView(market, { place: initial.place })
-  const reloaded = viewAt(serialize(queryOf(back)))
+  const reloaded = viewAt(serializeQuery(queryOf(back)))
   expect(reloaded).toMatchObject({ place: initial.place, compare, compare2 })
   const drill = changeView(reloaded, { place: { type: "market", id: primary } })
   expect(drill).toMatchObject({ compare, compare2 })
@@ -146,7 +165,7 @@ test.each([
 test("returning to a region keeps the market’s implicit peer when the regional default is already third", () => {
   const market = viewAt("?mode=analyst&market=br&compare2=mx")
   const region = changeView(market, { place: { type: "region", id: "latam" } })
-  expect(viewAt(serialize(queryOf(region)))).toMatchObject({ place: { type: "region", id: "latam" }, compare: "cn", compare2: "mx" })
+  expect(viewAt(serializeQuery(queryOf(region)))).toMatchObject({ place: { type: "region", id: "latam" }, compare: "cn", compare2: "mx" })
 })
 
 test("an unrelated region or the portfolio keeps its own defaults", () => {

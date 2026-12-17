@@ -7,8 +7,8 @@ export { Revenue }
 
 import "server-only"
 import { renderPlot, type PlotOptions } from "@desk/echarts"
-import { RevenueFrame } from "@desk/revenue"
-import { BAND, BAR_WIDTH, CHART_HEIGHT, revenueScale } from "@desk/revenue-layout"
+import { RevenueFrame } from "@desk/revenue/revenue-frame"
+import { BAND, BAR_WIDTH, CHART_HEIGHT, revenueScale } from "@desk/revenue/revenue-layout"
 import { toneOf } from "@domain/format"
 import type { RevenueModel } from "@server/overview"
 
@@ -18,7 +18,7 @@ const gapColors = {
   neutral: "var(--color-line-strong)",
 }
 
-const revenueOptions = ({ points, selectedIndex }: RevenueModel): PlotOptions => {
+const revenueOptions = ({ points, selected }: RevenueModel): PlotOptions => {
   const { top, plotHeight, max, gapY, gapHeight } = revenueScale(points)
   const limit = Math.max(1, ...points.map((p) => Math.abs(p.gap)))
   const months = points.map((_, i) => i)
@@ -40,7 +40,7 @@ const revenueOptions = ({ points, selectedIndex }: RevenueModel): PlotOptions =>
         itemStyle: { borderRadius: [6, 6, 0, 0] },
         data: points.map(({ actual }, i) => ({
           value: actual,
-          itemStyle: i === selectedIndex ? { color: "var(--color-action)" } : { color: `var(--bar-${i}, var(--color-bar))`, borderColor: "var(--color-muted)" },
+          itemStyle: i === selected.index ? { color: "var(--color-action)" } : { color: `var(--bar-${i}, var(--color-bar))`, borderColor: "var(--color-muted)" },
         })),
       },
       {

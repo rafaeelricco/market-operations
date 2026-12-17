@@ -5,12 +5,12 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing"
 import { useState } from "react"
 import { afterEach, assert, beforeEach, expect, test, vi } from "vitest"
 import { POST } from "@/app/api/chat/route"
-import type { ChatEvent } from "@api/chat"
+import type { ChatEvent, DoneEvent } from "@api/chat-contract"
 import { Panel, type PanelTab } from "@desk/panel"
 import { ViewProvider } from "@desk/use-view"
-import { useCopilot } from "@desk/use-copilot"
+import { useCopilot } from "@desk/copilot/use-copilot"
 import { catalog } from "@server/catalog"
-import { GERMANY_DIP_QUESTION } from "@desk/questions"
+import { GERMANY_DIP_QUESTION } from "@desk/copilot/questions"
 import { LATEST_PERIOD } from "@domain/ids"
 import { snapshotsAt } from "@server/metrics"
 import type { InspectRecord } from "@desk/surface"
@@ -20,7 +20,7 @@ const snapshots = snapshotsAt(LATEST_PERIOD)
 
 const frame = (event: ChatEvent): string => `data: ${JSON.stringify(event)}\n\n`
 
-function reply(text: string, metadata: Omit<Extract<ChatEvent, { type: "done" }>, "type">): typeof fetch {
+function reply(text: string, metadata: Omit<DoneEvent, "type">): typeof fetch {
   const body = frame({ type: "token", value: text }) + frame({ type: "done", ...metadata })
   return async () => new Response(body, { headers: { "Content-Type": "text/event-stream" } })
 }
@@ -177,6 +177,25 @@ test("a low-confidence fallback states that it has no cited data", async () => {
   expect(answer.getByRole("button", { name: "Retry" })).toBeEnabled()
   expect(answer.queryByRole("region", { name: "Sales records" })).toBeNull()
   expect(answer.queryByRole("button", { name: /^Source / })).toBeNull()
+})
+
+test("only resolved sources open records and all sources retain their numbers", async () => {
+  const post = reply("Germany dipped in March.", {
+    kind: "normal",
+    confidence: "medium",
+    citations: [{ marketId: "zz", regionId: "eu", label: "Unlisted market" }, { label: "No scope" }, { marketId: "de", period: "2026-03" }],
+  })
+  const { user, onInspect } = renderPanel({ post })
+  await ask(user, "Sources?")
+  const answer = within(turn("Sources?"))
+  const records = within(await answer.findByRole("region", { name: "Sales records" }))
+  expect(records.getByText(/Source 1 unavailable · Unlisted market/)).toBeVisible()
+  expect(records.getByText(/Source 2 unavailable · No scope/)).toBeVisible()
+  expect(records.getAllByRole("button")).toHaveLength(1)
+  expect(answer.queryByRole("button", { name: /^Source [12],/ })).toBeNull()
+  const source = answer.getByRole("button", { name: /^Source 3, Germany/ })
+  await user.click(source)
+  expect(onInspect).toHaveBeenCalledWith({ place: { type: "market", id: "de" }, product: null, period: "2026-03" }, source)
 })
 
 test("an abstention shows the covered dates without confidence or citations", async () => {

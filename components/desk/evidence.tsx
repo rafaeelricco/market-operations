@@ -22,10 +22,11 @@ const TONE_TEXT: Record<Tone, string> = {
   negative: "text-negative",
   neutral: "text-ink",
 }
-function RecordFrame({ model, source = true, title }: { model: RecordModel; source?: boolean; title?: string }) {
+
+function RecordFrame({ model, source = true }: { model: RecordModel; source?: boolean }) {
   return (
     <Frame
-      title={title ?? (source ? "Sales record" : "Figures")}
+      title={source ? "Sales record" : "Figures"}
       icon={source ? <Database size={16} aria-hidden /> : undefined}
       tools={
         source ?
@@ -79,7 +80,7 @@ function RecordFrame({ model, source = true, title }: { model: RecordModel; sour
 
 function Figure({ term, tone = "neutral", children }: { term: string; tone?: Tone; children: ReactNode }) {
   return (
-    <div className={cn("min-w-0 px-3 py-0.5", "@max-lg:even:border-l @4xl:not-first:border-l @lg:@max-4xl:[&:not(:nth-child(3n+1))]:border-l")}>
+    <div className={cn("min-w-0 px-3 py-0.5", "@max-lg:even:border-l @lg:@max-4xl:not-nth-[3n+1]:border-l @4xl:not-first:border-l")}>
       <dt className="text-xs text-muted">{term}</dt>
       <dd className={cn("mt-1 font-display text-xl/tight font-medium tracking-tight whitespace-nowrap @max-[21rem]:text-lg/tight", TONE_TEXT[tone])}>{children}</dd>
     </div>

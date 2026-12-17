@@ -15,7 +15,7 @@ An unavailable save withdraws the pending row. Retry reuses the failed rule. Unm
 export { AlertSheet }
 
 import { ScrollArea } from "@ui/scroll-area"
-import { useId, type ChangeEvent, type ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AlertTriangle, BellRing, Check, Refresh, X } from "@ui/icons"
@@ -31,20 +31,21 @@ import {
   formatThreshold,
   isDuplicate,
   matchingMarkets,
-  marketsInScope,
   visibleRules,
   type AlertDraft,
   type AlertDraftInput,
   type AlertRule,
   type AlertScope,
 } from "@domain/alerts"
-import { useAlertSave } from "@desk/use-alert-save"
-import type { Catalog, MarketSnapshot } from "@domain/catalog"
+import { useAlertSave } from "@desk/alerts/use-alert-save"
+import { marketsOf, regionsOf, type Catalog, type MarketSnapshot } from "@domain/catalog"
 import { formatPeriodLong } from "@domain/format"
 import { LATEST_PERIOD } from "@domain/ids"
 import type { Place } from "@domain/view"
 import { useDialog } from "@ui/use-dialog"
 import { cn } from "@ui/utils"
+
+const DRAFT_FIELDS = ["scope", "measure", "direction", "threshold", "frequency"] as const
 
 const scopeOf = (place: Place): AlertScope => {
   switch (place.type) {
@@ -142,18 +143,12 @@ function AlertSheet({
     mode: "onTouched",
   })
 
-  const draft = useWatch({ control })
+  const [scope, measure, direction, threshold, frequency] = useWatch({ control, name: DRAFT_FIELDS })
+  const draft: AlertDraftInput = { scope, measure, direction, threshold, frequency }
   const preview = alertDraft.safeParse(draft)
-  const { scope, measure = "attainment", direction } = draft
   const spec = MEASURES[measure]
   const busy = submit.status === "submitting"
-
-  const measureField = register("measure", {
-    onChange(event: ChangeEvent<HTMLInputElement>) {
-      const selected = MEASURE_IDS.find((id) => id === event.target.value)
-      if (selected) setValue("threshold", String(MEASURES[selected].start), { shouldValidate: true })
-    },
-  })
+  const measureField = register("measure")
 
   function save(parsed: AlertDraft) {
     if (busy) return
@@ -184,8 +179,7 @@ function AlertSheet({
 
   const rules = visibleRules(saved, submit)
   const errorId = (field: string) => `${id}-${field}-error`
-  const duplicate = scope && direction && isDuplicate(saved, { scope, measure, direction })
-  const scopeError = errors.scope?.type === "duplicate" && !duplicate ? undefined : errors.scope?.message
+  const scopeError = errors.scope?.type === "duplicate" && !isDuplicate(saved, draft) ? undefined : errors.scope?.message
   const thresholdError = errors.threshold?.message
   const titleId = `${id}-title`
 
@@ -230,7 +224,7 @@ function AlertSheet({
             <ul aria-label="Active alerts" className="mb-4 grid gap-2">
               {rules.map((rule) => {
                 const saving = submit.status === "submitting" && submit.rule.id === rule.id
-                const hits = matchingMarkets(rule, snapshots).length
+                const hits = matchingMarkets(rule, snapshots).hits.length
                 const description = describeRule(rule, catalog)
                 return (
                   <li
@@ -293,14 +287,14 @@ function AlertSheet({
                 >
                   <NativeSelectOption value="all">All markets</NativeSelectOption>
                   <NativeSelectOptGroup label="Regions">
-                    {Object.values(catalog.regions).map((region) => (
+                    {regionsOf(catalog).map((region) => (
                       <NativeSelectOption key={region.id} value={region.id}>
                         {region.name}
                       </NativeSelectOption>
                     ))}
                   </NativeSelectOptGroup>
                   <NativeSelectOptGroup label="Markets">
-                    {Object.values(catalog.markets).map((market) => (
+                    {marketsOf(catalog).map((market) => (
                       <NativeSelectOption key={market.id} value={market.id}>
                         {market.name}
                       </NativeSelectOption>
@@ -319,7 +313,15 @@ function AlertSheet({
                 <div className="flex flex-wrap gap-2">
                   {MEASURE_IDS.map((m) => (
                     <Choice key={m}>
-                      <input type="radio" value={m} {...measureField} />
+                      <input
+                        type="radio"
+                        value={m}
+                        {...measureField}
+                        onChange={(event) => {
+                          void measureField.onChange(event)
+                          setValue("threshold", String(MEASURES[m].start), { shouldValidate: true })
+                        }}
+                      />
                       {MEASURES[m].label}
                     </Choice>
                   ))}
@@ -408,8 +410,7 @@ function AlertSheet({
 }
 
 function Preview({ rule, snapshots }: { rule: AlertDraft; snapshots: readonly MarketSnapshot[] }) {
-  const hits = matchingMarkets(rule, snapshots)
-  const total = marketsInScope(rule.scope, snapshots).length
+  const { hits, total } = matchingMarkets(rule, snapshots)
   return (
     <>
       <p>

@@ -10,58 +10,38 @@ An omitted month means the latest period. An omitted product means all products.
 Empty or inconsistent addresses and unknown ids keep their source number without a link.
 */
 
-export { type Citation, type Evidence, evidenceOf, attachCitations, evidenceScope }
+export { type Evidence, evidenceOf, attachCitations, evidenceScope }
 
+import { z } from "zod"
+import type { Citation } from "@api/chat-contract"
 import { type Catalog, placeNameOf, productNameOf } from "@domain/catalog"
-import type { ChatEvent } from "@api/chat"
 import { formatPeriod, formatPeriodLong } from "@domain/format"
-import { LATEST_PERIOD, isMarketId, isPeriod, isProductId, isRegionId, type MarketId, type Period, type RegionId } from "@domain/ids"
-import type { Place, Scope } from "@domain/view"
-
-type Citation = Extract<ChatEvent, { type: "done" }>["citations"][number]
+import { LATEST_PERIOD, MARKET_IDS, PERIODS, PRODUCT_IDS, REGION_IDS, type Period } from "@domain/ids"
+import { type Scope, placeOf } from "@domain/view"
 
 type Evidence = { type: "resolved"; index: number; scope: Scope; label: string } | { type: "unresolved"; index: number; label: string }
 
 type Sentence = { text: string; sources: readonly Evidence[] }
 type Paragraph = { sentences: Sentence[] }
 
-type Field<T> = { type: "absent" } | { type: "known"; value: T } | { type: "unknown" }
-
-const fieldOf = <T extends string>(raw: string | undefined, is: (value: string) => value is T): Field<T> =>
-  raw === undefined ? { type: "absent" }
-  : is(raw) ? { type: "known", value: raw }
-  : { type: "unknown" }
-
-const valueOf = <T>(field: Field<T>): T | null => (field.type === "known" ? field.value : null)
+const address = z
+  .object({
+    marketId: z.enum(MARKET_IDS).optional(),
+    regionId: z.enum(REGION_IDS).optional(),
+    productId: z.enum(PRODUCT_IDS).optional(),
+    period: z.enum(PERIODS).optional(),
+  })
+  .refine((fields) => Object.values(fields).some((value) => value !== undefined))
 
 function evidenceOf(citation: Citation, index: number, catalog: Catalog): Evidence {
-  const market = fieldOf(citation.marketId, isMarketId)
-  const region = fieldOf(citation.regionId, isRegionId)
-  const product = fieldOf(citation.productId, isProductId)
-  const period = fieldOf(citation.period, isPeriod)
-  const fields = [market, region, product, period]
-  const unresolved: Evidence = {
-    type: "unresolved",
-    index,
-    label: citation.label?.trim() || `Source ${index}`,
-  }
-  if (fields.some((field) => field.type === "unknown")) return unresolved
-  if (fields.every((field) => field.type === "absent")) return unresolved
-  const marketId = valueOf(market)
-  const regionId = valueOf(region)
+  const unresolved: Evidence = { type: "unresolved", index, label: citation.label?.trim() || `Source ${index}` }
+  const parsed = address.safeParse(citation)
+  if (!parsed.success) return unresolved
+  const { marketId = null, regionId = null, productId = null, period = LATEST_PERIOD } = parsed.data
   if (marketId && regionId && catalog.markets[marketId].regionId !== regionId) return unresolved
-  const scope: Scope = {
-    place: placeOf(marketId, regionId),
-    product: valueOf(product),
-    period: valueOf(period) ?? LATEST_PERIOD,
-  }
+  const scope: Scope = { place: placeOf(marketId, regionId), product: productId, period }
   return { type: "resolved", index, scope, label: labelOf(scope, catalog) }
 }
-
-const placeOf = (market: MarketId | null, region: RegionId | null): Place =>
-  market ? { type: "market", id: market }
-  : region ? { type: "region", id: region }
-  : { type: "portfolio" }
 
 const labelOf = (scope: Scope, catalog: Catalog): string =>
   [productNameOf(scope.product, catalog), placeNameOf(scope.place, catalog), formatPeriod(scope.period)].filter((part) => part !== null).join(" · ")
@@ -121,10 +101,8 @@ const monthPattern = (period: Period): RegExp => {
   return new RegExp(`\\b(?:${long}|${short})\\b(?:\\s+${year}\\b|(?!\\s+\\d{4}\\b))`)
 }
 
-type Resolved = Extract<Evidence, { type: "resolved" }>
-
 function evidenceScope(evidence: readonly Evidence[], catalog: Catalog): string {
-  const resolved = evidence.filter((source): source is Resolved => source.type === "resolved")
+  const resolved = evidence.filter((source) => source.type === "resolved")
   const places = unique(resolved.map((source) => placeNameOf(source.scope.place, catalog)))
   const periods = unique(resolved.map((source) => source.scope.period)).sort()
   const first = periods[0]

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest"
-import { bridgeModel, heatmapModel, mapModel, radarModel, ranksOf, recordModel } from "@server/analysis"
+import { bridgeModel, heatmapModel, mapModel, radarModel, rankOf, recordModel } from "@server/analysis"
 import { MARKET_IDS, PERIODS } from "@domain/ids"
 import { catalog } from "@server/catalog"
-import { radarPair, type View } from "@domain/view"
+import { radarSelection, type View } from "@domain/view"
 import { germanyMarch, mayPortfolio } from "@/tests/views"
 
 const portfolio: View = { ...mayPortfolio, mode: "analyst" }
@@ -120,11 +120,13 @@ describe("heatmapModel", () => {
 })
 
 describe("radarModel", () => {
+  const markets = MARKET_IDS.map((id) => radarModel({ ...portfolio, place: { type: "market", id } }).primary)
+
   test("ranks every market within 1..13 on every axis", () => {
     const model = radarModel(portfolio)
-    expect(model.markets).toHaveLength(13)
+    expect(markets.map(({ id }) => id)).toEqual(MARKET_IDS)
     for (const axis of model.axes) {
-      const scores = model.markets.map((market) => market.scores[axis])
+      const scores = markets.map((market) => market.scores[axis])
       expect(scores.map((score) => score.rank)).toContain(1)
       for (const { rank, reach } of scores) {
         expect(rank).toBeGreaterThanOrEqual(1)
@@ -139,21 +141,24 @@ describe("radarModel", () => {
     const model = radarModel(portfolio)
     expect(model.primary.id).toBe("de")
     expect(model.primary.scores.portfolioShare.value).toBeCloseTo((1_676_586 / 22_850_419) * 100, 6)
-    const total = model.markets.reduce((sum, m) => sum + m.scores.portfolioShare.value, 0)
+    const total = markets.reduce((sum, m) => sum + m.scores.portfolioShare.value, 0)
     expect(total).toBeCloseTo(100, 6)
   })
 
   test("ties share a rank", () => {
-    expect(ranksOf([5, 9, 9, 1])).toEqual([3, 1, 1, 4])
+    const values = [5, 9, 9, 1]
+    expect(values.map((value) => rankOf(value, values))).toEqual([3, 1, 1, 4])
   })
 
   test("regional defaults follow catalog order and allow cross-region comparisons", () => {
     const place = { type: "region", id: "latam" } as const
-    expect(radarPair(place, null, catalog.markets)).toEqual({
+    const defaults = { place, compare: null, compare2: null }
+    expect(radarSelection(defaults, catalog.markets)).toEqual({
       primary: "br",
       comparison: "mx",
+      third: null,
     })
-    expect(radarPair(place, "br", catalog.markets).comparison).toBe("mx")
+    expect(radarSelection({ ...defaults, compare: "br", compare2: "mx" }, catalog.markets)).toEqual({ primary: "br", comparison: "mx", third: null })
     const model = radarModel({
       ...portfolio,
       place,
@@ -161,8 +166,9 @@ describe("radarModel", () => {
       compare2: "us",
     })
     expect([model.primary.id, model.comparison.id, model.third?.id]).toEqual(["br", "jp", "us"])
-    expect(model.markets).toEqual(radarModel(portfolio).markets)
-    expect(model.third).toEqual(model.markets.find((m) => m.id === "us"))
+    expect(model.choices).toStrictEqual(MARKET_IDS.map((id) => ({ id, name: catalog.markets[id].name })))
+    expect(model).not.toHaveProperty("markets")
+    expect(model.third).toEqual(markets.find((m) => m.id === "us"))
   })
 
   test("the third market must differ from both resolved markets", () => {
@@ -183,6 +189,8 @@ describe("radarModel", () => {
 describe("mapModel", () => {
   test("the latest all-product map uses the snapshot status", () => {
     const model = mapModel(portfolio)
+    expect(model.backgroundIds).toEqual([])
+    expect(model.list).toHaveLength(13)
     expect(model.snapshot).toBe(true)
     expect(model.list.find((m) => m.id === "es")?.status).toEqual({
       type: "snapshot",
@@ -222,6 +230,10 @@ describe("mapModel", () => {
     expect(model.list.map((m) => m.id).sort()).toEqual(["de", "es", "fr", "gb", "it"])
     const values = model.list.map((market) => market.value)
     expect(values).toEqual(values.toSorted((a, b) => a - b))
-    expect(model.markets).toHaveLength(13)
+    expect(model.backgroundIds).toEqual(["us", "ca", "jp", "cn", "in", "au", "br", "mx"])
+    expect([...model.list.map(({ id }) => id), ...model.backgroundIds].sort()).toEqual([...MARKET_IDS].sort())
+    const europe = mapModel({ ...germany, place: { type: "region", id: "eu" } })
+    expect(europe.list).toEqual(model.list)
+    expect(europe.backgroundIds).toEqual(model.backgroundIds)
   })
 })

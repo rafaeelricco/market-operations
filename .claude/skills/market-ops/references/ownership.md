@@ -29,6 +29,19 @@ Use direct aliases from [tsconfig](../../../../tsconfig.json). Check [ESLint](..
 when moving imports. Keep the `server-only` marker on model modules. Client frames import model types only.
 Keep Desk-specific work beside its owner. Introduce a shared service when separate screens need the same workflow.
 
+## Desk features
+
+- [Desk](../../../../components/desk/desk.tsx) owns the shell's state and focus across board changes.
+  [Navigation](../../../../components/desk/navigation.tsx) renders the sidebar, header and reporting controls.
+  Keep the panel and Attention feed beside the shell since both connect multiple features.
+- Group the [alert sheet](../../../../components/desk/alerts/alert-sheet.tsx) with its save hook and operation.
+  Keep conversation components, questions and the active reader hook in [copilot](../../../../components/desk/copilot/).
+  Mount the hook in Desk so a panel change preserves the thread.
+- Keep each chart with its interactive frame and any layout calculations in the same feature folder.
+  Use [revenue](../../../../components/desk/revenue/) as the example. The server `-chart` module renders SVG,
+  the client `-frame` module owns interaction and `-layout` holds shared geometry where needed.
+  Keep [ECharts](../../../../components/desk/echarts.tsx) and other cross-feature renderers at the Desk root.
+
 When [complexity](functions.md#cognitive-complexity) exceeds 10, keep extracted decisions and components
 private to the module first. Promote them when another consumer or a dependency boundary requires it.
 

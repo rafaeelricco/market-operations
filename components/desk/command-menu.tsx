@@ -17,7 +17,8 @@ import { LATEST_PERIOD } from "@domain/ids"
 import { Search, X } from "@ui/icons"
 import { Kbd } from "@ui/kbd"
 import type { Catalog, MarketSnapshot } from "@domain/catalog"
-import { commandItems, wrapIndex, type CommandItem } from "@desk/command-items"
+import { commandItems, type CommandItem } from "@desk/command-items"
+import { rovingIndex } from "@ui/toggle"
 import { useDialog } from "@ui/use-dialog"
 import { cn } from "@ui/utils"
 
@@ -35,7 +36,8 @@ function CommandMenu({ catalog, snapshots, onClose, onAsk, onOpenAlerts }: { cat
   const [query, setQuery] = useState("")
   const [active, setActive] = useState(0)
   const items = commandItems(query, catalog, snapshots)
-  const current = items[Math.min(active, items.length - 1)]
+  const itemAt = (index: number) => items[index] ?? items[0]
+  const current = itemAt(active)
   const rowId = (item: CommandItem) => `${id}-${item.key}`
 
   function run(item: CommandItem) {
@@ -59,22 +61,18 @@ function CommandMenu({ catalog, snapshots, onClose, onAsk, onOpenAlerts }: { cat
     }
   }
 
-  function move(step: number) {
-    const next = wrapIndex(Math.min(active, items.length - 1), step, items.length)
-    setActive(next)
-    const item = items[next]
-    if (item) document.getElementById(rowId(item))?.scrollIntoView({ block: "nearest" })
-  }
-
   function onKey(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault()
-      move(event.key === "ArrowDown" ? 1 : -1)
-    } else if (event.key === "Enter" && current) {
+    if (event.key === "Enter") {
       event.preventDefault()
       run(current)
+      return
     }
+    const next = event.key === "ArrowDown" || event.key === "ArrowUp" ? rovingIndex(event.key, active, items.length) : null
+    if (next === null) return
+    event.preventDefault()
+    setActive(next)
+    document.getElementById(rowId(itemAt(next)))?.scrollIntoView({ block: "nearest" })
   }
 
   return (
@@ -102,7 +100,7 @@ function CommandMenu({ catalog, snapshots, onClose, onAsk, onOpenAlerts }: { cat
           aria-controls={`${id}-list`}
           aria-describedby={`${id}-period`}
           aria-autocomplete="list"
-          aria-activedescendant={current ? rowId(current) : undefined}
+          aria-activedescendant={rowId(current)}
           aria-label="Jump to a market or ask the copilot"
           placeholder="Find a market or ask"
           enterKeyHint="search"
@@ -177,14 +175,12 @@ function CommandMenu({ catalog, snapshots, onClose, onAsk, onOpenAlerts }: { cat
           <Kbd>Esc</Kbd>
           Close
         </span>
-        {current && (
-          <span className="ms-auto flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap">
-            <Kbd>↵</Kbd>
-            <span className="truncate">
-              {VERBS[current.type]} {current.type === "ask" ? "the copilot" : current.label}
-            </span>
+        <span className="ms-auto flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap">
+          <Kbd>↵</Kbd>
+          <span className="truncate">
+            {VERBS[current.type]} {current.type === "ask" ? "the copilot" : current.label}
           </span>
-        )}
+        </span>
       </div>
     </dialog>
   )

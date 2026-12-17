@@ -2,7 +2,7 @@
 
 ## Model the outcome
 
-- Return a recoverable failure as data. Use [`Result<E, T>`](lib.md#result) for synchronous decisions and
+- Return a recoverable failure as data. Use a tagged union for synchronous decisions and
   [`Future<E, T>`](lib.md#future) for work whose owner handles rejection or cancellation. Preserve the typed
   failure in the feature’s failed state.
 - Reserve `throw` for broken invariants. [`expectId`](../../../../domain/ids.ts) can throw for an unknown id in
@@ -19,7 +19,7 @@ Treat caught values as `unknown`. Limit each catch to the platform or library ca
 documented failure there and let programming errors surface. Keep pure decisions and result-returning parsers
 outside the catch.
 
-- [`jsonOf`](../../../../src/api/read-chat.ts) wraps `JSON.parse`. `eventOf` then validates the decoded value with
+- [`eventOf`](../../../../src/api/read-chat.ts) catches only JSON syntax errors, then validates the value with
   `chatEvent.safeParse`. A malformed frame ends the read. Skipping it could silently remove part of the answer.
 - When a promise rejection or async iterator can carry a typed failure, decode the value at the receiving
   [edge](edge.md). One adapter handles the feature's known failure shape, the library's documented errors
@@ -51,5 +51,5 @@ reports a failed answer. [`readChat`](../../../../src/api/read-chat.ts) and [`ch
 | Body closes normally while the turn is still streaming              | `cut_off`                                                                                                          |
 | Owner cancels                                                       | The reader delivers no further events or settlement. The owner decides whether to stop, replace or reset the turn. |
 
-Check both the [route](../../../../tests/chat.test.ts) and the [reader](../../../../tests/read-chat.test.ts) and [transitions](../../../../tests/chat-state.test.ts)
+Check both the [route](../../../../tests/chat-route.test.ts) and the [reader](../../../../tests/read-chat.test.ts) and [transitions](../../../../tests/chat-state.test.ts)
 when changing a failure that crosses the wire.

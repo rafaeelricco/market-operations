@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 import { catalog } from "@server/catalog"
-import { NO_SURFACE, announcementOf, crumbsOf, isPanelShown, surfaceStep, titleOf } from "@desk/surface"
+import { NO_SURFACE, announcementOf, crumbsOf, isCommandShortcut, isPanelShown, surfaceStep, titleOf } from "@desk/surface"
 import { PORTFOLIO, type View } from "@domain/view"
 import { mayPortfolio } from "@/tests/views"
 
@@ -9,6 +9,25 @@ const germany: View = {
   place: { type: "market", id: "de" },
 }
 const veltrix: View = { ...germany, product: "veltrix" }
+
+describe("isCommandShortcut", () => {
+  const key = { key: "k", code: "KeyK", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false }
+
+  test("Ctrl and Meta use the typed letter when the keyboard layout moves K", () => {
+    expect(isCommandShortcut({ ...key, code: "KeyM" })).toBe(true)
+    expect(isCommandShortcut({ ...key, key: "K", ctrlKey: false, metaKey: true })).toBe(true)
+    expect(isCommandShortcut({ ...key, key: "m" })).toBe(false)
+    expect(isCommandShortcut({ ...key, ctrlKey: false })).toBe(false)
+    expect(isCommandShortcut({ ...key, shiftKey: true })).toBe(false)
+  })
+
+  test("a non-Latin layout or Alt uses the physical K key", () => {
+    expect(isCommandShortcut({ ...key, key: "л" })).toBe(true)
+    expect(isCommandShortcut({ ...key, key: "л", code: "KeyM" })).toBe(false)
+    expect(isCommandShortcut({ ...key, key: "m", altKey: true })).toBe(true)
+    expect(isCommandShortcut({ ...key, key: "k", code: "KeyM", altKey: true })).toBe(false)
+  })
+})
 
 describe("surfaceStep", () => {
   test("only the current surface can close itself", () => {

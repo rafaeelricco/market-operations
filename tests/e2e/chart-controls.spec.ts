@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 
 test("revenue keys move focus and selection within the same six-month window", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
   await page.goto("/?months=6")
   const chart = page.getByRole("region", { name: "Revenue performance" })
   const current = chart.getByRole("button", { name: /, actual /, pressed: true })
@@ -8,6 +9,11 @@ test("revenue keys move focus and selection within the same six-month window", a
   await expect(current).toHaveAccessibleName(/^Apr 2026, actual/)
   await expect(current).toBeFocused()
   await expect(page).toHaveURL(/period=2026-04/)
+  const plot = chart.getByRole("group", { name: /Monthly revenue/ })
+  const outline = plot.locator(":scope > rect[stroke-width]")
+  const label = plot.locator("text", { hasText: "Apr ’26" })
+  const bottom = await outline.evaluate((node) => node.getBoundingClientRect().bottom)
+  expect(bottom).toBeLessThan(await label.evaluate((node) => node.getBoundingClientRect().top))
   await page.keyboard.press("Home")
   await expect(current).toHaveAccessibleName(/^Dec 2025, actual/)
   await expect(current).toBeFocused()

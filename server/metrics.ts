@@ -12,9 +12,9 @@ Product changes return `null` when the selected month has no predecessor.
 export { type MonthlyMetrics, totalsFrom, metricsOf, monthlyMetricsOf, membersOf, productChanges, snapshotsAt }
 
 import "server-only"
-import type { Catalog, MarketSnapshot } from "@domain/catalog"
+import { marketsOf, productsOf, type Catalog, type MarketSnapshot } from "@domain/catalog"
 import data from "@/data.json"
-import { catalog, marketsOf, productsOf } from "@server/catalog"
+import { catalog } from "@server/catalog"
 import { MARKET_IDS, PERIODS, PRODUCT_IDS, expectId, isMarketId, isPeriod, isProductId, previousPeriod, type MarketId, type Period, type ProductId, type RegionId } from "@domain/ids"
 import type { Place, Scope } from "@domain/view"
 
@@ -91,7 +91,6 @@ const membersOf = (place: Place): MarketId[] =>
 type ProductChange = {
   id: ProductId
   name: string
-  previous: number
   current: number
   delta: number
 }
@@ -104,7 +103,7 @@ const productChanges = (scope: Scope): { previous: Period; rows: ProductChange[]
       const productScope = { ...scope, product: id }
       const current = metricsOf(productScope).actual
       const before = metricsOf({ ...productScope, period: previous }).actual
-      return { id, name, previous: before, current, delta: current - before }
+      return { id, name, current, delta: current - before }
     })
     .sort((a, b) => a.delta - b.delta)
   return { previous, rows }

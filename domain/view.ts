@@ -13,13 +13,15 @@ export {
   type MarketKey,
   type Scope,
   type View,
+  type RadarSelection,
   MONTHS,
   MODES,
   METRICS,
   ATTENTION_FILTERS,
   MARKET_KEYS,
   PORTFOLIO,
-  radarPair,
+  placeOf,
+  radarSelection,
   monthWindow,
   windowPeriods,
   changeView,
@@ -27,7 +29,6 @@ export {
   sameScope,
 }
 
-import type { Catalog } from "@domain/catalog"
 import { MARKET_IDS, PERIODS, type MarketId, type Period, type ProductId, type RegionId } from "@domain/ids"
 
 type Place = { type: "portfolio" } | { type: "market"; id: MarketId } | { type: "region"; id: RegionId }
@@ -63,6 +64,11 @@ type View = Scope & {
 
 const PORTFOLIO: Place = { type: "portfolio" }
 
+const placeOf = (market: MarketId | null, region: RegionId | null): Place =>
+  market ? { type: "market", id: market }
+  : region ? { type: "region", id: region }
+  : PORTFOLIO
+
 type MonthWindow = { start: number; from: Period | null }
 
 const monthWindow = (period: Period, count: Months, from: Period | null): MonthWindow => {
@@ -73,7 +79,7 @@ const monthWindow = (period: Period, count: Months, from: Period | null): MonthW
   return keeps ? { start, from } : { start: centered, from: null }
 }
 
-const windowPeriods = (view: View): Period[] => {
+const windowPeriods = (view: Pick<View, "period" | "months" | "from">): Period[] => {
   const { start } = monthWindow(view.period, view.months, view.from)
   return PERIODS.slice(start, start + view.months)
 }
@@ -81,32 +87,36 @@ const windowPeriods = (view: View): Period[] => {
 const DEFAULT_PRIMARY: MarketId = "de"
 const DEFAULT_COMPARISON: MarketId = "cn"
 
-const radarPair = (place: Place, compare: MarketId | null, markets: Catalog["markets"]): { primary: MarketId; comparison: MarketId } => {
+type MarketRegions = Readonly<Record<MarketId, { readonly regionId: RegionId }>>
+type RadarSelection<T = MarketId> = { primary: T; comparison: T; third: T | null }
+
+const radarSelection = ({ place, compare, compare2 }: Pick<View, "place" | "compare" | "compare2">, markets: MarketRegions): RadarSelection => {
   const [first, second] = place.type === "region" ? MARKET_IDS.filter((id) => markets[id].regionId === place.id) : []
   const primary = place.type === "market" ? place.id : (first ?? DEFAULT_PRIMARY)
   const comparison = [compare, second ?? DEFAULT_COMPARISON, ...MARKET_IDS].find((id) => id !== null && id !== primary)
   if (!comparison) throw new Error("Radar requires two distinct markets")
-  return { primary, comparison }
+  const third = compare2 === primary || compare2 === comparison ? null : compare2
+  return { primary, comparison, third }
 }
 
-const drillPrimary = (from: Place, to: Place, markets: Catalog["markets"]): MarketId | null => {
+const drillPrimary = (from: Place, to: Place, markets: MarketRegions): MarketId | null => {
   if (to.type === "market") return to.id
   if (to.type !== "region" || from.type !== "market" || markets[from.id].regionId !== to.id) return null
-  return radarPair(to, null, markets).primary
+  return radarSelection({ place: to, compare: null, compare2: null }, markets).primary
 }
 
-const comparisonsAfterDrill = (view: View, changes: Partial<View>, markets: Catalog["markets"]): Pick<View, "compare" | "compare2"> | null => {
-  if (!view.compare2 || view.evidence || changes.evidence || !changes.place) return null
+const comparisonsAfterDrill = (view: View, changes: Partial<View>, markets: MarketRegions): Pick<View, "compare" | "compare2"> | null => {
+  if (view.evidence || changes.evidence || !changes.place) return null
   if (changes.compare !== undefined || changes.compare2 !== undefined || samePlace(view.place, changes.place)) return null
-  const { primary, comparison } = radarPair(view.place, view.compare, markets)
-  if (view.compare2 === primary || view.compare2 === comparison) return null
+  const { primary, comparison, third } = radarSelection(view, markets)
+  if (!third) return null
   const target = drillPrimary(view.place, changes.place, markets)
-  if (target === comparison) return { compare: primary, compare2: view.compare2 }
-  if (target === view.compare2) return { compare: comparison, compare2: primary }
-  return target ? { compare: comparison, compare2: view.compare2 } : null
+  if (target === comparison) return { compare: primary, compare2: third }
+  if (target === third) return { compare: comparison, compare2: primary }
+  return target ? { compare: comparison, compare2: third } : null
 }
 
-const changeView = (view: View, changes: Partial<View>, markets: Catalog["markets"]): View => {
+const changeView = (view: View, changes: Partial<View>, markets: MarketRegions): View => {
   const next = { ...view, ...changes }
   const current = monthWindow(view.period, view.months, view.from)
   const preferred =

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { delayBoard } from "./delay-board"
 
 test("LATAM starts with its peers and a phone can add a distinct third market", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
@@ -43,26 +44,35 @@ test("LATAM starts with its peers and a phone can add a distinct third market", 
   await expect(frame.getByLabel("Compare with")).toHaveValue("mx")
 })
 
+test("adding a comparison during a region change uses the new region's peers", async ({ page }) => {
+  await page.goto("/?mode=analyst")
+  const frame = page.getByRole("region", { name: "Market comparison" })
+  const board = await delayBoard(page)
+  try {
+    await page.getByLabel("Region or market").selectOption("na")
+    await board.held
+    await frame.getByRole("button", { name: "Add comparison" }).click()
+    await expect(frame.getByLabel("First market")).toHaveValue("us")
+    await expect(frame.getByLabel("Compare with")).toHaveValue("ca")
+    await expect(frame.getByLabel("Third market")).toHaveValue("de")
+    await expect(frame.getByRole("img")).toHaveAccessibleName(/Germany ranks.*China ranks/)
+  } finally {
+    board.release()
+  }
+  await expect(frame.getByRole("img")).toHaveAccessibleName(/United States ranks.*Canada ranks.*Germany ranks/)
+})
+
 test("rapid radar edits preserve each choice while the previous board is in flight", async ({ page }) => {
   await page.goto("/?mode=analyst&market=jp&compare=us&compare2=cn")
   const frame = page.getByRole("region", { name: "Market comparison" })
-  const held = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  await page.route("**/*", async (route) => {
-    if (route.request().headers().rsc !== "1") return route.continue()
-    const response = await route.fetch()
-    held.resolve()
-    await release.promise
-    await route.fulfill({ response })
-  })
-
+  const board = await delayBoard(page)
   try {
     await frame.getByLabel("Third market").selectOption("gb")
-    await held.promise
+    await board.held
     await frame.getByLabel("Compare with").selectOption("fr")
     await frame.getByLabel("First market").selectOption("de")
   } finally {
-    release.resolve()
+    board.release()
   }
   await expect(frame.getByRole("img")).toHaveAccessibleName(/Germany ranks.*France ranks.*United Kingdom ranks/)
   await expect(page).toHaveURL(/market=de/)

@@ -1,6 +1,7 @@
 /*
 The side panel switches between Attention and the Desk's copilot conversation.
 Selecting a market opens its latest all-product view. Explain starts a question in the copilot tab.
+The panel takes focus when a question replaces the button that started it.
 Keep an existing thread mounted across tabs so a reader's scroll position survives the switch.
 */
 
@@ -11,8 +12,8 @@ export { type PanelTab, Panel }
 import { ScrollArea } from "@ui/scroll-area"
 import { useRef, useState } from "react"
 import { Attention } from "@desk/attention"
-import { Conversation } from "@desk/conversation"
-import type { Copilot } from "@desk/use-copilot"
+import { Conversation } from "@desk/copilot/conversation"
+import type { Copilot } from "@desk/copilot/use-copilot"
 import { useView } from "@desk/use-view"
 import type { AlertRule } from "@domain/alerts"
 import type { Catalog, MarketSnapshot } from "@domain/catalog"
@@ -34,7 +35,7 @@ function Panel({
   alerts,
   copilot,
   tab,
-  floating = false,
+  floating,
   onTabChange,
   onClose,
   onInspect,
@@ -45,7 +46,7 @@ function Panel({
   alerts: AlertRule[]
   copilot: Copilot
   tab: PanelTab
-  floating?: boolean
+  floating: boolean
   onTabChange(tab: PanelTab): void
   onClose(): void
   onInspect: InspectRecord
@@ -56,7 +57,6 @@ function Panel({
   const [draft, setDraft] = useState("")
   const hasConversation = isBusy(copilot.state) || copilot.state.history.length > 0
   const ask = (question: string) => {
-    // Explain and starter buttons disappear while the answer streams.
     if (!(document.activeElement instanceof HTMLTextAreaElement)) {
       panel.current?.focus({ preventScroll: true })
     }
