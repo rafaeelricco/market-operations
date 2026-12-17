@@ -18,7 +18,8 @@ test("keyboard measure changes preview valid defaults across all products from a
   await expectPreview("YoY growth", "0", "−9.73%")
   await page.keyboard.press("ArrowRight")
   await expectPreview("Gap to forecast", "-50000", "−$141,058")
-  await page.keyboard.press("ArrowRight")
+  // Native radio groups do not wrap at the last option in WebKit.
+  await sheet.getByRole("radio", { name: "Forecast attainment" }).press("Space")
   await expectPreview("Forecast attainment", "95", "92.24%")
 })
 
