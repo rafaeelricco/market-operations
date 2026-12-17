@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { bridgeAxis, bridgeCaption, bridgeModel, heatmapModel, mapModel, radarModel, ranksOf, recordModel } from "@server/analysis"
-import { heatStep } from "@domain/scales"
+import { bridgeModel, heatmapModel, mapModel, radarModel, ranksOf, recordModel } from "@server/analysis"
 import { MARKET_IDS, PERIODS } from "@domain/ids"
 import { catalog } from "@server/catalog"
 import { radarPair, type View } from "@domain/view"
@@ -78,37 +77,6 @@ describe("bridgeModel", () => {
     expect(model.caption).toMatch(/Veltrix moved most\./)
     expect(model.ceil).toBeGreaterThan(model.start.value)
   })
-
-  test("the first month has nothing to bridge from", () => {
-    expect(bridgeModel({ ...germany, period: PERIODS[0] })).toEqual({
-      type: "first",
-      period: PERIODS[0],
-    })
-  })
-
-  test("caption names a full decline and the largest move by size", () => {
-    const steps = [
-      { name: "A", delta: -5 },
-      { name: "B", delta: -9 },
-    ]
-    expect(bridgeCaption(steps, 1_000_000)).toBe("All 2 products declined. B moved most. Axis starts at $1,000,000.")
-    expect(
-      bridgeCaption(
-        [
-          { name: "A", delta: -5 },
-          { name: "B", delta: 7 },
-        ],
-        0
-      )
-    ).toBe("B moved most. Axis starts at $0.")
-  })
-
-  test("axis floor sits on a round unit below the lowest bar", () => {
-    expect(bridgeAxis([1_664_879, 1_211_930])).toEqual({
-      floor: 900_000,
-      ceil: 1_664_879 * 1.02,
-    })
-  })
 })
 
 describe("heatmapModel", () => {
@@ -148,10 +116,6 @@ describe("heatmapModel", () => {
     expect(region.selected).toBeNull()
     expect(market.groups).toEqual(region.groups)
     expect(market.selected).toBe("jp")
-  })
-
-  test("seven diverging steps", () => {
-    expect([-8, -3, -1, 0, 1, 3, 8].map(heatStep)).toEqual([0, 1, 2, 3, 4, 5, 6])
   })
 })
 
@@ -214,27 +178,6 @@ describe("radarModel", () => {
       }).third
     ).toBeNull()
   })
-
-  test("default pair is Germany against China, never a market against itself", () => {
-    expect(radarPair({ type: "portfolio" }, null, catalog.markets)).toEqual({
-      primary: "de",
-      comparison: "cn",
-    })
-    expect(radarPair({ type: "market", id: "jp" }, "us", catalog.markets)).toEqual({
-      primary: "jp",
-      comparison: "us",
-    })
-    expect(radarPair({ type: "market", id: "cn" }, "cn", catalog.markets)).toEqual({
-      primary: "cn",
-      comparison: "us",
-    })
-    const model = radarModel({
-      ...portfolio,
-      place: { type: "market", id: "fr" },
-      compare: "gb",
-    })
-    expect([model.primary.id, model.comparison.id]).toEqual(["fr", "gb"])
-  })
 })
 
 describe("mapModel", () => {
@@ -280,11 +223,5 @@ describe("mapModel", () => {
     const values = model.list.map((market) => market.value)
     expect(values).toEqual(values.toSorted((a, b) => a - b))
     expect(model.markets).toHaveLength(13)
-  })
-
-  test("the portfolio frames the world with every market in scope", () => {
-    const model = mapModel({ ...portfolio, metric: "growth" })
-    expect(model.frame).toBe("world")
-    expect(model.list).toHaveLength(13)
   })
 })

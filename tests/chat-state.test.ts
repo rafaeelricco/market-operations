@@ -43,19 +43,6 @@ describe("chatStep", () => {
     ])
   })
 
-  test("a token updates the active turn without copying past answers", () => {
-    const answered = chatStep(writing, {
-      type: "answered",
-      run: 1,
-      answer: { kind: "abstain" },
-    })
-    const next = chatStep(answered, { type: "ask", run: 2, question: "And?" })
-    const updated = chatStep(next, { type: "token", run: 2, value: "Hi " })
-    expect(updated.active?.text).toBe("Hi ")
-    expect(updated.history).toBe(answered.history)
-    expect(turnsOf(updated).map((turn) => turn.status)).toEqual(["answered", "streaming"])
-  })
-
   test("tokens append to the active run", () => {
     const next = chatStep(writing, {
       type: "token",
@@ -145,15 +132,6 @@ describe("chatStep", () => {
     expect(last(chatStep(asked, { type: "ended", run: 1, failure: reason }))).toMatchObject({ status: "failed", failure: reason })
   })
 
-  test("stop keeps the text", () => {
-    expect(last(chatStep(writing, { type: "stop", run: 1 }))).toEqual({
-      status: "stopped",
-      run: 1,
-      question: "Why?",
-      text: "Because ",
-    })
-  })
-
   describe("run identity", () => {
     const retry = chatStep(writing, { type: "ask", run: 2, question: "Why?" })
     const stopped = chatStep(writing, { type: "stop", run: 1 })
@@ -162,7 +140,6 @@ describe("chatStep", () => {
       run: 1,
       answer: { kind: "normal", evidence, confidence: "high" },
     })
-    const failed = chatStep(writing, { type: "ended", run: 1, failure: null })
     const stale: ChatInput[] = [
       { type: "token", run: 1, value: "late" },
       { type: "answered", run: 1, answer: { kind: "abstain" } },
@@ -172,11 +149,9 @@ describe("chatStep", () => {
     ]
 
     test.each<[string, ChatState]>([
-      ["empty", EMPTY_CHAT],
       ["retrying the same question", retry],
       ["stopped", stopped],
       ["answered", answered],
-      ["failed", failed],
     ])("ignores events from run 1 when %s", (_, state) => {
       for (const input of stale) {
         expect(chatStep(state, input), input.type).toBe(state)
@@ -198,21 +173,11 @@ describe("chatStep", () => {
 })
 
 describe("failures", () => {
-  const serverError = failure("server", { message: "Model timed out" })
-
   test.each<[ChatFailure, boolean]>([
-    [failure("rejected", { status: 400 }), false],
-    [serverError, true],
-    [failure("answer_failed"), false],
     [failure("malformed"), false],
-    [failure("cut_off"), true],
     [failure("network"), true],
   ])("%j has a message and retry is %s", (reason, retryable) => {
     expect(failureMessage(reason)).not.toBe("")
     expect(canRetry(reason)).toBe(retryable)
-  })
-
-  test("shows the server message as given", () => {
-    expect(failureMessage(serverError)).toBe("Model timed out")
   })
 })

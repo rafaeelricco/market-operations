@@ -117,8 +117,9 @@ PLAYWRIGHT_PRODUCTION=1 make test-e2e
 
 `make check` runs both lint checks, generates route types, type-checks, runs Vitest and builds for production. Install Chromium once and after Playwright upgrades. The browser suite starts Next.js on port 3100. Stop `make dev` before using the default development-mode `make test-e2e`. For a production preview use `make start` after the build.
 
-- **Vitest** covers aggregation, malformed frames, cancellation, stale events, citation resolution, component interaction and alert rollback.
+- **Vitest** checks that revenue adds up across the hierarchy in June 2024 (first month), March 2026 (Germany’s dip) and May 2026 (latest snapshot). It also checks prepared answers against the dataset, malformed stream frames, cancellation, stale events, citation resolution and alert rollback.
 - **Playwright** covers Chromium desktop and phone layouts, history, copied links, chart navigation, focus and failure recovery. Automated axe checks target WCAG 2.1 A and AA rules on selected screens.
+- **Deliberate limits.** The mock assistant tests cover the assignment questions, unsupported requests and known date regressions. They skip equivalent phrasings. Chart checks focus on values, keyboard access and readable alternatives. Exact pixel alignment across breakpoints is left to visual review.
 - Additional local checks exercised navigation, scrolling and cited records in Chromium, Firefox and WebKit. Firefox reported a scroll performance warning during the Analyst journey. Manual screen-reader testing and physical device checks remain open.
 
 ## Performance and deployment

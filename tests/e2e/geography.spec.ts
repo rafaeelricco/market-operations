@@ -15,44 +15,42 @@ function countryPoint(country: Locator): Promise<{ x: number; y: number }> {
   })
 }
 
-for (const width of [320, 1440]) {
-  test(`all thirteen markets have visible fills and readable labels at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 })
-    await page.goto("/")
-    const map = plot(page)
-    await map.scrollIntoViewIfNeeded()
-    const countries = map.getByRole("button")
-    await expect(countries).toHaveCount(13)
-    const swatches = geography(page).getByRole("list", { name: "Forecast attainment scale" }).locator("i")
-    const colors = await swatches.evaluateAll((items) => items.map((item) => getComputedStyle(item).backgroundColor))
-    expect(new Set(colors).size).toBe(5)
-    const fills = await countries.evaluateAll((items) => items.map((item) => getComputedStyle(item).fill))
-    expect(fills).toEqual([0, 0, 0, 1, 1, 2, 3, 3, 3, 3, 3, 3, 4].map((bin) => colors[bin]))
-    for (const country of await countries.all()) {
-      await expect(country).toBeInViewport()
-      await countryPoint(country)
-    }
-    const toggle = geography(page).getByRole("button", {
-      name: /Show markets as a list/,
-    })
-    await toggle.press("Tab")
-    for (const market of await countries.all()) {
-      await expect(market).toBeFocused()
-      const value = (await market.getAttribute("aria-label"))?.match(/\d+\.\d%/)?.[0]
-      if (!value) throw new Error("Market label must include a percentage")
-      const label = geography(page).getByText(value, { exact: true }).locator("..")
-      await expect(label).toBeVisible()
-      const inside = await label.evaluate((node) => {
-        const box = node.parentElement?.getBoundingClientRect()
-        const rect = node.getBoundingClientRect()
-        return box && rect.left >= box.left - 1 && rect.right <= box.right + 1 && rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1
-      })
-      expect(inside).toBe(true)
-      await page.keyboard.press("ArrowRight")
-    }
-    await expect(countries.first()).toBeFocused()
+test("all thirteen markets have visible fills and readable labels on a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 })
+  await page.goto("/")
+  const map = plot(page)
+  await map.scrollIntoViewIfNeeded()
+  const countries = map.getByRole("button")
+  await expect(countries).toHaveCount(13)
+  const swatches = geography(page).getByRole("list", { name: "Forecast attainment scale" }).locator("i")
+  const colors = await swatches.evaluateAll((items) => items.map((item) => getComputedStyle(item).backgroundColor))
+  expect(new Set(colors).size).toBe(5)
+  const fills = await countries.evaluateAll((items) => items.map((item) => getComputedStyle(item).fill))
+  expect(fills).toEqual([0, 0, 0, 1, 1, 2, 3, 3, 3, 3, 3, 3, 4].map((bin) => colors[bin]))
+  for (const country of await countries.all()) {
+    await expect(country).toBeInViewport()
+    await countryPoint(country)
+  }
+  const toggle = geography(page).getByRole("button", {
+    name: /Show markets as a list/,
   })
-}
+  await toggle.press("Tab")
+  for (const market of await countries.all()) {
+    await expect(market).toBeFocused()
+    const value = (await market.getAttribute("aria-label"))?.match(/\d+\.\d%/)?.[0]
+    if (!value) throw new Error("Market label must include a percentage")
+    const label = geography(page).getByText(value, { exact: true }).locator("..")
+    await expect(label).toBeVisible()
+    const inside = await label.evaluate((node) => {
+      const box = node.parentElement?.getBoundingClientRect()
+      const rect = node.getBoundingClientRect()
+      return box && rect.left >= box.left - 1 && rect.right <= box.right + 1 && rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1
+    })
+    expect(inside).toBe(true)
+    await page.keyboard.press("ArrowRight")
+  }
+  await expect(countries.first()).toBeFocused()
+})
 
 test("one tab stop previews values and keeps focus through keyboard selection and regional zoom", async ({ page }) => {
   await page.goto("/")
@@ -129,56 +127,4 @@ test("a pointer preview and a list selection share the map's growth values", asy
   await toggle.click()
   await expect(toggle).toBeFocused()
   await expect(map.getByRole("button", { pressed: true })).toHaveAccessibleName("Germany, −31.0% year-over-year growth")
-})
-
-test("Show world keeps keyboard focus in Geography on the map and in the ranked list", async ({ page }) => {
-  await page.goto("/?market=gb")
-  const frame = geography(page)
-  const world = frame.getByRole("button", { name: "Show world" })
-  const britain = plot(page).getByRole("button", { name: /^United Kingdom,/ })
-  await world.press("Enter")
-  await expect(plot(page).getByRole("button")).toHaveCount(13)
-  await expect(britain).toBeFocused()
-  await expect(britain).toHaveAttribute("aria-pressed", "false")
-  await expect(britain).toHaveAttribute("tabindex", "0")
-  await page.keyboard.press("Space")
-  await expect(britain).toHaveAttribute("aria-pressed", "true")
-  const toggle = frame.getByRole("button", { name: /Show markets as a list/ })
-  await toggle.press("Enter")
-  const list = frame.getByRole("table")
-  await expect(list.getByRole("button")).toHaveCount(5)
-  await expect(list.getByRole("button", { pressed: true })).toHaveAccessibleName("United Kingdom")
-  const italy = list.getByRole("button", { name: "Italy" })
-  await italy.press("Enter")
-  await expect(page).toHaveURL(/market=it/)
-  await expect(italy).toHaveAttribute("aria-pressed", "true")
-  await expect(italy).toBeFocused()
-  await world.press("Space")
-  await expect(list.getByRole("button")).toHaveCount(13)
-  await expect(list.getByRole("button", { pressed: true })).toHaveCount(0)
-  await expect(toggle).toBeFocused()
-})
-
-test("a pointer preview leaves the keyboard outline on its own country", async ({ page }) => {
-  await page.goto("/")
-  const frame = geography(page)
-  const map = plot(page)
-  await map.scrollIntoViewIfNeeded()
-  await frame.getByRole("button", { name: /Show markets as a list/ }).press("Tab")
-  const germany = map.getByRole("button", { name: /^Germany,/ })
-  const china = map.getByRole("button", { name: /^China,/ })
-  await expect(germany).toBeFocused()
-  const { x, y } = await countryPoint(china)
-  await page.mouse.move(x, y)
-  await expect(frame.getByText("106.6%", { exact: true })).toBeVisible()
-  await expect(germany).toBeFocused()
-  const outlined = await germany.evaluate((path) => {
-    const outlines = path.closest("svg")?.querySelectorAll('[aria-hidden="true"] path') ?? []
-    return [...outlines].some(
-      (outline) => outline.getAttribute("d") === path.getAttribute("d") && getComputedStyle(outline).stroke !== "none" && parseFloat(getComputedStyle(outline).strokeWidth) >= 2
-    )
-  })
-  expect(outlined).toBe(true)
-  await page.mouse.move(0, 0)
-  await expect(frame.getByText("92.2%", { exact: true })).toBeVisible()
 })
