@@ -1,5 +1,6 @@
 /*
 A two-state icon button with a stable accessible name and its state in `aria-pressed`.
+Keep focus on the switch when the content it controls is replaced, even on WebKit pointer clicks.
 */
 
 "use client"
@@ -29,10 +30,14 @@ function IconSwap({
   return (
     <button
       type="button"
+      tabIndex={0}
       aria-label={label}
       aria-pressed={pressed}
       data-tip={pressed ? returnLabel : label}
-      onClick={() => onPressedChange(!pressed)}
+      onClick={(event) => {
+        event.currentTarget.focus({ preventScroll: true })
+        onPressedChange(!pressed)
+      }}
       className={cn("inline-grid size-8 flex-none place-items-center rounded-control text-ink-2 transition-colors hover:bg-hover hover:text-ink", className)}
     >
       <Face shown={!pressed}>{off}</Face>

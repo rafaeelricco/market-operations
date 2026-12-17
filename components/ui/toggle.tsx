@@ -8,6 +8,7 @@ Arrow keys, Home and End move focus. Activating a button requests a selection ch
 export { Toggle, rovingIndex }
 
 import { useRef, type KeyboardEvent, type ReactNode } from "react"
+import { hasModifier } from "@ui/kbd"
 import { cn } from "@ui/utils"
 
 type ToggleProps<T extends string | number> = {
@@ -43,6 +44,7 @@ function Toggle<T extends string | number>({ label, value, values, onChange, ico
   const current = values.indexOf(value)
 
   function focusFor(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (hasModifier(event)) return
     const next = rovingIndex(event.key, index, values.length)
     if (next === null) return
     event.preventDefault()

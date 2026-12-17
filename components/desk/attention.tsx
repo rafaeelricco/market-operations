@@ -5,16 +5,17 @@ The Attention feed filters the latest market snapshots and shows how many market
 export { Attention }
 
 import type { InspectRecord } from "@desk/surface"
-import { useState } from "react"
 import { StatusMark } from "@desk/frame"
 import { explainQuestion } from "@desk/questions"
+import { useView } from "@desk/use-view"
 import { type AlertRule, describeRule, matchingMarkets } from "@domain/alerts"
 import { type AttentionMarket, type Catalog, type MarketSnapshot, attentionMarketsOf } from "@domain/catalog"
 import { type Tone, compact, count, formatPeriod, percent, toneOf } from "@domain/format"
 import { LATEST_PERIOD } from "@domain/ids"
-import type { View } from "@domain/view"
+import { ATTENTION_FILTERS, type AttentionFilter } from "@domain/view"
 import { AlertCircle, AlertTriangle, ArrowUpRight, BellRing } from "@ui/icons"
 import { Toggle } from "@ui/toggle"
+import { dialogTrigger } from "@ui/use-dialog"
 import { cn } from "@ui/utils"
 
 const toneText: Record<Tone, string> = {
@@ -23,10 +24,7 @@ const toneText: Record<Tone, string> = {
   neutral: "text-muted",
 }
 
-type Filter = "all" | AttentionMarket["status"]
-
-const FILTERS = ["all", "off_track", "at_risk"] as const satisfies readonly Filter[]
-const filterLabel = (filter: Filter): string => {
+const filterLabel = (filter: AttentionFilter): string => {
   switch (filter) {
     case "all":
       return "All"
@@ -50,7 +48,6 @@ function Attention({
   catalog,
   snapshots,
   alerts,
-  view,
   onSelect,
   onExplain,
   onInspect,
@@ -59,13 +56,13 @@ function Attention({
   catalog: Catalog
   snapshots: readonly MarketSnapshot[]
   alerts: readonly AlertRule[]
-  view: View
   onSelect(market: AttentionMarket): void
   onExplain(question: string): void
   onInspect: InspectRecord
   onOpenAlerts(): void
 }) {
-  const [filter, setFilter] = useState<Filter>("all")
+  const { view, update } = useView()
+  const filter = view.attention
   const flagged = attentionMarketsOf(catalog, snapshots)
   const shown = flagged.filter(({ market }) => filter === "all" || market.status === filter)
   return (
@@ -76,7 +73,7 @@ function Attention({
             <button
               key={rule.id}
               type="button"
-              onClick={onOpenAlerts}
+              onClick={dialogTrigger(onOpenAlerts)}
               className="flex min-h-9 w-full items-center gap-2 rounded-control bg-surface-2 px-3 py-2 text-left text-xs shadow-ring transition-colors hover:bg-hover pointer-coarse:min-h-11"
             >
               <BellRing size={14} aria-hidden className="text-ink-2" />
@@ -87,11 +84,11 @@ function Attention({
         </section>
       )}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-ink-2">
-          <strong className="font-display text-base leading-none font-semibold text-ink">{flagged.length}</strong> markets need attention{" "}
+        <p aria-live="polite" className="text-ink-2">
+          <strong className="font-display text-base leading-none font-semibold text-ink">{shown.length}</strong> {filter === "all" ? "markets need attention" : `of ${flagged.length} markets shown`}{" "}
           <span className="text-muted">· {formatPeriod(LATEST_PERIOD)}</span>
         </p>
-        <Toggle label="Show" className="pointer-coarse:[&_button]:min-h-11" values={FILTERS} value={filter} onChange={setFilter} labelOf={filterLabel} />
+        <Toggle label="Show" className="pointer-coarse:[&_button]:min-h-11" values={ATTENTION_FILTERS} value={filter} onChange={(attention) => update({ attention })} labelOf={filterLabel} />
       </div>
       {shown.length === 0 ?
         <p className="py-4 text-ink-2">

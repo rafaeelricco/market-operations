@@ -1,9 +1,9 @@
 /*
 Display conventions for reporting months, dollar amounts, counts and changes.
-Months use UTC. Rounding happens at display time, and a value that rounds to zero carries no sign.
+Months use UTC. Rounding keeps small misses and gains distinguishable from meeting plan exactly.
 */
 
-export { type Money, type Tone, formatPeriod, formatPeriodLong, formatPeriodTick, dollars, compact, percent, points, count, toneOf }
+export { type Money, type Tone, formatPeriod, formatPeriodLong, formatPeriodTick, dollars, compact, percent, exactPercent, points, count, toneOf }
 
 import type { Period } from "@domain/ids"
 
@@ -65,14 +65,28 @@ const compact = (n: number, signed = false): string => {
   return (body === "0" ? "" : sign(n, signed)) + "$" + body
 }
 
+const exactPercent = (n: number, signed = false): string => {
+  const value = Math.abs(n)
+  return sign(n, signed) + (Number.isInteger(value) ? oneDecimal.format(value) : String(value)) + "%"
+}
+
+const nearPlan = (n: number, target: 0 | 100): string => {
+  const detail = twoDecimals.format(Math.abs(n))
+  if (detail === twoDecimals.format(target)) return (n < target ? "<" : ">") + target
+  return sign(n, target === 0) + detail
+}
+
 const percent = (n: number, signed = false): string => {
   const body = oneDecimal.format(Math.abs(n))
+  if (signed && n !== 0 && body === "0.0") return nearPlan(n, 0) + "%"
+  if (!signed && n > 0 && n !== 100 && body === "100.0") return nearPlan(n, 100) + "%"
   return (body === "0.0" ? "" : sign(n, signed)) + body + "%"
 }
 
 const points = (n: number): string => {
   const body = oneDecimal.format(Math.abs(n))
-  return (body === "0.0" ? "" : sign(n, true)) + body + " pt"
+  if (n !== 0 && body === "0.0") return nearPlan(n, 0) + " pt"
+  return sign(n, true) + body + " pt"
 }
 
 const count = (n: number): string => whole.format(n)

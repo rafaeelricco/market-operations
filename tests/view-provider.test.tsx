@@ -18,17 +18,19 @@ function setup() {
   return { result, changes }
 }
 
-test("several table edits in one event use the latest preferences in one shallow replacement", async () => {
+test("table and Attention filters in one event use the latest preferences in one shallow replacement", async () => {
   const { result, changes } = setup()
   const sort = { key: "growth", direction: "descending" } as const
   act(() => {
     result.current.update({ search: "United K" })
     result.current.update({ show: "All" })
+    result.current.update({ attention: "at_risk" })
     result.current.update({ sort })
   })
   expect(result.current.view).toMatchObject({
     search: "United K",
     show: "All",
+    attention: "at_risk",
     sort,
     from: "2025-06",
   })
@@ -38,6 +40,7 @@ test("several table edits in one event use the latest preferences in one shallow
     shallow: true,
   })
   expect(changes[0]?.searchParams.get("search")).toBe("United K")
+  expect(changes[0]?.searchParams.get("attention")).toBe("at_risk")
 })
 
 test("a citation remembers the table edit even before its URL has been written", async () => {

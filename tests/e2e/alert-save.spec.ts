@@ -1,5 +1,44 @@
 import { expect, test } from "@playwright/test"
 
+test("two nearby thresholds show distinct results in the preview, saved rule and Attention", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/?market=de")
+  await page.getByRole("button", { name: "Set alert", exact: true }).click()
+  const sheet = page.getByRole("dialog", { name: "Market alerts" })
+  const threshold = sheet.getByRole("textbox", { name: "Threshold" })
+  const rules = sheet.getByRole("list", { name: "Active alerts" })
+  const save = sheet.getByRole("button", { name: "Save alert" })
+
+  await threshold.fill("92.2")
+  await expect(sheet.getByText(/of 1 market would trigger/)).toHaveText(/0 of 1 market/)
+  await save.click()
+  await expect(rules).toContainText("below 92.2%")
+  await expect(rules).toContainText("0 markets match now")
+  await rules.getByRole("button", { name: /^Remove Germany/ }).click()
+
+  await threshold.fill("92.24")
+  await expect(sheet.getByRole("list", { name: "Markets that would trigger" })).toContainText("< 92.24%")
+  await save.click()
+  await expect(sheet.getByRole("status")).toContainText("Saved. Germany · forecast attainment below 92.24%")
+  await expect(rules).toContainText("1 market matches now")
+  await sheet.getByRole("button", { name: "Done" }).click()
+  const alerts = page.getByRole("region", { name: "Your alerts" })
+  const rule = alerts.getByRole("button", { name: /below 92\.24%.*1 match/ })
+  await rule.click()
+  await expect(sheet).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(rule).toBeFocused()
+
+  await rule.press("Enter")
+  await rules.getByRole("button", { name: /^Remove Germany/ }).press("Enter")
+  await expect(sheet.getByRole("combobox", { name: "Scope" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  const panel = page.getByRole("complementary", { name: "Attention and copilot" })
+  await expect(panel).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(panel.getByRole("button", { name: "Attention", exact: true })).toBeFocused()
+})
+
 test("invalid alerts stay editable and a double click saves one valid rule", async ({ page }) => {
   await page.setViewportSize({ width: 1120, height: 850 })
   await page.goto("/?market=de")
@@ -46,8 +85,9 @@ test.describe("short phone", () => {
     const threshold = sheet.getByRole("textbox", { name: "Threshold" })
     const status = sheet.getByRole("status")
     const rows = sheet.getByRole("list", { name: "Active alerts" }).getByRole("listitem")
-    const original = "Germany · forecast attainment below 95.0%"
+    const original = "Germany · forecast attainment below 92.24%"
     await expect(sheet.getByRole("checkbox", { name: "Simulate a failed save" })).toBeChecked()
+    await threshold.fill("92.24")
     await page.clock.pauseAt(start + 60_000)
 
     await sheet.getByRole("button", { name: "Save alert" }).tap()
@@ -61,8 +101,9 @@ test.describe("short phone", () => {
 
     await page.clock.runFor(330)
     await expect(sheet.getByRole("alert")).toContainText("unavailable")
+    await expect(sheet.getByRole("alert")).toContainText(original)
     await expect(rows).toHaveCount(0)
-    await expect(threshold).toHaveValue("95")
+    await expect(threshold).toHaveValue("92.24")
     const retry = sheet.getByRole("button", { name: "Retry" })
     await expect(retry).toBeInViewport({ ratio: 1 })
     await threshold.fill("80")
@@ -75,6 +116,7 @@ test.describe("short phone", () => {
     await expect(status).toHaveText(`Saved. ${original}.`)
     await expect(status).toBeInViewport({ ratio: 1 })
     await expect(rows).toHaveCount(1)
+    await expect(rows).toContainText("1 market matches now")
     await expect(rows.getByRole("button", { name: `Remove ${original}` })).toBeEnabled()
     await expect(threshold).toHaveValue("80")
   })

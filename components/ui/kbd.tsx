@@ -1,9 +1,9 @@
 /*
-Keycap labels and recognition of the Command-K or Ctrl-K shortcut.
+Keycap labels and keyboard modifiers. Chart navigation leaves modified keys to the browser and assistive tools.
 The shortcut falls back to the physical K key when the layout or modifier changes the character.
 */
 
-export { Kbd, isCommandShortcut }
+export { Kbd, hasModifier, isCommandShortcut }
 
 import type { ReactNode } from "react"
 import { cn } from "@ui/utils"
@@ -22,7 +22,10 @@ function Kbd({ children, tone = "default", className }: { children: ReactNode; t
   )
 }
 
-type ShortcutKey = Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">
+type Modifiers = Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "shiftKey" | "altKey">
+type ShortcutKey = Modifiers & Pick<KeyboardEvent, "key" | "code">
+
+const hasModifier = (event: Modifiers): boolean => event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
 
 const isCommandShortcut = (event: ShortcutKey): boolean => {
   if (event.shiftKey || !(event.metaKey || event.ctrlKey)) return false

@@ -19,20 +19,42 @@ test.beforeEach(async ({ page }) => {
 
 test("a market name cannot override dates outside the demo", async ({ page }) => {
   await expect(page.getByText(/Dashboard filters don’t change/)).toBeVisible()
-  const answer = await ask(page, "Will sales in Germany grow in 2027?")
-  await expect(answer).toContainText("No answer")
-  await expect(answer).toContainText("May 2026")
-  await expect(answer.getByRole("region", { name: "Sales records" })).toHaveCount(0)
-  await expect(answer).not.toContainText("High confidence")
+  for (const question of ["Will sales in Germany grow in 2027?", "Forecast for Germany in Sept 2026"]) {
+    const answer = await ask(page, question)
+    await expect(answer).toContainText("No answer")
+    await expect(answer).toContainText("May 2026")
+    await expect(answer.getByRole("region", { name: "Sales records" })).toHaveCount(0)
+    await expect(answer).not.toContainText("High confidence")
+  }
+})
+
+test("a mismatched month offers a supported question without claiming an unrelated decline", async ({ page }) => {
+  const may = await ask(page, "Why did Germany’s revenue dip in May 2026?")
+  await expect(may).toContainText("Low confidence")
+  await expect(may).toContainText("No cited data")
+  await expect(may).toContainText("Why did Germany’s revenue dip in March 2026?")
+  await expect(may).not.toContainText("narrow the question")
+  await expect(may).not.toContainText("$452,949")
+  await expect(may.getByRole("region", { name: "Sales records" })).toHaveCount(0)
+
+  const march = await ask(page, "Why did Germany’s revenue dip in March 2026?")
+  await expect(march).toContainText("High confidence")
+  const scope = march.getByText("Germany · Feb – Mar 2026", { exact: true })
+  await expect(scope).toBeVisible()
+  expect(await scope.evaluate((label) => label.scrollWidth <= label.clientWidth)).toBe(true)
+  await march.getByRole("button", { name: /^Source 2, Germany/ }).click()
+  await expect(salesRecord(page)).toContainText("$1,211,930")
 })
 
 test("quarter-to-date totals and monthly flags open distinct source records", async ({ page }) => {
   const answer = await ask(page, "Which markets are at risk this quarter, and why?")
   await expect(answer).toContainText("$121,110 above forecast")
+  await expect(answer).toContainText("United Kingdom ($117,597 below forecast)")
   const record = salesRecord(page)
   await answer.getByRole("button", { name: /^Source 3, United Kingdom/ }).click()
   await expect(record).toContainText("At risk")
   await expect(record).toContainText("$2,068,011")
+  await expect(record).toContainText("−$117,597")
   await expect(page).not.toHaveURL(/product=calyx/)
   await answer.getByRole("button", { name: /^Source 1, Portfolio/ }).click()
   await expect(record).toContainText("Portfolio · Apr 2026")

@@ -2,7 +2,7 @@ import type { MarketSnapshot } from "@domain/catalog"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { failure } from "@lib/error"
 import { catalog } from "@server/catalog"
-import { alertDraft, describeRule, isDuplicate, marketsInScope, matchingMarkets, submitStep, visibleRules, type AlertDraftInput, type AlertRule, type AlertSubmit } from "@domain/alerts"
+import { alertDraft, describeRule, formatMatch, isDuplicate, marketsInScope, matchingMarkets, submitStep, visibleRules, type AlertDraftInput, type AlertRule, type AlertSubmit } from "@domain/alerts"
 import { saveAlert } from "@desk/save-alert"
 
 const draft: AlertDraftInput = {
@@ -55,6 +55,8 @@ describe("alertDraft", () => {
     },
     { measure: "attainment", threshold: "  ", error: "Enter a threshold" },
     { measure: "attainment", threshold: "abc", error: "Enter a number" },
+    { measure: "attainment", threshold: "0x60", error: "Enter a number" },
+    { measure: "attainment", threshold: "0b1100000", error: "Enter a number" },
     {
       measure: "gap",
       threshold: "-50500",
@@ -127,6 +129,24 @@ test("describeRule names the scope, measure and threshold", () => {
   }
   expect(describeRule(rule, catalog)).toBe("Germany · forecast attainment below 95.0%")
   expect(describeRule(portfolio, catalog)).toBe("All markets · gap to forecast below −$50K")
+})
+
+test.each([
+  ["attainment", "92.24", "92.24%"],
+  ["growth", "0.0035", "+0.0035%"],
+  ["growth", "-0.012", "−0.012%"],
+  ["gap", "1001000", "+$1,001,000"],
+  ["gap", "-1001000", "−$1,001,000"],
+] as const)("%s rules preserve the configured threshold %s", (measure, threshold, label) => {
+  const parsed = alertDraft.parse({ ...draft, measure, threshold })
+  expect(describeRule(parsed, catalog)).toContain(`below ${label}`)
+})
+
+test("the preview shows a strict bound when rounding would imply equality", () => {
+  const market: MarketSnapshot = { id: "de", name: "Germany", regionId: "eu", attainment: 92.2395, growth: -1.996, gap: -141_058 }
+  expect(formatMatch({ measure: "attainment", direction: "below", threshold: 92.24 }, market)).toBe("< 92.24%")
+  expect(formatMatch({ measure: "growth", direction: "above", threshold: -2 }, market)).toBe("> −2.0%")
+  expect(formatMatch({ measure: "gap", direction: "below", threshold: -141_000 }, market)).toBe("−$141,058")
 })
 
 test("only scope, measure and direction identify a duplicate", () => {

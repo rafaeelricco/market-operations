@@ -67,24 +67,27 @@ test.describe("phone scrolling", () => {
     }
   })
 
-  test("filtering a scrolled search list reveals the first match", async ({ page }) => {
-    await page.setViewportSize({ width: 568, height: 320 })
-    await page.goto("/")
-    await page.getByRole("button", { name: "Open navigation" }).tap()
-    const search = page.getByRole("button", { name: "Search", exact: true })
-    await expect(search).toHaveCSS("height", "32px")
-    await search.tap()
-    await expect(page.getByRole("dialog", { name: "Jump to" })).toBeInViewport({
-      ratio: 1,
-    })
-    const field = page.getByRole("combobox", { name: /Jump to/ })
-    const list = page.getByRole("listbox")
-    await field.press("ArrowUp")
-    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
-    await field.fill("a")
-    await expect(list).toHaveJSProperty("scrollTop", 0)
-    await expect(list.getByRole("option", { selected: true })).toBeInViewport({
-      ratio: 1,
+  test.describe("landscape", () => {
+    test.use({ viewport: { width: 568, height: 320 } })
+
+    test("filtering a scrolled search list reveals the first match", async ({ page }) => {
+      await page.goto("/")
+      await page.getByRole("button", { name: "Open navigation" }).tap()
+      const search = page.getByRole("button", { name: "Search", exact: true })
+      await expect(search).toHaveCSS("height", "32px")
+      await search.tap()
+      await expect(page.getByRole("dialog", { name: "Jump to" })).toBeInViewport({
+        ratio: 1,
+      })
+      const field = page.getByRole("combobox", { name: /Jump to/ })
+      const list = page.getByRole("listbox")
+      await field.press("ArrowUp")
+      await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+      await field.fill("a")
+      await expect(list).toHaveJSProperty("scrollTop", 0)
+      await expect(list.getByRole("option", { selected: true })).toBeInViewport({
+        ratio: 1,
+      })
     })
   })
 

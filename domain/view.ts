@@ -1,11 +1,12 @@
 /*
-Reporting selections, table preferences and month windows. Selecting a visible month keeps its window in place.
+Reporting selections, market filters and month windows. Selecting a visible month keeps its window in place.
 */
 
 export {
   type Place,
   type Mode,
   type Metric,
+  type AttentionFilter,
   type MarketShow,
   type MarketSort,
   type MarketKey,
@@ -14,6 +15,7 @@ export {
   MONTHS,
   MODES,
   METRICS,
+  ATTENTION_FILTERS,
   MARKET_KEYS,
   PORTFOLIO,
   monthWindow,
@@ -29,9 +31,11 @@ type Place = { type: "portfolio" } | { type: "market"; id: MarketId } | { type: 
 
 const MODES = ["executive", "analyst"] as const
 const METRICS = ["attainment", "growth"] as const
+const ATTENTION_FILTERS = ["all", "off_track", "at_risk"] as const
 const MONTHS = [6, 12, 24] as const
 type Mode = (typeof MODES)[number]
 type Metric = (typeof METRICS)[number]
+type AttentionFilter = (typeof ATTENTION_FILTERS)[number]
 type Months = (typeof MONTHS)[number]
 
 const MARKET_KEYS = ["name", "actual", "forecast", "gap", "priorYear", "growth", "attainment", "units", "marketShare"] as const
@@ -47,6 +51,7 @@ type View = Scope & {
   metric: Metric
   compare: MarketId | null
   compare2: MarketId | null
+  attention: AttentionFilter
   search: string
   show: MarketShow | null
   sort: MarketSort | null

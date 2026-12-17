@@ -1,7 +1,8 @@
 /*
 Revenue chart layout and keyboard navigation.
 
-The chip anchor follows the column exactly. The label adjusts for its rendered width in CSS. Navigation stops at the window edges.
+The chip points to its column. The amount gutter leaves room for the label overhang and the axis text.
+Navigation stops at the window edges.
 */
 
 export { type RevenueLayout, roundedBar, revenueLayout, columnLabel, columnForKey }
@@ -11,14 +12,14 @@ import { niceStep, tickIndices } from "@ui/geometry"
 import type { Period } from "@domain/ids"
 import type { RevenuePoint } from "@server/overview"
 
-const AXIS = 56
+const AXIS = 72
 const TOP = 40
 const GAP_OFFSET = 18
 const GAP_HEIGHT = 44
 const LABEL_OFFSET = 20
 const BOTTOM = 8
 const CHART_CHROME = GAP_OFFSET + GAP_HEIGHT + LABEL_OFFSET + BOTTOM + TOP
-const MIN_PLOT_WIDTH = 200
+const MIN_PLOT_WIDTH = 184
 const STEPS = 4
 const HEADROOM = 1.06
 

@@ -1,10 +1,10 @@
 {
-  "note": "The first matching fixture wins, with a low-confidence default. Recognized out-of-range dates trigger an abstention unless the fixture simulates an error. Citations point to monthly records in data.json. See CONTRACT.md.",
+  "note": "The first keyword match must cite the requested dates and named markets, regions and products. Unmatched questions get a low-confidence fallback. Dates outside the dataset trigger an abstention unless the fixture simulates an error. See CONTRACT.md.",
   "default": {
     "id": "default",
     "kind": "low_confidence",
     "answer": {
-      "text": "I don't have a matching answer for that question. Try the portfolio summary, Germany’s March dip, or a comparison of APAC and Europe.",
+      "text": "I don’t have a prepared answer for that question. Try “Why did Germany’s revenue dip in March 2026?” or “Compare APAC and Europe”.",
       "citations": [],
       "confidence": "low"
     }
@@ -33,10 +33,10 @@
     },
     {
       "id": "at-risk",
-      "keywords": ["at risk", "at-risk", "risk this quarter", "which markets", "markets to watch"],
+      "keywords": ["at risk", "at-risk", "off track", "off-track", "risk this quarter", "markets to watch"],
       "kind": "normal",
       "answer": {
-        "text": "For April and May 2026, the two available months of Q2, the portfolio was $121,110 above forecast. The May snapshot marks the United Kingdom, France, Italy and Brazil at risk. Germany and Spain are off track. These flags describe May only, and the records don’t establish causes.",
+        "text": "For April and May 2026, the two available months of Q2, the portfolio was $121,110 above forecast. The May snapshot marks the United Kingdom ($117,597 below forecast), France, Italy and Brazil at risk. Germany and Spain are off track. The flags describe May only, and the records don’t establish why sales fell short or how the flags were assigned.",
         "citations": [
           { "period": "2026-04" },
           { "period": "2026-05" },
@@ -53,6 +53,7 @@
     {
       "id": "germany-dip",
       "keywords": ["germany", "german"],
+      "excludes": ["forecast", "attainment", "growth", "year over year", "yoy", "units", "share", "profit", "margin"],
       "kind": "normal",
       "answer": {
         "text": "Germany’s revenue fell $452,949 from $1,664,879 in February to $1,211,930 in March 2026. All five products declined, and Veltrix fell $138,898. The sales records show the size of the decline but cannot establish why it happened.",

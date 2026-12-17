@@ -1,9 +1,12 @@
 /*
-The Desk's shared URL selection and navigation progress. Table preferences replace the URL without a server render.
+Shared URL state and navigation progress. Only server renders mark the board as pending.
 
-Mirror table edits in the current entry so a native reload or Back does not drop a queued keystroke.
+Mirror filter edits in the current entry so a native reload or Back does not drop a queued change.
+Only pass our own state on URL writes. Reusing the router's state would skip its URL synchronization.
+While a board is loading, include its selection in the next render so a filter edit cannot cancel it.
 During sustained typing, leave writes to nuqs so WebKit retains room for navigation in its history quota.
-Evidence entries remember the original filters without adding the return target to shared links.
+Evidence entries keep the return target out of shared links. A shallow URL write replaces that entry's state,
+so restore its origin once nuqs has finished writing.
 */
 
 "use client"
@@ -14,7 +17,7 @@ import { createSerializer, useQueryStates } from "nuqs"
 import { createLoader } from "nuqs/server"
 import { createContext, use, useEffect, useRef, useState, useTransition, type ReactNode } from "react"
 import { changeView, type View } from "@domain/view"
-import { isNavigation, queryOf, tableOnly, viewOf, viewParsers } from "@desk/query"
+import { isNavigation, isShallowUpdate, queryOf, viewOf, viewParsers } from "@desk/query"
 
 type UpdateView = (changes: Partial<View>) => void
 type ViewContextValue = {
@@ -31,16 +34,17 @@ const loadView = createLoader(viewParsers)
 const MIRROR_LIMIT = 24
 const HISTORY_WINDOW_MS = 10_000
 
-function preserveTable(view: View, writes: number[]) {
+function preserveFilters(view: View, writes: number[]) {
   const now = performance.now()
   const oldest = writes.at(-MIRROR_LIMIT)
   if (oldest !== undefined && now - oldest < HISTORY_WINDOW_MS) return
   const stored = viewOf(loadView(location.search))
   if (isNavigation(stored, view)) return
-  const { search, show, sort } = view
-  const url = serialize(location.href, { search, show, sort })
+  const { attention, search, show, sort } = view
+  const url = serialize(location.href, { attention, search, show, sort })
   if (url === location.href) return
-  history.replaceState(history.state, "", url)
+  const evidenceOrigin: unknown = history.state?.evidenceOrigin
+  history.replaceState(typeof evidenceOrigin === "string" ? { evidenceOrigin } : null, "", url)
   writes.push(now)
   if (writes.length > MIRROR_LIMIT) writes.shift()
 }
@@ -50,6 +54,11 @@ function rememberOrigin(evidenceOrigin: View) {
   if (history.state?.evidenceOrigin !== origin) {
     history.replaceState({ ...history.state, evidenceOrigin: origin }, "")
   }
+}
+
+async function restoreAfterWrite(written: Promise<URLSearchParams>, origin: View) {
+  const params = await written
+  if (loadView(params).evidence && loadView(location.search).evidence) rememberOrigin(origin)
 }
 
 function saveEntry(entries: Map<string, View>, origin: View) {
@@ -64,13 +73,10 @@ function saveEntry(entries: Map<string, View>, origin: View) {
 
 function ViewProvider({ children }: { children: ReactNode }) {
   const [pending, startTransition] = useTransition()
-  const [query, setQuery] = useQueryStates(viewParsers, {
-    shallow: false,
-    startTransition,
-  })
+  const [query, setQuery] = useQueryStates(viewParsers)
   const view = viewOf(query)
   const [evidenceOrigin, setEvidenceOrigin] = useState<View | null>(null)
-  const tableWrites = useRef<number[]>([])
+  const filterWrites = useRef<number[]>([])
 
   // The router may replace history.state while a month change is in flight.
   // The browser keeps the same entry key across those replacements.
@@ -96,27 +102,25 @@ function ViewProvider({ children }: { children: ReactNode }) {
 
   const update: UpdateView = (changes) => {
     const navigate = isNavigation(view, { ...view, ...changes })
-    const shallow = tableOnly(changes)
+    const shallow = !pending && isShallowUpdate(changes)
     // A quick jump can leave the record before its pending render commits.
     if (navigate && view.evidence && evidenceOrigin && loadView(location.search).evidence) {
       saveEntry(origins.current, evidenceOrigin)
       rememberOrigin(evidenceOrigin)
     }
-    void setQuery(
+    const written = setQuery(
       (latest) => {
         const current = viewOf(latest)
         const next = changeView(current, changes)
-        if (shallow) preserveTable(next, tableWrites.current)
+        if (shallow) preserveFilters(next, filterWrites.current)
         if (next.evidence !== current.evidence) {
           setEvidenceOrigin(next.evidence ? current : null)
         }
         return queryOf(next)
       },
-      {
-        history: navigate ? "push" : "replace",
-        shallow,
-      }
+      shallow ? { history: "replace", shallow: true } : { history: navigate ? "push" : "replace", shallow: false, startTransition }
     )
+    if (shallow && evidenceOrigin) void restoreAfterWrite(written, evidenceOrigin)
   }
 
   return <ViewContext value={{ view, update, pending, evidenceOrigin }}>{children}</ViewContext>

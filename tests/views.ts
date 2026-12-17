@@ -12,6 +12,7 @@ const mayPortfolio: View = {
   metric: "attainment",
   compare: null,
   compare2: null,
+  attention: "all",
   search: "",
   show: null,
   sort: null,

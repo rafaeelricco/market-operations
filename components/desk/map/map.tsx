@@ -14,9 +14,10 @@ import { labelPosition, project } from "@desk/map/geometry"
 import { useMapViewport } from "@desk/map/use-map-viewport"
 import { world } from "@desk/map/world"
 import { useView } from "@desk/use-view"
-import { Globe, List, Map as MapIcon } from "@ui/icons"
+import { Check, Globe, List, Map as MapIcon } from "@ui/icons"
 import { glideRows } from "@ui/glide-list"
 import { IconSwap } from "@ui/icon-swap"
+import { hasModifier } from "@ui/kbd"
 import { ScrollArea } from "@ui/scroll-area"
 import { Toggle, rovingIndex } from "@ui/toggle"
 import { MAP_BINS, MAP_KEY, type MapBin } from "@domain/scales"
@@ -163,9 +164,10 @@ function MarketList({ model, onSelect }: { model: MapModel; onSelect: (m: MapMar
                     data-geo-market={m.id}
                     aria-pressed={current}
                     onClick={() => onSelect(m)}
-                    className="h-10 w-full rounded-chip text-left hover:underline focus-visible:-outline-offset-1"
+                    className="inline-flex h-10 w-full items-center gap-1 rounded-chip text-left hover:underline focus-visible:-outline-offset-1"
                   >
                     {m.name}
+                    {current && <Check size={14} aria-hidden />}
                   </button>
                 </th>
                 <td>{valueText(m, model.metric)}</td>
@@ -200,6 +202,7 @@ function Choropleth({ model, compact, onSelect }: { model: MapModel; compact: bo
   const transform = `translate(${projection.dx} ${projection.dy}) scale(${projection.scale})`
 
   function move(event: KeyboardEvent<SVGPathElement>, market: MapMarket, index: number): void {
+    if (hasModifier(event)) return
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault()
       if (!event.repeat) onSelect(market)

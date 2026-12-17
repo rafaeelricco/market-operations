@@ -27,6 +27,7 @@ import {
   alertDraft,
   alertSaveMessage,
   describeRule,
+  formatMatch,
   formatThreshold,
   isDuplicate,
   matchingMarkets,
@@ -126,6 +127,7 @@ function AlertSheet({
     handleSubmit,
     setValue,
     setError,
+    setFocus,
     formState: { errors },
   } = useForm<AlertDraftInput, unknown, AlertDraft>({
     resolver: zodResolver(alertDraft),
@@ -164,6 +166,7 @@ function AlertSheet({
   function removeAlert(id: string) {
     dismissSavedNotice(id)
     onRemoved(id)
+    setFocus("scope")
   }
 
   const rules = visibleRules(saved, submit)
@@ -413,7 +416,7 @@ function Preview({ rule, snapshots }: { rule: AlertDraft; snapshots: readonly Ma
           {hits.map((market) => (
             <li key={market.id} className="inline-flex h-6 items-center gap-2 rounded-chip bg-surface px-2 text-xs text-ink inset-ring inset-ring-line">
               {market.name}
-              <b className="font-semibold tabular-nums">{formatThreshold(rule.measure, market[rule.measure])}</b>
+              <b className="font-semibold tabular-nums">{formatMatch(rule, market)}</b>
             </li>
           ))}
         </ul>
