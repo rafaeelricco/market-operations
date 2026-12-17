@@ -2,7 +2,7 @@
 Chart previews follow a market or month independently of its selection and focus outline.
 Show the first mark immediately. While the pointer travels to its label, wait for it to settle
 before switching marks. Escape dismisses the label even when focus is outside the chart.
-WebKit scrolls the focused SVG mark after the focus event. Reveal its label on the next frame.
+WebKit can scroll a focused SVG mark after the first frame. Let it finish before revealing the label.
 */
 
 export { useChartPreview }
@@ -36,7 +36,9 @@ function useChartPreview<Id extends string>() {
 
   useEffect(() => {
     if (!focus?.showPreview) return
-    const frame = requestAnimationFrame(() => bubble.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" }))
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => bubble.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" }))
+    })
     return () => cancelAnimationFrame(frame)
   }, [focus])
 

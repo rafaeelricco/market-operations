@@ -9,7 +9,10 @@ The panel docks beside the board or floats over it. Navigation requests changes 
 
 Back restores the filters and focuses the source or, if it is hidden, the dashboard heading.
 Queued jumps belong to the requested mode. A new mode or record cancels the jump before focus moves.
+Cancel obsolete destinations during the commit, before a new interaction can queue a jump.
+Move focus later so a closing overlay has already returned focus to its opener.
 The phone and floating queries match the md and rail breakpoints. The server assumes a docked panel.
+Read the live breakpoint when opening a panel before the initial media subscriptions have run.
 The board reserves the docked panel's width, so a first paint that arrives before the panel does not reflow.
 Keep the opener through overlay handoffs and use the panel trigger if resizing hides it.
 The first two explicit tab stops also support plain Tab in WebKit. A skip does not change the URL.
@@ -19,7 +22,7 @@ The first two explicit tab stops also support plain Tab in WebKit. A skip does n
 
 export { Desk }
 
-import { useCallback, useEffect, useId, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { AlertSheet } from "@desk/alerts/alert-sheet"
 import { CommandMenu } from "@desk/command-menu"
 import { useCopilot } from "@desk/copilot/use-copilot"
@@ -196,8 +199,11 @@ function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalo
 
   const { nav, panel, panelTrigger, requestComposerFocus } = useOverlayFocus(surface, boardInert, activeTab)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (pendingSection.current && superseded(pendingSection.current, view)) pendingSection.current = null
+  }, [view])
+
+  useEffect(() => {
     if (pending || overlayOpen || !main.current) return
     if (!pendingSection.current) {
       restoreCountry(main.current, focusedCountry.current)
@@ -210,7 +216,7 @@ function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalo
 
   function openPanel(next: PanelTab) {
     setTab(next)
-    if (floating) send({ type: "open", surface: "panel" })
+    if (window.matchMedia(FLOATING).matches) send({ type: "open", surface: "panel" })
     else setDocked(true)
   }
   function closePanel() {

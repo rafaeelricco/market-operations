@@ -241,6 +241,13 @@ PLAYWRIGHT_PRODUCTION=1 make test-e2e
 
 Reinstall Chromium after Playwright upgrades. The tests use port 3100. Stop `make dev` before running `make test-e2e` in development mode.
 
+CI runs the browser suite in Chromium. After `make check`, use all three engines to catch differences in keyboard focus and scrolling at high zoom.
+
+```sh
+pnpm exec playwright install chromium firefox webkit
+PLAYWRIGHT_PRODUCTION=1 pnpm exec playwright test board-focus.spec.ts skip-navigation.spec.ts accessibility.spec.ts --browser=all
+```
+
 ### What I tested
 
 I focused on mistakes that could change the numbers or stop someone from finishing a task.

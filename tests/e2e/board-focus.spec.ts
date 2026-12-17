@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
 import { delayBoard } from "./delay-board"
 
 test("jumping to Comparisons waits for the Analyst board and focuses its heading", async ({ page }) => {
@@ -6,6 +6,49 @@ test("jumping to Comparisons waits for the Analyst board and focuses its heading
   await page.goto("/")
   await page.getByRole("button", { name: "Comparisons" }).press("Enter")
   await expect(page.getByRole("heading", { name: "Market comparison" })).toBeFocused()
+})
+
+async function activateDuringHydration(page: Page, label: string) {
+  await page.addInitScript((label) => {
+    // React syncs the server-rendered search input before the initial view's passive effects run.
+    const observer = new MutationObserver((changes) => {
+      if (!changes.some(({ target }) => target instanceof HTMLInputElement && target.type === "search")) return
+      const button = Array.from(document.querySelectorAll("button")).find((element) => element.textContent?.trim() === label)
+      if (!button) return
+      observer.disconnect()
+      button.focus()
+      button.click()
+    })
+    observer.observe(document, { subtree: true, attributes: true, attributeFilter: ["type"] })
+  }, label)
+  await page.goto("/")
+}
+
+test("the initial view cannot discard a Comparisons jump made during hydration", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await activateDuringHydration(page, "Comparisons")
+  await expect(page.getByRole("heading", { name: "Market comparison" })).toBeFocused()
+})
+
+test("skipping to Copilot during hydration opens the phone panel and preserves the opener", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 720 })
+  await activateDuringHydration(page, "Skip to Copilot")
+  const panel = page.getByRole("dialog", { name: "Attention and copilot" })
+  await expect(panel.getByRole("textbox", { name: "Ask the copilot" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(panel).toBeHidden()
+  await expect(page.getByRole("button", { name: "Skip to Copilot" })).toBeFocused()
+})
+
+test("a same-board jump focuses the heading after the phone drawer releases focus", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 720 })
+  await page.goto("/")
+  await page.getByRole("button", { name: "Open navigation" }).press("Enter")
+  const drawer = page.getByRole("complementary", { name: "Main navigation" })
+  await expect(drawer).toBeFocused()
+  await drawer.getByRole("button", { name: "Overview" }).press("Enter")
+  await expect(drawer).toBeHidden()
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused()
 })
 
 test("a superseded Comparisons jump cannot steal focus on a later mode change", async ({ page }) => {
