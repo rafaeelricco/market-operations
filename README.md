@@ -140,7 +140,7 @@ I wanted people to share the view they were looking at, so I kept the selection 
 
 [ViewProvider](components/desk/use-view.tsx) coordinates URL changes. [Desk](components/desk/desk.tsx) keeps conversations and saved alerts across views until you reload.
 
-Switching markets, products, modes or records adds a history entry. Changing the month or comparison updates it. **Back** restores your selection after a citation. Sorting a [watchlist](https://market-operations.vercel.app/?mode=analyst&show=watchlist&search=Germany&sort=gap.asc) leaves totals unchanged.
+Switching markets, products or modes, or opening and closing a sales record, adds a history entry. Changing only the month or comparison updates the current entry. **Back** returns you to your previous view. Sorting a [watchlist](https://market-operations.vercel.app/?mode=analyst&show=watchlist&search=Germany&sort=gap.asc) leaves totals unchanged.
 
 ### Components and styling
 
