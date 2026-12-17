@@ -2,12 +2,12 @@
 Replace a failed root layout with a standalone document and a retry action.
 */
 
-"use client";
+"use client"
 
-export { GlobalError as default };
+export { GlobalError as default }
 
-import { Recovery } from "@/components/recovery";
-import "@/app/globals.css";
+import { Recovery } from "@/components/recovery"
+import "@/app/globals.css"
 
 function GlobalError({ retry }: { error: unknown; retry(): void }) {
   return (
@@ -19,5 +19,5 @@ function GlobalError({ retry }: { error: unknown; retry(): void }) {
         <Recovery boundary="root" retry={retry} />
       </body>
     </html>
-  );
+  )
 }

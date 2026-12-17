@@ -1,6 +1,6 @@
-export { mayPortfolio, germanyMarch };
+export { mayPortfolio, germanyMarch }
 
-import { PORTFOLIO, type View } from "@domain/view";
+import { PORTFOLIO, type View } from "@domain/view"
 
 const mayPortfolio: View = {
   place: PORTFOLIO,
@@ -16,10 +16,10 @@ const mayPortfolio: View = {
   show: null,
   sort: null,
   evidence: false,
-};
+}
 
 const germanyMarch: View = {
   ...mayPortfolio,
   place: { type: "market", id: "de" },
   period: "2026-03",
-};
+}

@@ -27,8 +27,8 @@ finished turn. These are the argument types of the private `finish` helper in
 [domain/chat.ts](../../../../domain/chat.ts).
 
 ```ts
-type Streaming = Extract<Turn, { status: "streaming" }>;
-type Completion = Extract<ChatInput, { type: "done" }>;
+type Streaming = Extract<Turn, { status: "streaming" }>
+type Completion = Extract<ChatInput, { type: "done" }>
 ```
 
 Prefer a precise destination when only one is legal. Here `done.kind` can also signal failure.

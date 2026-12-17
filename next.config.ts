@@ -1,5 +1,5 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from "next"
 
-const config: NextConfig = { devIndicators: false };
+const config: NextConfig = { devIndicators: false }
 
-export default config;
+export default config

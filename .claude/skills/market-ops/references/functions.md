@@ -45,7 +45,7 @@ const severity: Record<Status, number> = {
   off_track: 0,
   at_risk: 1,
   on_track: 2,
-};
+}
 ```
 
 - For a union of objects, switch on the tag and end with `default: return event satisfies never`.

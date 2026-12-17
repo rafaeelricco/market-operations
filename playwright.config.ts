@@ -1,7 +1,7 @@
-import { defineConfig } from "@playwright/test";
+import { defineConfig } from "@playwright/test"
 
-const server = process.env.PLAYWRIGHT_PRODUCTION === "1" ? "start" : "dev";
-const baseURL = "http://127.0.0.1:3100";
+const server = process.env.PLAYWRIGHT_PRODUCTION === "1" ? "start" : "dev"
+const baseURL = "http://127.0.0.1:3100"
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -10,4 +10,4 @@ export default defineConfig({
     command: `pnpm exec next ${server} --hostname 127.0.0.1 --port 3100`,
     url: baseURL,
   },
-});
+})

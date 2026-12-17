@@ -21,32 +21,12 @@ export {
   isPeriod,
   previousPeriod,
   expectId,
-};
+}
 
-const MARKET_IDS = [
-  "us",
-  "ca",
-  "de",
-  "gb",
-  "fr",
-  "it",
-  "es",
-  "jp",
-  "cn",
-  "in",
-  "au",
-  "br",
-  "mx",
-] as const;
-const REGION_IDS = ["na", "eu", "apac", "latam"] as const;
-const PRODUCT_IDS = [
-  "veltrix",
-  "nuvora",
-  "orbispan",
-  "calyx",
-  "zephyra",
-] as const;
-const STATUSES = ["on_track", "at_risk", "off_track"] as const;
+const MARKET_IDS = ["us", "ca", "de", "gb", "fr", "it", "es", "jp", "cn", "in", "au", "br", "mx"] as const
+const REGION_IDS = ["na", "eu", "apac", "latam"] as const
+const PRODUCT_IDS = ["veltrix", "nuvora", "orbispan", "calyx", "zephyra"] as const
+const STATUSES = ["on_track", "at_risk", "off_track"] as const
 const PERIODS = [
   "2024-06",
   "2024-07",
@@ -72,34 +52,29 @@ const PERIODS = [
   "2026-03",
   "2026-04",
   "2026-05",
-] as const;
-const LATEST_PERIOD = "2026-05" satisfies Period;
+] as const
+const LATEST_PERIOD = "2026-05" satisfies Period
 
-type MarketId = (typeof MARKET_IDS)[number];
-type RegionId = (typeof REGION_IDS)[number];
-type ProductId = (typeof PRODUCT_IDS)[number];
-type Status = (typeof STATUSES)[number];
-type Period = (typeof PERIODS)[number];
+type MarketId = (typeof MARKET_IDS)[number]
+type RegionId = (typeof REGION_IDS)[number]
+type ProductId = (typeof PRODUCT_IDS)[number]
+type Status = (typeof STATUSES)[number]
+type Period = (typeof PERIODS)[number]
 
 const isOneOf =
   <T extends string>(values: readonly T[]) =>
   (value: string): value is T =>
-    values.some((candidate) => candidate === value);
+    values.some((candidate) => candidate === value)
 
-const isMarketId = isOneOf(MARKET_IDS);
-const isRegionId = isOneOf(REGION_IDS);
-const isProductId = isOneOf(PRODUCT_IDS);
-const isStatus = isOneOf(STATUSES);
-const isPeriod = isOneOf(PERIODS);
+const isMarketId = isOneOf(MARKET_IDS)
+const isRegionId = isOneOf(REGION_IDS)
+const isProductId = isOneOf(PRODUCT_IDS)
+const isStatus = isOneOf(STATUSES)
+const isPeriod = isOneOf(PERIODS)
 
-const previousPeriod = (period: Period): Period | null =>
-  PERIODS[PERIODS.indexOf(period) - 1] ?? null;
+const previousPeriod = (period: Period): Period | null => PERIODS[PERIODS.indexOf(period) - 1] ?? null
 
-const expectId = <T extends string>(
-  value: string,
-  is: (v: string) => v is T,
-  what: string,
-): T => {
-  if (!is(value)) throw new Error(`data.json: unknown ${what} "${value}"`);
-  return value;
-};
+const expectId = <T extends string>(value: string, is: (v: string) => v is T, what: string): T => {
+  if (!is(value)) throw new Error(`data.json: unknown ${what} "${value}"`)
+  return value
+}
