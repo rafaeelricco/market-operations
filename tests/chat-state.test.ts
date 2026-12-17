@@ -120,7 +120,7 @@ describe("chatStep", () => {
   })
 
   test("the reader ending without done is cut_off", () => {
-    expect(last(chatStep(writing, { type: "ended", run: 1, failure: null }))).toMatchObject({
+    expect(last(chatStep(writing, { type: "ended", run: 1 }))).toMatchObject({
       status: "failed",
       text: "Because ",
       failure: { type: "cut_off" },
@@ -129,7 +129,7 @@ describe("chatStep", () => {
 
   test("the reader ending with a failure keeps that failure", () => {
     const reason: ReadFailure = failure("rejected", { status: 400 })
-    expect(last(chatStep(asked, { type: "ended", run: 1, failure: reason }))).toMatchObject({ status: "failed", failure: reason })
+    expect(last(chatStep(asked, { type: "failed", run: 1, failure: reason }))).toMatchObject({ status: "failed", failure: reason })
   })
 
   describe("run identity", () => {
@@ -144,7 +144,8 @@ describe("chatStep", () => {
       { type: "token", run: 1, value: "late" },
       { type: "answered", run: 1, answer: { kind: "abstain" } },
       { type: "failed", run: 1, failure: failure("answer_failed") },
-      { type: "ended", run: 1, failure: null },
+      { type: "failed", run: 1, failure: failure("network") },
+      { type: "ended", run: 1 },
       { type: "stop", run: 1 },
     ]
 

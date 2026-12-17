@@ -37,8 +37,8 @@ type ChatInput =
   | { type: "ask"; run: number; question: string }
   | { type: "token"; run: number; value: string }
   | { type: "answered"; run: number; answer: Answer }
-  | { type: "failed"; run: number; failure: AnswerFailure }
-  | { type: "ended"; run: number; failure: ReadFailure | null }
+  | { type: "failed"; run: number; failure: AnswerFailure | ReadFailure }
+  | { type: "ended"; run: number }
   | { type: "stop"; run: number }
   | { type: "reset" }
 
@@ -71,12 +71,9 @@ function chatStep(state: ChatState, input: ChatInput): ChatState {
         answer: input.answer,
       })
     case "failed":
+      return withSettledTurn(history, { ...active, status: "failed", failure: input.failure })
     case "ended":
-      return withSettledTurn(history, {
-        ...active,
-        status: "failed",
-        failure: input.failure ?? failure("cut_off"),
-      })
+      return withSettledTurn(history, { ...active, status: "failed", failure: failure("cut_off") })
     case "stop":
       return withSettledTurn(history, stoppedTurn(active))
     default:

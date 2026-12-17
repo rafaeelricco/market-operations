@@ -37,7 +37,8 @@ An error event or a `done` with kind `error` becomes `failed`.
 | `done` with `abstain`                    | Store an answered refusal without evidence or confidence.                                              |
 | `done` with `error`                      | Fail with `answer_failed`.                                                                             |
 | `error` event                            | Fail with `server` and preserve its message.                                                           |
-| `ended` while streaming                  | Fail with the reader's failure, or `cut_off` if the body closed without a terminal event.              |
+| Reader failure                           | Dispatch `failed` with the original `ReadFailure` and keep partial text.                               |
+| `ended` while streaming                  | Fail with `cut_off` because the body closed without a terminal event.                                  |
 | `stop`                                   | Mark the active turn stopped and keep the partial text.                                                |
 | `reset`                                  | Clear the whole thread.                                                                                |
 
@@ -47,7 +48,7 @@ A late token from a superseded read and an `ended` after a terminal event both l
 ## Reader
 
 1. In `useCopilot.ask`, cancel the old read, allocate the run id and dispatch `ask` before forking
-   `readChat(question, post, onEvent)`. The injected `post` has type `typeof fetch`.
+   `readChat(question, post).forEach(onEvent)`. The injected `post` has type `typeof fetch`.
 2. The route validates the body and returns HTTP 400 for a missing or blank question. It checks error triggers first and abstains
    on recognized projections or valid out-of-range dates. Impossible calendar dates receive the uncited
    low-confidence default. For valid dates, check normalized phrases and citation coverage in fixture order
@@ -59,8 +60,8 @@ A late token from a superseded read and an `ended` after a terminal event both l
    `chatEvent.safeParse`. The first bad frame stops delivery with `malformed`. A non-OK response or absent body
    yields `rejected` with its status. Fetch or read rejection becomes `network` ([errors](errors.md)).
 4. The hook's `chatInputOf` turns each event into a run-tagged `ChatInput`, resolving [citations](#citations) on
-   `done`. The reader returns `Future<ReadFailure, void>`. Its resolution means the body closed. Both fork
-   callbacks dispatch `ended` with the failure or `null`, leaving the terminal decision to the reducer.
+   `done`. The reader returns a [`Stream<ReadFailure, ChatEvent>`](lib.md#stream). Its `forEach` returns a
+   `Future<ReadFailure, void>`. Dispatch `failed` on rejection and `ended` on normal body closure.
 5. Keep the [cancel function](lib.md#future) in the owner. Stop and reset halt the read before dispatch.
    Unmount also cancels. Cancellation aborts the fetch, cancels an acquired body reader and suppresses both
    further events and settlement. Discard late bodies and release the reader lock on every exit. The route closes its iterator when the response stream is cancelled.

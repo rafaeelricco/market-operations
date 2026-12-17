@@ -176,7 +176,9 @@ I used `fetch` so I could POST a question and let users stop a reply midstream.
 
 A server-sent event can arrive in chunks, so the [reader](src/api/read-chat.ts) waits for the full event before Zod checks it against the [contract](CONTRACT.md).
 
-The [reducer](domain/chat.ts) ignores late events from previous requests so they can’t interrupt the current reply.
+The [reader](src/api/read-chat.ts) returns a [Stream](lib/stream.ts) of validated events. I wanted to keep two outcomes distinct. A server can send a valid `error` event, or the connection can drop before an answer arrives. The first goes through `forEach` like any other event. The second rejects the [Future](lib/future.ts) that `forEach` returns, with a typed reason.
+
+[Copilot](components/desk/copilot/use-copilot.ts) starts the request with `fork` and keeps its cancel function. Stop aborts the request and preserves the partial answer. The [reducer](domain/chat.ts) ignores late events from previous requests and marks a reply as cut off if the body closes before a final event.
 
 React renders answers as plain text. [Citations](domain/citations.ts) only become clickable when they match a sales record.
 

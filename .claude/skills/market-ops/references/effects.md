@@ -21,12 +21,12 @@ descriptions. A straight-line event handler needs no additional framework.
 [`useCopilot`](../../../../components/desk/copilot/use-copilot.ts) owns the [chat](stream.md) run. The run id distinguishes
 two identical questions.
 
-| Event                       | Owner's work                                    | Pure transition                               |
-| --------------------------- | ----------------------------------------------- | --------------------------------------------- |
-| Ask B while A streams       | Cancel A, dispatch `ask` for B, fork `readChat` | Keep A's partial text as stopped and append B |
-| Late token or failure for A | No additional work                              | Ignore it because A is no longer streaming    |
-| Stop B                      | Cancel B and dispatch `stop` for its run        | Retain B's partial text as stopped            |
-| Reset                       | Cancel and dispatch `reset`                     | Return `EMPTY_CHAT`                           |
+| Event                       | Owner's work                                  | Pure transition                               |
+| --------------------------- | --------------------------------------------- | --------------------------------------------- |
+| Ask B while A streams       | Cancel A, dispatch `ask` for B, fork B’s read | Keep A's partial text as stopped and append B |
+| Late token or failure for A | No additional work                            | Ignore it because A is no longer streaming    |
+| Stop B                      | Cancel B and dispatch `stop` for its run      | Retain B's partial text as stopped            |
+| Reset                       | Cancel and dispatch `reset`                   | Return `EMPTY_CHAT`                           |
 
 ## Cancellation and cleanup
 
