@@ -15,7 +15,7 @@ const march = point("2026-03", 800, 1000, 900)
 const points = [march, point("2026-04", 1200, 1000, 1000), point("2026-05", 1000, 1000, 1100)]
 
 describe("revenueLayout", () => {
-  const width = 356
+  const width = 372
   const height = 306
   const layout = revenueLayout(points, width, height, 1)
   const plotHeight = 176

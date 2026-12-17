@@ -1,5 +1,30 @@
 import { expect, test } from "@playwright/test"
 
+test("Analyst keeps the selected month's ratios aligned with the heatmap, revenue and radar", async ({ page }) => {
+  await page.goto("/?mode=analyst&region=apac")
+  const figures = page.getByRole("region", { name: "Figures", exact: true })
+  await expect(figures.locator("time")).toHaveText("May 2026")
+  await expect(figures).toContainText("Year over year +11.5%")
+  await expect(figures).toContainText("Forecast attainment 104.9%")
+  await expect(figures).not.toContainText("Source data")
+
+  await page.getByLabel("Region or market").selectOption("eu")
+  await page.getByRole("button", { name: /^Germany, March 2026, .*versus forecast/ }).press("Enter")
+  await expect(figures).toContainText("$1,211,930")
+  await expect(figures.locator("time")).toHaveText("March 2026")
+  await expect(figures).toContainText("Year over year −31.0%")
+  await expect(figures).toContainText("Forecast attainment 92.2%")
+  const revenue = page.getByRole("region", { name: "Revenue performance" })
+  await expect(revenue.getByRole("button", { name: /^Mar 2026, actual/, pressed: true })).toBeAttached()
+  const radar = page.getByRole("region", { name: "Market comparison" })
+  await expect(radar.getByRole("img")).toHaveAccessibleName(/^Germany ranks Revenue 8,/)
+
+  await page.getByRole("combobox", { name: "Product", exact: true }).selectOption("veltrix")
+  await expect(figures).toContainText("$427,196")
+  await expect(figures).toContainText("Year over year −29.2%")
+  await expect(figures).toContainText("Forecast attainment 92.5%")
+})
+
 test("drill into Germany and return to the portfolio", async ({ page }) => {
   await page.goto("/")
   await expect(page.getByRole("heading", { level: 1, name: "Portfolio" })).toBeVisible()

@@ -3,7 +3,7 @@ The fixture-backed chat endpoint streams one answer per question.
 
     POST
         |-- 1. chatRequest --> trimmed question or HTTP 400
-        |-- 2. fixtureFor  --> match a fixture, then check coverage unless simulating an error
+        |-- 2. fixtureFor  --> match a fixture and check the requested scope against its citations
         |-- 3. eventsOf    --> tokens followed by `done`, or a single `error`
         +--> 4. eventStream --> paced server-sent events
 
@@ -14,8 +14,7 @@ export { POST }
 
 import { z } from "zod"
 import fixtures from "@/fixtures.json"
-import { formatPeriodTick, formatPeriodLong } from "@domain/format"
-import { PERIODS, type Period } from "@domain/ids"
+import { coverageOf, normalizeQuestion } from "@/app/api/chat/coverage"
 import { type ChatEvent, chatRequest, doneEvent } from "@api/chat"
 
 const TOKEN_DELAY_MS = 35
@@ -26,6 +25,7 @@ const fixture = z.discriminatedUnion("kind", [
   z.object({
     kind: z.enum(["normal", "low_confidence", "abstain"]),
     keywords,
+    excludes: keywords,
     answer: doneEvent.pick({ citations: true, confidence: true }).extend({ text: z.string() }),
   }),
 ])
@@ -44,46 +44,22 @@ async function POST(request: Request): Promise<Response> {
   return eventStream(eventsOf(match), request.signal)
 }
 
-// A quarter is covered if it contains at least one reporting month.
-function labelsFor(period: Period): string[] {
-  const month = Number(period.slice(5))
-  return [
-    String(month),
-    period.slice(5),
-    `q${Math.ceil(month / 3)}`,
-    month <= 6 ? "h1" : "h2",
-    month <= 6 ? "first half" : "second half",
-    formatPeriodTick(period).toLowerCase(),
-    formatPeriodLong(period).slice(0, -5).toLowerCase(),
-  ]
-}
-
-const labels = [...new Set(PERIODS.flatMap(labelsFor))].join("|")
-const coverage = new Set(
-  PERIODS.flatMap((period) => {
-    const year = period.slice(0, 4)
-    return [year, ...labelsFor(period).map((label) => `${year}-${label}`)]
-  })
-)
-const year = "(?:19|20|21)\\d{2}"
-// Read US numeric dates month first, so 06/01/2026 cannot match January 2026.
-// The same optional day covers written dates like June 1, 2026.
-const day = "(?:[ /-]\\d{1,2}(?:st|nd|rd|th)?)?"
-const calendarDate = new RegExp(`\\b(?:(${labels})\\.?${day}(?: of)?[,/ -]+(${year})|(${year})(?:[/ -]+(${labels}))?)\\b`, "g")
-
-function outsideCoverage(asked: string): boolean {
-  for (const [, before, last, first, after] of asked.matchAll(calendarDate)) {
-    const key = [first ?? last, before ?? after].filter(Boolean).join("-")
-    if (!coverage.has(key)) return true
-  }
-  return false
-}
-
 function fixtureFor(question: string): Fixture {
-  const asked = question.toLowerCase()
-  const match = catalog.fixtures.find(({ keywords }) => keywords.some((keyword) => asked.includes(keyword))) ?? catalog.default
-  if (match.kind === "error" || !outsideCoverage(asked)) return match
-  return catalog.fixtures.find(({ kind }) => kind === "abstain") ?? catalog.default
+  const asked = normalizeQuestion(question)
+  const mentions = (keyword: string) => asked.includes(keyword)
+  const match = catalog.fixtures.find((item) => item.keywords.some(mentions) && (item.kind === "error" || !item.excludes.some(mentions))) ?? catalog.default
+  if (match.kind === "error" || match.kind === "abstain") return match
+  const coverage = coverageOf(asked, match.answer.citations)
+  switch (coverage) {
+    case "outside":
+      return catalog.fixtures.find(({ kind }) => kind === "abstain") ?? catalog.default
+    case "unmatched":
+      return catalog.default
+    case "covered":
+      return match
+    default:
+      return coverage satisfies never
+  }
 }
 
 function* eventsOf(fixture: Fixture): Generator<ChatEvent, void> {

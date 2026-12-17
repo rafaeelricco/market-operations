@@ -37,6 +37,20 @@ test("Markets and Geography agree on Spain's March attainment", async ({ page })
   }
 })
 
+test("the small US miss in February stays below plan in Geography, Markets and the heatmap", async ({ page }) => {
+  await page.goto("/?mode=analyst&market=us&period=2025-02")
+  const map = page.getByRole("region", { name: "Geography" })
+  await expect(map.getByRole("button", { name: "United States, 99.96% forecast attainment" })).toBeVisible()
+  await map.getByRole("button", { name: "Show markets as a list" }).click()
+  const markets = page.getByRole("region", { name: "North America markets" })
+  for (const region of [markets, map]) {
+    const us = region.getByRole("row", { name: /United States/ })
+    await expect(us).toContainText("99.96%")
+    await expect(us).toContainText("Below")
+  }
+  await expect(page.getByRole("button", { name: "United States, February 2025, −0.04 pt versus forecast" })).toHaveText("−0.04 pt")
+})
+
 test("invalid numeric prefixes do not change the reporting window or alert simulation", async ({ page }) => {
   await page.goto("/?months=6garbage&fail=1x")
   await expect(page.getByRole("button", { name: "12M", exact: true })).toHaveAttribute("aria-pressed", "true")
@@ -74,6 +88,25 @@ test("the map hydrates and redraws when the workspace changes width", async ({ p
   await expect(countries).toHaveCount(5)
   await expect(map).toHaveAccessibleName("Forecast attainment map, Europe")
   expect(errors).toEqual([])
+})
+
+test("the selected revenue label clears the axis even in the last column", async ({ page }) => {
+  await page.goto("/?mode=analyst&region=apac")
+  const revenue = page.getByRole("region", { name: "Revenue performance" })
+  const label = revenue.getByText("$9.49M", { exact: true }).locator("..")
+  const axis = revenue.locator("svg text").filter({ hasText: "$12.00M" })
+  await expect(axis).toBeVisible()
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  for (const width of [320, 375, 1440]) {
+    await page.setViewportSize({ width, height: 850 })
+    await expect
+      .poll(async () => {
+        const right = await label.evaluate((el) => el.getBoundingClientRect().right)
+        const left = await axis.evaluate((el) => el.getBoundingClientRect().left)
+        return left - right
+      })
+      .toBeGreaterThanOrEqual(4)
+  }
 })
 
 test("mobile revenue label points to the selected bar at both edges", async ({ page }) => {

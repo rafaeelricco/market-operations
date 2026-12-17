@@ -20,6 +20,7 @@ export {
   MEASURE_IDS,
   MEASURES,
   formatThreshold,
+  formatMatch,
   alertDraft,
   marketsInScope,
   matchingMarkets,
@@ -34,7 +35,7 @@ export {
 import { z } from "zod"
 import type { Failure } from "@lib/error"
 import type { Catalog, MarketSnapshot } from "@domain/catalog"
-import { compact, percent } from "@domain/format"
+import { compact, dollars, exactPercent } from "@domain/format"
 import { MARKET_IDS, REGION_IDS, isMarketId } from "@domain/ids"
 
 const MEASURE_IDS = ["attainment", "growth", "gap"] as const
@@ -78,11 +79,11 @@ type AlertScope = (typeof SCOPE_IDS)[number]
 const formatThreshold = (measure: Measure, n: number): string => {
   switch (measure) {
     case "attainment":
-      return percent(n)
+      return exactPercent(n)
     case "growth":
-      return percent(n, true)
+      return exactPercent(n, true)
     case "gap":
-      return compact(n, true)
+      return Math.abs(n) < 1_000_000 ? compact(n, true) : dollars(n, true)
     default:
       return measure satisfies never
   }
@@ -115,6 +116,7 @@ const alertDraft = z
       .string()
       .trim()
       .min(1, { error: "Enter a threshold", abort: true })
+      .regex(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/, { error: "Enter a number" })
       .pipe(z.coerce.number<string>({ error: "Enter a number" })),
     frequency: z.enum(["month-end", "weekly"]),
   })
@@ -131,7 +133,7 @@ const marketsInScope = (scope: AlertScope, snapshots: readonly MarketSnapshot[])
   return isMarketId(scope) ? snapshots.filter((market) => market.id === scope) : snapshots.filter((market) => market.regionId === scope)
 }
 
-const crosses = (rule: Condition, value: number): boolean => {
+const crosses = (rule: Pick<Condition, "direction" | "threshold">, value: number): boolean => {
   switch (rule.direction) {
     case "below":
       return value < rule.threshold
@@ -140,6 +142,14 @@ const crosses = (rule: Condition, value: number): boolean => {
     default:
       return rule.direction satisfies never
   }
+}
+
+const formatMatch = (rule: Omit<Condition, "scope">, market: MarketSnapshot): string => {
+  if (rule.measure === "gap") return dollars(market.gap, true)
+  const rounded = Number(market[rule.measure].toFixed(2))
+  if (crosses(rule, rounded)) return formatThreshold(rule.measure, rounded)
+  const bound = rule.direction === "below" ? "<" : ">"
+  return `${bound} ${formatThreshold(rule.measure, rule.threshold)}`
 }
 
 const matchingMarkets = (rule: Condition, snapshots: readonly MarketSnapshot[]): MarketSnapshot[] => marketsInScope(rule.scope, snapshots).filter((market) => crosses(rule, market[rule.measure]))

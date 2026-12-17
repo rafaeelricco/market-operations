@@ -116,6 +116,26 @@ test("the preview counts the markets the draft would trigger", () => {
   expect(screen.getByRole("list", { name: "Markets that would trigger" })).toHaveTextContent("Germany92.0%")
 })
 
+test("the pending, failed and retried rule keep the exact threshold even after an edit", async () => {
+  const { user } = renderSheet({ failSaves: true })
+  const threshold = screen.getByRole("textbox", { name: "Threshold" })
+  const original = "Germany · forecast attainment below 92.24%"
+  await user.clear(threshold)
+  await user.type(threshold, "92.24")
+  await user.click(screen.getByRole("button", { name: "Save alert" }))
+  expect(screen.getByRole("list", { name: "Active alerts" })).toHaveTextContent(original)
+  act(saveAttempt(1).fail)
+  expect(screen.getByRole("alert")).toHaveTextContent(original)
+  await user.clear(threshold)
+  await user.type(threshold, "92.2")
+  await user.click(screen.getByRole("button", { name: "Retry" }))
+  const retry = saveAttempt(2)
+  expect(retry.rule.threshold).toBe(92.24)
+  act(retry.succeed)
+  expect(screen.getByRole("status")).toHaveTextContent(`Saved. ${original}.`)
+  expect(threshold).toHaveValue("92.2")
+})
+
 test("a failed save rolls back the optimistic rule and keeps the draft for retry", async () => {
   const { user, onSaved } = renderSheet({ failSaves: true })
   const form = alertForm()

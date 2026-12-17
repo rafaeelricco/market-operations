@@ -11,6 +11,7 @@ Only a selection, window change or resize reveals the reporting period again aft
 export { HeatmapFrame }
 
 import { ScrollArea, revealColumn } from "@ui/scroll-area"
+import { hasModifier } from "@ui/kbd"
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react"
 import { Frame } from "@desk/frame"
 import { useView } from "@desk/use-view"
@@ -89,6 +90,7 @@ function HeatmapFrame({ model }: { model: HeatmapModel }) {
   }, [model.period, model.selected, cols, selectedColumn])
 
   function moveFocus(event: KeyboardEvent<HTMLButtonElement>, at: Cell) {
+    if (hasModifier(event)) return
     const next = heatMove(event.key, at, rows.length, cols)
     if (!next) return
     event.preventDefault()

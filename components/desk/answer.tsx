@@ -1,6 +1,7 @@
 /*
 A copilot turn displays partial text, an answer with its sources, or a failure.
 Resolved citations and record rows open the same scope. Unresolved sources keep their number.
+Copy is an explicit tab stop so Shift+Tab from the composer reaches the last answer in WebKit.
 */
 
 export { TurnView }
@@ -80,7 +81,9 @@ function Answered({ text, answer, catalog, view, retry, onInspect }: { text: str
     case "abstain":
       return (
         <>
-          <ReplyHead scope="No answer" />
+          <ReplyHead>
+            <span className="ml-auto">No answer</span>
+          </ReplyHead>
           <PlainText text={text} />
           <Note icon={<InfoCircle size={14} aria-hidden className="text-muted" />}>
             Outside the data. Records cover {formatPeriodLong(PERIODS[0])} to {formatPeriodLong(LATEST_PERIOD)}.
@@ -98,8 +101,8 @@ function Answered({ text, answer, catalog, view, retry, onInspect }: { text: str
             <Confidence level={answer.confidence} />
           </ReplyHead>
           <CitedText text={text} evidence={answer.evidence} catalog={catalog} view={view} onInspect={onInspect} />
-          {answer.kind === "low_confidence" && (
-            <Note icon={<AlertTriangle size={14} aria-hidden className="text-warning" />}>Low confidence. Treat this as directional, or narrow the question to one market or month.</Note>
+          {answer.kind === "low_confidence" && answer.evidence.length > 0 && (
+            <Note icon={<AlertTriangle size={14} aria-hidden className="text-warning" />}>Check the sales records below or narrow the question to one market or month.</Note>
           )}
           {answer.evidence.length === 0 ?
             <p className="text-xs text-muted">No cited data</p>
@@ -117,15 +120,15 @@ function Answered({ text, answer, catalog, view, retry, onInspect }: { text: str
 
 function ReplyHead({ scope, children }: { scope?: string; children?: ReactNode }) {
   return (
-    <header className="flex min-h-5 items-center gap-2 text-xs text-muted">
-      <span className="flex min-w-0 items-center gap-2 overflow-hidden font-medium whitespace-nowrap text-ink-2">
+    <header className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+      <span className="flex items-center gap-2 font-medium text-ink-2">
         <span aria-hidden="true" className="grid size-4 flex-none place-items-center rounded-chip bg-action">
           <span className="size-1.5 rounded-xs bg-lime" />
         </span>
         Copilot
-        {scope && <span className="truncate font-normal text-muted">· {scope}</span>}
       </span>
       {children}
+      {scope && <span className="basis-full pl-6">{scope}</span>}
     </header>
   )
 }
@@ -315,7 +318,7 @@ function CopyButton({ text }: { text: string }) {
   const { status, copy, reset } = useCopy()
   const Icon = status === "copied" ? Check : Copy
   return (
-    <button type="button" onClick={() => copy(text)} onBlur={reset} aria-live="polite" className={textButton}>
+    <button type="button" tabIndex={0} onClick={() => copy(text)} onBlur={reset} aria-live="polite" className={textButton}>
       <Icon size={14} aria-hidden />
       {copyLabels[status]}
     </button>

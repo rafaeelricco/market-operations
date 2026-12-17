@@ -2,6 +2,7 @@
 The market table shows the watchlist or all markets in scope.
 
 Search, sorting and row selection follow the URL without changing the underlying sales figures.
+Explicit tab stops keep adjacent sort buttons reachable with plain Tab in WebKit.
 */
 
 "use client"
@@ -142,7 +143,7 @@ function MarketsFrame({ model, dense = false }: { model: MarketsModel; dense?: b
 function SortHeader({ label, align, direction, onSort }: { label: string; align: "start" | "end"; direction: MarketSort["direction"] | undefined; onSort: () => void }) {
   return (
     <th scope="col" aria-sort={direction} className={cn(align === "start" ? "text-start" : "text-end", direction && "text-ink")}>
-      <button type="button" onClick={onSort} className="group inline-flex h-6 items-center gap-1">
+      <button type="button" tabIndex={0} onClick={onSort} className="group inline-flex h-6 items-center gap-1">
         {label}
         {direction ?
           <ArrowUp size={14} aria-hidden className={cn("text-ink", direction === "descending" && "rotate-180")} />

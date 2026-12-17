@@ -6,6 +6,14 @@ const revenue = (page: Page) => markets(page).getByRole("columnheader", { name: 
 const watchlist = (page: Page) => markets(page).getByRole("button", { name: "Watchlist", exact: true })
 const copyButton = (page: Page) => page.getByRole("button", { name: "Copy link to this view" })
 
+function trackBoardRequests(page: Page) {
+  const requests: string[] = []
+  page.on("request", (request) => {
+    if (request.headers().rsc === "1") requests.push(request.url())
+  })
+  return requests
+}
+
 async function stubClipboard(page: Page, firstWrite: "allow" | "deny" = "allow") {
   await page.addInitScript((permission) => {
     let denied = permission === "deny"
@@ -44,14 +52,75 @@ test("copying a link reports a denied clipboard and allows retry", async ({ page
   expect(await copyLink(page)).toBe(page.url())
 })
 
+test("Attention keeps a shared filter across tabs, reload and board history", async ({ page, context }) => {
+  await stubClipboard(page)
+  await page.goto("/?region=eu&show=watchlist")
+  const panel = page.getByRole("complementary", { name: "Attention and copilot" })
+  const atRisk = panel.getByRole("button", { name: "At risk", exact: true })
+  const rows = panel.getByRole("listitem")
+  await atRisk.click()
+  await expect(rows).toHaveCount(4)
+  await expect(panel).toContainText("4 of 6 markets shown")
+  await panel.getByRole("button", { name: "Copilot", exact: true }).click()
+  await panel.getByRole("button", { name: "Attention", exact: true }).click()
+  await expect(atRisk).toHaveAttribute("aria-pressed", "true")
+  const link = await copyLink(page)
+  expect(new URL(link).searchParams.get("attention")).toBe("at_risk")
+
+  const fresh = await context.newPage()
+  await fresh.goto(link)
+  await expect(fresh.getByRole("button", { name: "At risk", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(fresh.getByRole("heading", { name: "Europe", level: 1 })).toBeVisible()
+  await fresh.close()
+
+  await panel.getByRole("button", { name: "France", exact: true }).click()
+  await expect(page).toHaveURL(/market=fr/)
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false")
+  await panel.getByRole("button", { name: "Off track" }).click()
+  await expect(rows).toHaveCount(2)
+  await page.reload()
+  await expect(rows).toHaveCount(2)
+  await page.goBack()
+  await expect(rows).toHaveCount(4)
+  await page.goForward()
+  await expect(rows).toHaveCount(2)
+  await panel.getByRole("button", { name: "All", exact: true }).click()
+  await expect(rows).toHaveCount(6)
+  await expect(page).not.toHaveURL(/attention=/)
+  await expect(page).toHaveURL(/show=watchlist/)
+})
+
+test("filtering Attention while a reporting month loads keeps the new figures and the filter", async ({ page }) => {
+  await page.goto("/?mode=analyst&market=de")
+  const held = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  await page.route("**/*", async (route) => {
+    if (route.request().headers().rsc !== "1") return route.continue()
+    const response = await route.fetch()
+    held.resolve()
+    await release.promise
+    await route.fulfill({ response })
+  })
+
+  try {
+    await page.getByLabel("Reporting month").selectOption("2026-03")
+    await held.promise
+    await page.getByRole("button", { name: "Off track", exact: true }).click()
+    await expect(page).toHaveURL(/attention=off_track/)
+  } finally {
+    release.resolve()
+  }
+  await expect(page.getByRole("region", { name: "Figures", exact: true })).toContainText("$1,211,930")
+  await expect(page.getByRole("button", { name: "Off track", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await expect(page).toHaveURL(/period=2026-03/)
+  await expect(page).toHaveURL(/attention=off_track/)
+})
+
 test("a copied link reproduces the Watchlist and sort without changing totals", async ({ page, context }) => {
   await stubClipboard(page)
   await page.goto("/?mode=analyst&fail=1#desk")
   await expect(page.getByRole("region", { name: "Figures", exact: true })).toContainText("$22,850,419")
-  const requests: string[] = []
-  page.on("request", (request) => {
-    if (request.headers().rsc === "1") requests.push(request.url())
-  })
+  const requests = trackBoardRequests(page)
   const historyLength = await page.evaluate(() => window.history.length)
 
   await watchlist(page).click()
@@ -119,6 +188,32 @@ test("typing a space, opening evidence and navigating history preserve the pinne
   await expect(revenue(page)).toHaveAttribute("aria-sort", "descending")
 })
 
+test("the evidence link shares its Attention filter and a reload keeps the return destination private", async ({ page, context }) => {
+  await stubClipboard(page)
+  await page.goto("/?region=eu&attention=at_risk")
+  const panel = page.getByRole("complementary", { name: "Attention and copilot" })
+  await panel.getByRole("button", { name: /^View record for United Kingdom/ }).click()
+  const back = page.getByRole("button", { name: "Back to Europe" })
+  await expect(back).toBeVisible()
+  await expect.poll(() => page.evaluate(() => history.state?.evidenceOrigin)).toContain("region=eu")
+  const requests = trackBoardRequests(page)
+  await panel.getByRole("button", { name: "Off track", exact: true }).click()
+  await expect(panel.getByRole("listitem")).toHaveCount(2)
+  const link = await copyLink(page)
+  expect(link).toContain("attention=off_track")
+  const fresh = await context.newPage()
+  await fresh.goto(link)
+  await expect(fresh.getByRole("button", { name: "Back to United Kingdom" })).toBeVisible()
+  await fresh.close()
+  expect(requests).toEqual([])
+  await page.reload()
+  await expect(panel.getByRole("listitem")).toHaveCount(2)
+  await expect(back).toBeVisible()
+  await back.click()
+  await expect(page.getByRole("heading", { name: "Europe", level: 1 })).toBeVisible()
+  await expect(panel.getByRole("listitem")).toHaveCount(4)
+})
+
 test("a refresh keeps the original window in this tab only", async ({ page, context }) => {
   await page.goto("/?mode=analyst&product=calyx&region=eu&period=2025-06&from=2025-06&months=6&search=Germany&sort=actual.desc&show=watchlist")
   await page.getByRole("button", { name: "Explain" }).first().click()
@@ -162,6 +257,7 @@ test("native history and immediate reload both keep the last typed character", a
 test("a long burst of search edits keeps history writes bounded and copies the latest value", async ({ page }) => {
   await stubClipboard(page)
   await page.goto("/?mode=analyst")
+  const boardRequests = trackBoardRequests(page)
   await page.evaluate(() => {
     const replace = history.replaceState.bind(history)
     history.replaceState = (...args) => {
@@ -176,5 +272,6 @@ test("a long burst of search edits keeps history writes bounded and copies the l
   await expect(page).toHaveURL(/search=Germany/)
   const writes = await page.evaluate(() => Number(document.body.dataset.writes))
   expect(writes).toBeLessThan(100)
+  expect(boardRequests).toEqual([])
   await expect(marketFilter(page)).toHaveValue("Germany")
 })

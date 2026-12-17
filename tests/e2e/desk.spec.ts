@@ -28,6 +28,20 @@ test("Escape closes mobile navigation and restores focus", async ({ page }) => {
   }
 })
 
+test("closing a floating panel returns focus to the tablet sidebar button that opened it", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 720 })
+  await page.goto("/")
+  const monitor = page.getByRole("navigation", { name: "Monitor" })
+  const panel = page.getByRole("dialog", { name: "Attention and copilot" })
+  for (const name of ["Copilot", /^Attention/]) {
+    const opener = monitor.getByRole("button", { name })
+    await opener.click()
+    await expect(panel).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(opener).toBeFocused()
+  }
+})
+
 test("the header keeps panel controls inside narrow and landscape screens", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await page.goto("/?mode=analyst&market=gb")

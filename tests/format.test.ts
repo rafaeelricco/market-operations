@@ -24,10 +24,24 @@ test("compact dollars distinguish millions from thousands", () => {
   expect(compact(9_420)).toBe("$9.4K")
 })
 
-test("percentages and point changes round to one decimal without signed zero", () => {
-  expect(percent(-0.003, true)).toBe("0.0%")
+test("signed changes keep their direction even when they would round to zero", () => {
+  expect(percent(-0, true)).toBe("0.0%")
+  expect(percent(-0.003, true)).toBe("<0%")
+  expect(percent(0.003, true)).toBe(">0%")
+  expect(percent(-0.01608, true)).toBe("−0.02%")
   expect(percent(-27.24, true)).toBe("−27.2%")
   expect(points(1.25)).toBe("+1.3 pt")
+})
+
+test.each([
+  [99.9629, "99.96%", "−0.04 pt"],
+  [100.034, "100.03%", "+0.03 pt"],
+  [99.999, "<100%", "<0 pt"],
+  [100.001, ">100%", ">0 pt"],
+  [100, "100.0%", "0.0 pt"],
+] as const)("attainment %s and its gap agree on which side of plan the market falls", (attainment, label, gap) => {
+  expect(percent(attainment)).toBe(label)
+  expect(points(attainment - 100)).toBe(gap)
 })
 
 test("unit counts use thousands separators", () => {

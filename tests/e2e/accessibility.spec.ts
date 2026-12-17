@@ -50,6 +50,12 @@ test("Analyst charts and their table alternatives pass automated accessibility c
   await page.setViewportSize({ width: 1120, height: 850 })
   await page.goto("/?mode=analyst&compare=de&compare2=br")
   await checkAccess(page)
+  await page
+    .getByRole("grid", { name: /market rankings/i })
+    .getByRole("gridcell")
+    .first()
+    .press("ArrowDown")
+  await checkAccess(page)
   await page.getByRole("button", { name: /Germany, May 2026, .*versus forecast/ }).scrollIntoViewIfNeeded()
   await checkAccess(page)
   await page.getByRole("button", { name: "Show as table" }).press("Enter")

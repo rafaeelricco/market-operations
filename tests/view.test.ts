@@ -4,13 +4,13 @@ import { expect, test } from "vitest"
 import { PERIODS } from "@domain/ids"
 import { mayPortfolio } from "@/tests/views"
 import { MONTHS, changeView, windowPeriods, type View } from "@domain/view"
-import { isNavigation, linkToView, queryOf, tableOnly, viewOf, viewParsers } from "@desk/query"
+import { isNavigation, isShallowUpdate, linkToView, queryOf, viewOf, viewParsers } from "@desk/query"
 
 const load = createLoader(viewParsers)
 const serialize = createSerializer(viewParsers)
 const viewAt = (search: string): View => viewOf(load(search))
 
-test.each(["", "?market=xx&period=2030-01&months=7"])("defaults to the May portfolio for query %j", (query) => {
+test.each(["", "?market=xx&period=2030-01&months=7", "?attention=on_track"])("defaults to the May portfolio for query %j", (query) => {
   expect(viewAt(query)).toEqual(mayPortfolio)
 })
 
@@ -55,7 +55,7 @@ test.each(["?market=de", "?mode=analyst", "?evidence=true"])("switching to %s pu
   expect(isNavigation(mayPortfolio, viewAt(query))).toBe(true)
 })
 
-test.each(["?period=2026-03", "?search=Germany&compare2=mx"])("switching to %s replaces the current history entry", (query) => {
+test.each(["?period=2026-03", "?search=Germany&compare2=mx", "?attention=at_risk"])("switching to %s replaces the current history entry", (query) => {
   expect(isNavigation(mayPortfolio, viewAt(query))).toBe(false)
 })
 
@@ -82,6 +82,14 @@ test("the URL accepts all markets sorted by descending share", () => {
     show: "All",
     sort: { key: "marketShare", direction: "descending" },
   })
+})
+
+test.each(["at_risk", "off_track"])("a shared %s filter is separate from the market table and clears on All", (attention) => {
+  const view = viewAt(`?attention=${attention}&show=watchlist`)
+  expect(view.attention).toBe(attention)
+  expect(viewAt(serialize(queryOf(view)))).toEqual(view)
+  const cleared = linkToView("https://example.test/?attention=at_risk", { ...view, attention: "all" })
+  expect(new URL(cleared).search).toBe("?show=watchlist")
 })
 
 test.each(["gap.asc.", "growth.asc.extra", "name.bad", "region.asc", "constructor.desc"])("invalid sort %s and unknown filters revert to the mode defaults", (sort) => {
@@ -111,8 +119,8 @@ test("a newly copied URL uses pending edits, clears stale scope and preserves un
   expect(viewAt(copy.search)).toEqual(pending)
 })
 
-test("table preferences alone use shallow routing, comparisons and financial filters fetch the board", () => {
-  expect(tableOnly({ search: "G", show: "All", sort: null })).toBe(true)
-  expect(tableOnly({ search: "G", period: "2025-04" })).toBe(false)
-  expect(tableOnly({ compare2: "fr" })).toBe(false)
+test("only table and Attention preferences can skip fetching the board", () => {
+  expect(isShallowUpdate({ search: "G", show: "All", sort: null, attention: "at_risk" })).toBe(true)
+  expect(isShallowUpdate({ attention: "off_track", period: "2025-04" })).toBe(false)
+  expect(isShallowUpdate({ compare2: "fr" })).toBe(false)
 })

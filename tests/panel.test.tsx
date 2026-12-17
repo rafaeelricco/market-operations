@@ -183,6 +183,7 @@ test("a low-confidence fallback states that it has no cited data", async () => {
   const answer = within(turn("Anything else?"))
   expect(await answer.findByText("No cited data")).toBeInTheDocument()
   expect(answer.getByText("Low confidence")).toBeInTheDocument()
+  expect(answer.queryByText(/directional|narrow the question/i)).toBeNull()
   expect(answer.getByRole("button", { name: "Retry" })).toBeEnabled()
   expect(answer.queryByRole("region", { name: "Sales records" })).toBeNull()
   expect(answer.queryByRole("button", { name: /^Source / })).toBeNull()

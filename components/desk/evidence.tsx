@@ -14,7 +14,7 @@ import { Frame, StatusMark } from "@desk/frame"
 import { useView } from "@desk/use-view"
 import { Database } from "@ui/icons"
 import type { BridgeModel, BridgeStep, BridgeTotal, RecordModel } from "@server/analysis"
-import { count, dollars, formatPeriod, formatPeriodTick, percent, toneOf, type Tone } from "@domain/format"
+import { count, dollars, formatPeriod, formatPeriodLong, formatPeriodTick, percent, toneOf, type Tone } from "@domain/format"
 import { cn } from "@ui/utils"
 
 const TONE_TEXT: Record<Tone, string> = {
@@ -33,7 +33,13 @@ function RecordFrame({ model, source = true, title }: { model: RecordModel; sour
     <Frame
       title={title ?? (source ? "Sales record" : "Figures")}
       icon={source ? <Database size={16} aria-hidden /> : undefined}
-      tools={source ? <span className="mr-2 inline-flex h-6 items-center rounded-chip bg-recessed px-2 text-xs font-medium text-ink-2">Source data</span> : undefined}
+      tools={
+        source ?
+          <span className="mr-2 inline-flex h-6 items-center rounded-chip bg-recessed px-2 text-xs font-medium text-ink-2">Source data</span>
+        : <time dateTime={model.period} className="pr-3 text-xs text-muted">
+            {formatPeriodLong(model.period)}
+          </time>
+      }
       flush
     >
       <dl className="grid grid-cols-2 gap-y-3 px-0 pt-3 pb-2 @lg:grid-cols-3 @4xl:grid-cols-6">
@@ -55,23 +61,21 @@ function RecordFrame({ model, source = true, title }: { model: RecordModel; sour
           </Figure>
         }
       </dl>
-      {source && (
-        <div className="mx-3 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-2 pb-1 text-xs text-ink-2">
-          <span>
-            Year over year <strong>{percent(model.growth, true)}</strong>
+      <div className="mx-3 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line py-2 text-xs text-ink-2">
+        <span>
+          Year over year <strong>{percent(model.growth, true)}</strong>
+        </span>
+        <span>
+          Forecast attainment <strong>{percent(model.attainment)}</strong>
+        </span>
+        {model.status && (
+          <span className="inline-flex gap-1.5">
+            Snapshot <StatusMark status={model.status} />
           </span>
-          <span>
-            Forecast attainment <strong>{percent(model.attainment)}</strong>
-          </span>
-          {model.status && (
-            <span className="inline-flex gap-1.5">
-              Snapshot <StatusMark status={model.status} />
-            </span>
-          )}
-        </div>
-      )}
+        )}
+      </div>
       {source && (
-        <p className="mx-3 mt-1 mb-2 border-t border-dashed border-line-strong pt-3 text-xs text-muted">
+        <p className="mx-3 mb-2 border-t border-dashed border-line-strong pt-3 text-xs text-muted">
           {model.scopeName} · {formatPeriod(model.period)} · {count(model.rows)} market-product {model.rows === 1 ? "row" : "rows"}, summed before ratios
         </p>
       )}

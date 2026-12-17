@@ -18,7 +18,7 @@ export { Desk }
 
 import { ScrollArea } from "@ui/scroll-area"
 import { linkToView } from "@desk/query"
-import { useCallback, useEffect, useId, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react"
+import { useCallback, useEffect, useId, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEventHandler, type ReactNode, type RefObject } from "react"
 import { AlertSheet } from "@desk/alerts"
 import { CommandMenu } from "@desk/command"
 import { BrandMark } from "@desk/frame"
@@ -30,6 +30,7 @@ import { Kbd, isCommandShortcut } from "@ui/kbd"
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@ui/native-select"
 import { Toggle } from "@ui/toggle"
 import { useCopy } from "@ui/use-copy"
+import { dialogTrigger } from "@ui/use-dialog"
 import { Tooltips } from "@ui/tooltip"
 import type { AlertRule } from "@domain/alerts"
 import { attentionMarketsOf, placeNameOf, type Catalog, type MarketSnapshot } from "@domain/catalog"
@@ -430,9 +431,16 @@ function Navigation({
             <NavItem icon={<Radar size={16} aria-hidden />} label="Comparisons" onClick={() => jump("comparisons")} />
           </NavGroup>
           <NavGroup label="Monitor">
-            <NavItem icon={<Flag size={16} aria-hidden />} label="Attention" badge={attention} controls={panelId} pressed={activeTab === "attention"} onClick={() => togglePanel("attention")} />
-            <NavItem icon={<BellRing size={16} aria-hidden />} label="Alerts" badge={alertCount} onClick={() => send({ type: "open", surface: "alerts" })} />
-            <NavItem icon={<ChatRoundLine size={16} aria-hidden />} label="Copilot" controls={panelId} pressed={activeTab === "copilot"} onClick={() => togglePanel("copilot")} />
+            <NavItem
+              icon={<Flag size={16} aria-hidden />}
+              label="Attention"
+              badge={attention}
+              controls={panelId}
+              pressed={activeTab === "attention"}
+              onClick={dialogTrigger(() => togglePanel("attention"))}
+            />
+            <NavItem icon={<BellRing size={16} aria-hidden />} label="Alerts" badge={alertCount} onClick={dialogTrigger(() => send({ type: "open", surface: "alerts" }))} />
+            <NavItem icon={<ChatRoundLine size={16} aria-hidden />} label="Copilot" controls={panelId} pressed={activeTab === "copilot"} onClick={dialogTrigger(() => togglePanel("copilot"))} />
           </NavGroup>
           <div className="mt-auto flex items-center gap-2 border-t px-1 pt-3 md:justify-center md:px-0 desk:justify-start desk:px-1">
             <span aria-hidden="true" className="grid size-7 flex-none place-items-center rounded-full bg-graphite text-white">
@@ -453,7 +461,7 @@ function DeskHeader({ controls, catalog, view, update, docked, onOpenPanel }: { 
   const { phone, surface, send, panelId, attention } = controls
   return (
     <header className="flex h-14 min-w-0 flex-none items-center gap-1 border-b px-2 md:gap-3 md:pr-3 md:pl-6">
-      <button type="button" aria-label="Open navigation" onClick={() => send({ type: "open", surface: "drawer" })} className={cn(iconButton, "md:hidden")}>
+      <button type="button" aria-label="Open navigation" onClick={dialogTrigger(() => send({ type: "open", surface: "drawer" }))} className={cn(iconButton, "md:hidden")}>
         <Menu aria-hidden />
       </button>
       <Crumbs view={view} catalog={catalog} onPlace={(place) => update({ place, product: null, evidence: false })} />
@@ -474,7 +482,7 @@ function DeskHeader({ controls, catalog, view, update, docked, onOpenPanel }: { 
           aria-expanded="false"
           data-tip="Open panel"
           aria-label={`Open panel, Copilot ${attention} markets need attention`}
-          onClick={onOpenPanel}
+          onClick={dialogTrigger(onOpenPanel)}
           className={cn(button, "max-md:px-2", surface === "panel" && "hidden", docked ? "rail:hidden" : "rail:inline-flex")}
         >
           <ChatRoundLine size={16} aria-hidden />
@@ -493,7 +501,7 @@ function SearchButton({ onOpen }: { onOpen: () => void }) {
   return (
     <button
       type="button"
-      onClick={onOpen}
+      onClick={dialogTrigger(onOpen)}
       aria-keyshortcuts="Meta+K Control+K"
       data-tip="Search"
       data-tip-key={`${modifier} K`}
@@ -521,7 +529,21 @@ function NavGroup({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function NavItem({ icon, label, badge = 0, pressed, controls, onClick }: { icon: ReactNode; label: string; badge?: number; pressed?: boolean; controls?: string; onClick: () => void }) {
+function NavItem({
+  icon,
+  label,
+  badge = 0,
+  pressed,
+  controls,
+  onClick,
+}: {
+  icon: ReactNode
+  label: string
+  badge?: number
+  pressed?: boolean
+  controls?: string
+  onClick: MouseEventHandler<HTMLButtonElement>
+}) {
   return (
     <button
       type="button"
@@ -699,7 +721,7 @@ function PageHead({
         {!view.evidence && (
           <button
             type="button"
-            onClick={onSetAlert}
+            onClick={dialogTrigger(onSetAlert)}
             className="inline-flex h-8 flex-none items-center gap-2 rounded-control bg-action px-3 font-medium whitespace-nowrap text-white transition-colors hover:bg-graphite [&_svg]:text-lime"
           >
             <BellRing size={16} aria-hidden />

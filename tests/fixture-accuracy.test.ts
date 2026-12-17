@@ -96,6 +96,14 @@ test("the risk answer attributes each flag to the May snapshot", () => {
   }
 })
 
+test("the risk answer gives a verifiable shortfall without claiming to know the cause", () => {
+  const { text } = fixtureById("at-risk").answer
+  const shortfall = gap(may.filter((row) => row.marketId === "gb"))
+  expect(shortfall).toBeLessThan(0)
+  expect(text).toContain(`United Kingdom (${amount(shortfall)} below forecast)`)
+  expect(text).toContain("don’t establish")
+})
+
 test.each([
   { id: "eu", name: "Europe" },
   { id: "apac", name: "APAC" },

@@ -66,6 +66,7 @@ function Panel({
   return (
     <aside
       ref={panel}
+      data-dialog-fallback
       tabIndex={-1}
       aria-label="Attention and copilot"
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-frame bg-surface shadow-raised focus-visible:-outline-offset-2"
@@ -97,7 +98,6 @@ function Panel({
             catalog={catalog}
             snapshots={snapshots}
             alerts={alerts}
-            view={view}
             onSelect={(market) => {
               update({
                 place: { type: "market", id: market.id },

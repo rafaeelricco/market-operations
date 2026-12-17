@@ -13,9 +13,10 @@ import { ScrollArea } from "@ui/scroll-area"
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react"
 import { Delta, Frame } from "@desk/frame"
 import { useView } from "@desk/use-view"
-import { ChartBar, ChevronRight, DataTable } from "@ui/icons"
+import { ChartBar, Check, ChevronRight, DataTable } from "@ui/icons"
 import { glideRows } from "@ui/glide-list"
 import { IconSwap } from "@ui/icon-swap"
+import { hasModifier } from "@ui/kbd"
 import { Toggle } from "@ui/toggle"
 import { compact, dollars, formatPeriod, formatPeriodTick, percent, toneOf, type Tone, type Money } from "@domain/format"
 import type { Period } from "@domain/ids"
@@ -77,7 +78,7 @@ function Legend() {
   return (
     <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-2">
       <li className="flex items-center gap-2 whitespace-nowrap">
-        <i aria-hidden="true" className="h-3 w-2 rounded-t-xs border-b border-line-strong bg-bar" />
+        <i aria-hidden="true" className="h-3 w-2 rounded-t-xs border border-muted bg-bar" />
         Actual
       </li>
       <li className="flex items-center gap-2 whitespace-nowrap">
@@ -139,6 +140,7 @@ function RevenueChart({ model, money }: { model: RevenueModel; money: Money }) {
   const select = (period: Period) => update({ period })
 
   function moveWithKey(event: KeyboardEvent<SVGRectElement>, i: number) {
+    if (hasModifier(event)) return
     const target = columnForKey(event.key, i, model.points.length)
     const point = target === null ? undefined : model.points[target]
     if (target === null || !point) return
@@ -168,16 +170,7 @@ function RevenueChart({ model, money }: { model: RevenueModel; money: Money }) {
         )}
         <g aria-hidden="true">
           {layout.columns.map((c, i) => (
-            <path
-              key={c.period}
-              d={c.bar}
-              className={
-                c.selected ? "fill-action"
-                : i === hover ?
-                  "fill-line-strong"
-                : "fill-bar"
-              }
-            />
+            <path key={c.period} d={c.bar} className={c.selected ? "fill-action" : cn("stroke-muted", i === hover ? "fill-line-strong" : "fill-bar")} />
           ))}
           {layout.columns.map((c) => (
             <circle key={c.period} cx={c.cx} cy={c.priorY} r={layout.priorRadius} strokeWidth={1.5} className="fill-surface stroke-ink-2" />
@@ -185,16 +178,8 @@ function RevenueChart({ model, money }: { model: RevenueModel; money: Money }) {
           {layout.columns.map((c) => (
             <ForecastTick key={c.period} x={c.cx} y={c.forecastY} half={layout.barWidth / 2} selected={c.selected} />
           ))}
-          {layout.columns.map((c, i) => (
-            <rect
-              key={c.period}
-              x={c.cx - layout.barWidth / 4}
-              width={layout.barWidth / 2}
-              y={c.gap.y}
-              height={c.gap.height}
-              rx={1.5}
-              className={cn(gapFills[c.gap.tone], i === index ? "opacity-100" : "opacity-70")}
-            />
+          {layout.columns.map((c) => (
+            <rect key={c.period} x={c.cx - layout.barWidth / 4} width={layout.barWidth / 2} y={c.gap.y} height={c.gap.height} rx={1.5} className={gapFills[c.gap.tone]} />
           ))}
           {layout.columns.map(
             (c) =>
@@ -272,7 +257,7 @@ function MonthStepper({ model, select }: { model: RevenueModel; select: (period:
   const next = points[index + 1]
   const control = "inline-flex h-10 items-center justify-center gap-1 rounded-control px-2 text-xs font-medium text-ink-2 shadow-ring hover:bg-hover disabled:opacity-40"
   return (
-    <div role="group" aria-label="Select chart month" className={cn("mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2", model.months === 24 ? "@min-[632px]:hidden" : "@min-[344px]:hidden")}>
+    <div role="group" aria-label="Select chart month" className={cn("mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2", model.months === 24 ? "@min-[648px]:hidden" : "@min-[360px]:hidden")}>
       <button type="button" aria-label="Previous month" className={control} disabled={!previous} onClick={() => previous && select(previous.period)}>
         <ChevronRight size={14} aria-hidden className="rotate-180" /> Prev
       </button>
@@ -375,8 +360,14 @@ function RevenueTable({ model, money }: { model: RevenueModel; money: Money }) {
             return (
               <tr key={point.period} aria-current={current ? "true" : undefined} className="*:h-10 *:px-3 *:whitespace-nowrap [&>td]:text-end">
                 <th scope="row" className="sticky left-0 z-10 bg-surface text-start font-medium">
-                  <button type="button" onClick={() => update({ period: point.period })} className="h-8 hover:underline focus-visible:-outline-offset-1">
+                  <button
+                    type="button"
+                    aria-pressed={current}
+                    onClick={() => update({ period: point.period })}
+                    className="inline-flex h-8 items-center gap-1 hover:underline focus-visible:-outline-offset-1"
+                  >
                     {formatPeriod(point.period)}
+                    {current && <Check size={14} aria-hidden />}
                   </button>
                 </th>
                 <td>{money(point.actual)}</td>
