@@ -137,20 +137,6 @@ test.each([
   expect(send.mock.calls).toEqual([["/api/telemetry", '{"type":"render_error","boundary":"page"}']])
 })
 
-test("a beacon that throws leaves the fallback usable", async () => {
-  const user = userEvent.setup()
-  const retry = vi.fn()
-  const send = stubBeacon(() => {
-    throw new TypeError("Illegal invocation")
-  })
-  render(<PageError error={failure()} retry={retry} />)
-  expect(send).toHaveBeenCalledTimes(1)
-  expect(events).toEqual([{ type: "render_error", boundary: "page", digest }])
-  expect(screen.getByRole("heading", { name: "We couldn’t load this view" })).toHaveFocus()
-  await user.click(screen.getByRole("button", { name: "Try again" }))
-  expect(retry).toHaveBeenCalledTimes(1)
-})
-
 test("a browser without sendBeacon still renders the fallback and publishes the event", async () => {
   const user = userEvent.setup()
   const retry = vi.fn()

@@ -7,7 +7,7 @@ Navigation URLs, performance entries and raw errors stay out of the signal.
         |-- 1. dispatchEvent --> `market-ops:telemetry` on the window
         +--> 2. sendBeacon   --> the same signal as JSON to `/api/telemetry`
 
-A browser without `sendBeacon`, or one that refuses the beacon, drops the signal without throwing.
+A browser without `sendBeacon` publishes only the window event.
 */
 
 "use client"
@@ -19,17 +19,9 @@ import { type Signal, signal } from "@api/telemetry-contract"
 
 type Boundary = Extract<Signal, { type: "render_error" }>["boundary"]
 
-function beacon(body: string): boolean {
-  try {
-    return navigator.sendBeacon?.("/api/telemetry", body) ?? false
-  } catch {
-    return false
-  }
-}
-
 function emit(detail: Signal) {
   window.dispatchEvent(new CustomEvent("market-ops:telemetry", { detail }))
-  beacon(JSON.stringify(detail))
+  navigator.sendBeacon?.("/api/telemetry", JSON.stringify(detail))
 }
 
 const reportVital: Parameters<typeof useReportWebVitals>[0] = (metric) => {
