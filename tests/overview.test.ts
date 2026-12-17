@@ -118,6 +118,12 @@ describe("topMovers", () => {
 })
 
 describe("revenueModel", () => {
+  test("monthly revenue details show exact amounts for Analyst and evidence", () => {
+    expect(revenueModel(mayPortfolio).precision).toBe("compact")
+    expect(revenueModel({ ...mayPortfolio, mode: "analyst" }).precision).toBe("details")
+    expect(revenueModel({ ...mayPortfolio, evidence: true }).precision).toBe("exact")
+  })
+
   test("Germany, March 2026: the selected column and window totals", () => {
     const revenue = revenueModel(germanyMarch)
     expect(revenue.scope).toBe("Germany")

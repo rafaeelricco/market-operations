@@ -8,6 +8,7 @@ import { Kpis } from "@desk/kpis"
 import { MarketsFrame } from "@desk/markets"
 import { viewOf, viewParsers } from "@desk/query"
 import { ViewProvider } from "@desk/use-view"
+import { catalog } from "@server/catalog"
 import { dollars, percent } from "@domain/format"
 import { kpisModel, marketsModel } from "@server/overview"
 
@@ -18,7 +19,7 @@ test("KPI trends describe their own year and the selected month in the correct u
   const query = "?market=de&period=2026-03&months=6"
   render(
     <NuqsTestingAdapter searchParams={query}>
-      <ViewProvider>
+      <ViewProvider markets={catalog.markets}>
         <Kpis model={kpisModel(viewOf(load(query)))} />
       </ViewProvider>
     </NuqsTestingAdapter>
@@ -38,7 +39,7 @@ test("each market row retains its button and names its revenue trend at the firs
   const model = marketsModel(viewOf(load(query)))
   render(
     <NuqsTestingAdapter searchParams={query}>
-      <ViewProvider>
+      <ViewProvider markets={catalog.markets}>
         <MarketsFrame model={model} dense />
       </ViewProvider>
     </NuqsTestingAdapter>

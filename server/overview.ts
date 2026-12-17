@@ -200,7 +200,7 @@ type WindowTotals = { actual: number; gap: number; growth: number }
 type RevenueModel = {
   scope: string
   months: View["months"]
-  exact: boolean
+  precision: "compact" | "details" | "exact"
   points: RevenuePoint[]
   selectedIndex: number
   totals: WindowTotals
@@ -229,7 +229,10 @@ const revenueModel = (view: View): RevenueModel => {
   return {
     scope: scopeNameOf(view, catalog),
     months: view.months,
-    exact: view.evidence,
+    precision:
+      view.evidence ? "exact"
+      : view.mode === "analyst" ? "details"
+      : "compact",
     points,
     selectedIndex: periods.indexOf(view.period),
     totals: windowTotals(points),

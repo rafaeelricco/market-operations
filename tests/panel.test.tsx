@@ -71,7 +71,7 @@ function renderPanel(options: PanelOptions = {}) {
   const onInspect = vi.fn<InspectRecord>()
   const view = render(
     <NuqsTestingAdapter>
-      <ViewProvider>
+      <ViewProvider markets={catalog.markets}>
         <Harness {...options} onClose={onClose} onInspect={onInspect} />
       </ViewProvider>
     </NuqsTestingAdapter>

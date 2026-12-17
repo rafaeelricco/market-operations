@@ -10,12 +10,13 @@ import { MapFrame } from "@desk/map/map"
 import { world } from "@desk/map/world"
 import { viewOf, viewParsers } from "@desk/query"
 import { ViewProvider } from "@desk/use-view"
+import { catalog } from "@server/catalog"
 import { mapModel } from "@server/analysis"
 
 const load = createLoader(viewParsers)
 const map = (query = "", compact = false) => (
   <NuqsTestingAdapter searchParams={query}>
-    <ViewProvider>
+    <ViewProvider markets={catalog.markets}>
       <MapFrame model={mapModel(viewOf(load(query)))} compact={compact} />
     </ViewProvider>
   </NuqsTestingAdapter>
@@ -134,4 +135,14 @@ test("a regional growth map labels only its peers and replaces a pointer preview
   expect(screen.getByText("−31.0%")).toBeVisible()
   expect(germany).toHaveAttribute("aria-pressed", "true")
   expect(screen.queryByText("+7.7%")).toBeNull()
+})
+
+test.each([
+  ["?market=es&period=2024-08", "Spain", "105.02%", "forecast attainment"],
+  ["?market=in&product=veltrix", "India", ">105%", "forecast attainment"],
+  ["?market=au&product=veltrix&period=2026-03&metric=growth", "Australia", ">+1%", "year-over-year growth"],
+])("the selected %s map label and accessible name stay in the same color band", (query, market, value, metric) => {
+  render(map(query))
+  expect(within(plot()).getByRole("button", { pressed: true })).toHaveAccessibleName(`${market}, ${value} ${metric}`)
+  expect(screen.getByText(value)).toBeVisible()
 })

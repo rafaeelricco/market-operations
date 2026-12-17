@@ -3,9 +3,11 @@ import { createLoader } from "nuqs/server"
 import { expect, test } from "vitest"
 import { PERIODS } from "@domain/ids"
 import { mayPortfolio } from "@/tests/views"
-import { MONTHS, changeView, windowPeriods, type View } from "@domain/view"
+import { catalog } from "@server/catalog"
+import { MONTHS, changeView as applyChanges, windowPeriods, type View } from "@domain/view"
 import { isNavigation, isShallowUpdate, linkToView, queryOf, viewOf, viewParsers } from "@desk/query"
 
+const changeView = (view: View, changes: Partial<View>): View => applyChanges(view, changes, catalog.markets)
 const load = createLoader(viewParsers)
 const serialize = createSerializer(viewParsers)
 const viewAt = (search: string): View => viewOf(load(search))
@@ -123,4 +125,53 @@ test("only table and Attention preferences can skip fetching the board", () => {
   expect(isShallowUpdate({ search: "G", show: "All", sort: null, attention: "at_risk" })).toBe(true)
   expect(isShallowUpdate({ attention: "off_track", period: "2025-04" })).toBe(false)
   expect(isShallowUpdate({ compare2: "fr" })).toBe(false)
+})
+
+test.each([
+  ["?market=br&compare=mx&compare2=cn", "mx", "br", "cn"],
+  ["?region=apac&compare2=in", "in", "cn", "jp"],
+  ["?market=jp&compare=cn&compare2=in", "in", "cn", "jp"],
+  ["?compare2=in", "cn", "de", "in"],
+  ["?market=jp&compare2=cn", "cn", null, "cn"],
+  ["?region=latam&compare2=br", "br", null, "br"],
+  ["?region=latam&compare=br&compare2=cn", "br", "mx", "cn"],
+  ["?region=latam&compare=mx", "mx", "mx", null],
+] as const)("a drill from %s into %s swaps a selected peer with the primary only for a distinct trio", (query, id, compare, compare2) => {
+  const next = changeView(viewAt(query), { place: { type: "market", id } })
+  expect(viewAt(serialize(queryOf(next)))).toMatchObject({ place: { type: "market", id }, compare, compare2 })
+})
+
+test("explicit choices, resets and evidence navigation take precedence over a comparison swap", () => {
+  const trio = viewAt("?region=apac&compare=cn&compare2=in")
+  const place = { type: "market", id: "in" } as const
+  expect(changeView(trio, { place, compare2: "au" })).toMatchObject({ compare: "cn", compare2: "au" })
+  expect(changeView(trio, { place, compare: null, compare2: null })).toMatchObject({ compare: null, compare2: null })
+  expect(changeView(trio, { place, evidence: true })).toMatchObject({ compare: "cn", compare2: "in" })
+  expect(changeView({ ...trio, evidence: true }, { place, evidence: false })).toMatchObject({ compare: "cn", compare2: "in" })
+})
+
+test.each([
+  ["latam", "br", "mx", "cn", "mx"],
+  ["apac", "jp", "cn", "in", "in"],
+] as const)("returning to %s after selecting a peer keeps the trio for the next drill", (region, primary, compare, compare2, peer) => {
+  const initial = viewAt(`?mode=analyst&region=${region}&compare2=${compare2}`)
+  const market = changeView(initial, { place: { type: "market", id: peer } })
+  const back = changeView(market, { place: initial.place })
+  const reloaded = viewAt(serialize(queryOf(back)))
+  expect(reloaded).toMatchObject({ place: initial.place, compare, compare2 })
+  const drill = changeView(reloaded, { place: { type: "market", id: primary } })
+  expect(drill).toMatchObject({ compare, compare2 })
+})
+
+test("returning to a region keeps the market’s implicit peer when the regional default is already third", () => {
+  const market = viewAt("?mode=analyst&market=br&compare2=mx")
+  const region = changeView(market, { place: { type: "region", id: "latam" } })
+  expect(viewAt(serialize(queryOf(region)))).toMatchObject({ place: { type: "region", id: "latam" }, compare: "cn", compare2: "mx" })
+})
+
+test("an unrelated region or the portfolio keeps its own defaults", () => {
+  const current = viewAt("?market=mx&compare2=jp")
+  for (const place of [{ type: "region", id: "apac" }, { type: "portfolio" }] as const) {
+    expect(changeView(current, { place })).toMatchObject({ place, compare: null, compare2: "jp" })
+  }
 })

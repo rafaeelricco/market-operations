@@ -27,7 +27,6 @@ export {
   frameIdOf,
   mapModel,
   ranksOf,
-  radarPair,
   radarModel,
   heatmapModel,
   recordModel,
@@ -42,9 +41,9 @@ import { catalog, marketsOf, productsOf, regionsOf } from "@server/catalog"
 import { dollars } from "@domain/format"
 import { hasSnapshot, marketStatusOf, type MarketStatus } from "@domain/market-status"
 import { heatStep, mapBin, type HeatStep, type MapBin } from "@domain/scales"
-import { MARKET_IDS, previousPeriod, type MarketId, type Period, type ProductId, type RegionId, type Status } from "@domain/ids"
+import { previousPeriod, type MarketId, type Period, type ProductId, type RegionId, type Status } from "@domain/ids"
 import { membersOf, metricsOf, productChanges } from "@server/metrics"
-import { PORTFOLIO, windowPeriods, type Metric, type Place, type Scope, type View } from "@domain/view"
+import { PORTFOLIO, radarPair, windowPeriods, type Metric, type Place, type Scope, type View } from "@domain/view"
 
 type FrameId = "world" | RegionId
 
@@ -147,17 +146,6 @@ const ranksOf = (values: readonly number[]): number[] => {
 
 const reachOf = (rank: number, count: number): number => 0.25 + (0.75 * (count - rank)) / Math.max(1, count - 1)
 
-const DEFAULT_PRIMARY: MarketId = "de"
-const DEFAULT_COMPARISON: MarketId = "cn"
-
-const radarPair = (place: Place, compare: MarketId | null): { primary: MarketId; comparison: MarketId } => {
-  const [first, second] = place.type === "region" ? membersOf(place) : []
-  const primary = selectedMarket(place) ?? first ?? DEFAULT_PRIMARY
-  const comparison = [compare, second ?? DEFAULT_COMPARISON, ...MARKET_IDS].find((id) => id !== null && id !== primary)
-  if (!comparison) throw new Error("Radar requires two distinct markets")
-  return { primary, comparison }
-}
-
 const radarMarket = (markets: readonly RadarMarket[], id: MarketId): RadarMarket => {
   const market = markets.find((market) => market.id === id)
   if (!market) throw new Error(`Missing radar scores for ${id}`)
@@ -203,7 +191,7 @@ const radarModel = (view: View): RadarModel => {
     })
     return { id, name, scores }
   })
-  const { primary, comparison } = radarPair(view.place, view.compare)
+  const { primary, comparison } = radarPair(view.place, view.compare, catalog.markets)
   const third = view.compare2
   return {
     period: view.period,
