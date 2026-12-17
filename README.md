@@ -2,7 +2,7 @@
 
 Market Operations helps you track sales across markets and products. Compare results with the forecast, ask Copilot what changed and check the sales records it cites.
 
-[Open the live dashboard](https://market-operations.vercel.app/) · [Download the two-minute walkthrough](docs/walkthrough.mp4?raw=1) · [Run locally](#getting-started)
+[Open the live dashboard](https://market-operations.vercel.app/) · [Watch the walkthrough on YouTube](https://youtu.be/h0cgKLjiP2o) · [Run locally](#getting-started)
 
 [![May portfolio showing $22.85M revenue, 100.4% attainment, three top movers and six markets needing attention](docs/screenshots/executive-overview.png)](https://market-operations.vercel.app/)
 
