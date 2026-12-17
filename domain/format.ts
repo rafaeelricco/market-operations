@@ -1,11 +1,13 @@
 /*
 Display conventions for reporting months, dollar amounts, counts and changes.
-Months use UTC. Rounding keeps small misses and gains distinguishable from meeting plan exactly.
+Months use UTC. Rounding preserves the side of a target and the color band on a map or heatmap.
 */
 
-export { type Money, type Tone, formatPeriod, formatPeriodLong, formatPeriodTick, dollars, compact, percent, exactPercent, points, count, toneOf }
+export { type Money, type Tone, formatPeriod, formatPeriodLong, formatPeriodTick, dollars, compact, percent, mapPercent, exactPercent, points, count, toneOf }
 
 import type { Period } from "@domain/ids"
+import { heatStep, mapBin } from "@domain/scales"
+import type { Metric } from "@domain/view"
 
 type Money = (value: number, signed?: boolean) => string
 
@@ -70,23 +72,32 @@ const exactPercent = (n: number, signed = false): string => {
   return sign(n, signed) + (Number.isInteger(value) ? oneDecimal.format(value) : String(value)) + "%"
 }
 
-const nearPlan = (n: number, target: 0 | 100): string => {
+const nearBoundary = (n: number, target: number, signed: boolean): string => {
   const detail = twoDecimals.format(Math.abs(n))
-  if (detail === twoDecimals.format(target)) return (n < target ? "<" : ">") + target
-  return sign(n, target === 0) + detail
+  if (detail !== twoDecimals.format(Math.abs(target))) return sign(n, signed) + detail
+  return (n < target ? "<" : ">") + sign(target, signed) + Math.abs(target)
 }
 
 const percent = (n: number, signed = false): string => {
   const body = oneDecimal.format(Math.abs(n))
-  if (signed && n !== 0 && body === "0.0") return nearPlan(n, 0) + "%"
-  if (!signed && n > 0 && n !== 100 && body === "100.0") return nearPlan(n, 100) + "%"
+  if (signed && n !== 0 && body === "0.0") return nearBoundary(n, 0, true) + "%"
+  if (!signed && n > 0 && n !== 100 && body === "100.0") return nearBoundary(n, 100, false) + "%"
   return (body === "0.0" ? "" : sign(n, signed)) + body + "%"
 }
 
+const roundedTenth = (n: number): number => (Math.sign(n) * Math.round(Math.abs(n) * 10)) / 10
+
+const mapPercent = (n: number, metric: Metric): string => {
+  const rounded = roundedTenth(n)
+  const signed = metric === "growth"
+  if (mapBin(rounded, metric) !== mapBin(n, metric)) return nearBoundary(n, rounded, signed) + "%"
+  return percent(n, signed)
+}
+
 const points = (n: number): string => {
-  const body = oneDecimal.format(Math.abs(n))
-  if (n !== 0 && body === "0.0") return nearPlan(n, 0) + " pt"
-  return sign(n, true) + body + " pt"
+  const rounded = roundedTenth(n)
+  if ((n !== 0 && rounded === 0) || heatStep(rounded) !== heatStep(n)) return nearBoundary(n, rounded, true) + " pt"
+  return sign(n, true) + oneDecimal.format(Math.abs(n)) + " pt"
 }
 
 const count = (n: number): string => whole.format(n)

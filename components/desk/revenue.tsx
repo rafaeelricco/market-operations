@@ -2,6 +2,7 @@
 Monthly revenue against forecast and the prior year for the visible window.
 
 The header totals the whole window. The chart and table share the same points and select a month in the URL.
+Analyst shows exact monthly details while the chart labels stay compact.
 Keyboard navigation moves focus within the current window while the server refreshes the selection.
 */
 
@@ -31,7 +32,8 @@ const FALLBACK_WIDTH = 760
 function RevenueFrame({ model }: { model: RevenueModel }) {
   const { update } = useView()
   const [asTable, setAsTable] = useState(false)
-  const money: Money = model.exact ? dollars : compact
+  const money: Money = model.precision === "exact" ? dollars : compact
+  const details: Money = model.precision === "compact" ? compact : dollars
   const last = model.points.at(-1)
   return (
     <Frame
@@ -68,8 +70,8 @@ function RevenueFrame({ model }: { model: RevenueModel }) {
         {!asTable && <Legend />}
       </div>
       {asTable ?
-        <RevenueTable model={model} money={money} />
-      : <RevenueChart model={model} money={money} />}
+        <RevenueTable model={model} money={details} />
+      : <RevenueChart model={model} money={money} details={details} />}
     </Frame>
   )
 }
@@ -126,7 +128,7 @@ const gapTexts: Record<Tone, string> = {
   neutral: "fill-muted",
 }
 
-function RevenueChart({ model, money }: { model: RevenueModel; money: Money }) {
+function RevenueChart({ model, money, details }: { model: RevenueModel; money: Money; details: Money }) {
   const { update } = useView()
   const [box, width] = useWidth(FALLBACK_WIDTH)
   const [hover, setHover] = useState<number | null>(null)
@@ -204,7 +206,7 @@ function RevenueChart({ model, money }: { model: RevenueModel; money: Money }) {
                 role="button"
                 tabIndex={c.selected ? 0 : -1}
                 aria-pressed={c.selected}
-                aria-label={columnLabel(point, money)}
+                aria-label={columnLabel(point, details)}
                 className="cursor-pointer fill-transparent outline-none"
                 onPointerEnter={(event) => hoverWithMouse(event, i)}
                 onFocus={(event) => setFocused(event.currentTarget.matches(":focus-visible") ? i : null)}
@@ -243,7 +245,7 @@ function RevenueChart({ model, money }: { model: RevenueModel; money: Money }) {
           <i className="absolute -bottom-1 -ml-1 size-2 rotate-45 rounded-br-xs bg-lime" style={{ left: layout.chip.x }} />
         </span>
       )}
-      {hovered && hover !== null && <Tip point={hovered} at={layout.columns[hover]?.tip} money={money} />}
+      {hovered && hover !== null && <Tip point={hovered} at={layout.columns[hover]?.tip} money={details} />}
       {model.months > 6 && <MonthStepper model={model} select={select} />}
     </div>
   )

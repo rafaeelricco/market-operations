@@ -39,3 +39,16 @@ test.each([
 test("unit counts use thousands separators", () => {
   expect(count(103_868)).toBe("103,868")
 })
+
+test.each([
+  [-5, "−5.0 pt"],
+  [-4.99, "−4.99 pt"],
+  [-1.99696, ">−2 pt"],
+  [-0.48, "−0.48 pt"],
+  [0.5, "+0.5 pt"],
+  [0.50001, ">+0.5 pt"],
+  [2.014, "+2.01 pt"],
+  [5.03, "+5.03 pt"],
+] as const)("gap %s retains its heatmap band", (value, label) => {
+  expect(points(value)).toBe(label)
+})

@@ -192,6 +192,7 @@ function HeatmapRow({
       </th>
       {row.cells.map((cell, col) => {
         const at = { row: index, col }
+        const label = points(cell.gap)
         return (
           <td key={cell.period} className="p-0">
             <button
@@ -199,7 +200,7 @@ function HeatmapRow({
               data-cell={`${index}-${col}`}
               tabIndex={tabbablePeriod === cell.period ? 0 : -1}
               aria-pressed={picked && cell.period === model.period}
-              aria-label={`${row.name}, ${formatPeriodLong(cell.period)}, ${points(cell.gap)} versus forecast`}
+              aria-label={`${row.name}, ${formatPeriodLong(cell.period)}, ${label} versus forecast`}
               onFocus={() => onFocusCell({ market: row.id, period: cell.period })}
               onKeyDown={(event) => onMove(event, at)}
               onClick={() => onSelect(row.id, cell.period)}
@@ -209,7 +210,7 @@ function HeatmapRow({
                 "aria-pressed:relative aria-pressed:z-10 aria-pressed:ring-2 aria-pressed:ring-ink aria-pressed:ring-offset-2 aria-pressed:ring-offset-surface"
               )}
             >
-              {points(cell.gap)}
+              {label}
             </button>
           </td>
         )

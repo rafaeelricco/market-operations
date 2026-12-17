@@ -22,7 +22,7 @@ import { ScrollArea } from "@ui/scroll-area"
 import { Toggle, rovingIndex } from "@ui/toggle"
 import { MAP_BINS, MAP_KEY, type MapBin } from "@domain/scales"
 import type { MapMarket, MapModel } from "@server/analysis"
-import { percent } from "@domain/format"
+import { mapPercent } from "@domain/format"
 import type { MarketId } from "@domain/ids"
 import { METRICS, type Metric } from "@domain/view"
 import { cn } from "@ui/utils"
@@ -45,7 +45,7 @@ const BIN_COLOR: Record<MapBin, string> = {
   4: "text-positive",
 }
 
-const valueText = (m: MapMarket, metric: Metric): string => percent(m.value, metric === "growth")
+const valueText = (m: MapMarket, metric: Metric): string => mapPercent(m.value, metric)
 
 function MapFrame({ model, compact = false }: { model: MapModel; compact?: boolean }) {
   const { view, update } = useView()

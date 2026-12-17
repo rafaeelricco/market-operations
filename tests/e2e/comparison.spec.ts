@@ -140,3 +140,16 @@ test("heatmap keyboard focus tracks the market and month across scope and window
   await expect(stop).toHaveCount(1)
   await expect(stop).toHaveAccessibleName(/^Brazil, August 2024/)
 })
+
+test("a heatmap drill from a regional link without an explicit peer keeps the trio and selects a month", async ({ page }) => {
+  await page.goto("/?mode=analyst&region=latam&compare2=cn")
+  const frame = page.getByRole("region", { name: "Market comparison" })
+  const cell = page.getByRole("button", { name: /^Brazil, March 2026,/ })
+  await cell.press("Enter")
+  await expect(cell).toHaveAttribute("aria-pressed", "true")
+  await expect(frame.getByRole("img")).toHaveAccessibleName(/Brazil ranks.*Mexico ranks.*China ranks/)
+  await expect(frame).toContainText("Mar 2026")
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({ market: "br", period: "2026-03", compare: "mx", compare2: "cn" })
+  await frame.getByRole("button", { name: "Show ranks as a table" }).click()
+  await expect(frame.getByRole("columnheader")).toHaveText(["Measure", "Brazil", "Mexico", "China"])
+})

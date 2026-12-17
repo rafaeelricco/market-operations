@@ -16,6 +16,7 @@ export { type UpdateView, ViewProvider, useView }
 import { createSerializer, useQueryStates } from "nuqs"
 import { createLoader } from "nuqs/server"
 import { createContext, use, useEffect, useRef, useState, useTransition, type ReactNode } from "react"
+import type { Catalog } from "@domain/catalog"
 import { changeView, type View } from "@domain/view"
 import { isNavigation, isShallowUpdate, queryOf, viewOf, viewParsers } from "@desk/query"
 
@@ -71,7 +72,7 @@ function saveEntry(entries: Map<string, View>, origin: View) {
   entries.set(key, origin)
 }
 
-function ViewProvider({ children }: { children: ReactNode }) {
+function ViewProvider({ children, markets }: { children: ReactNode; markets: Catalog["markets"] }) {
   const [pending, startTransition] = useTransition()
   const [query, setQuery] = useQueryStates(viewParsers)
   const view = viewOf(query)
@@ -111,7 +112,7 @@ function ViewProvider({ children }: { children: ReactNode }) {
     const written = setQuery(
       (latest) => {
         const current = viewOf(latest)
-        const next = changeView(current, changes)
+        const next = changeView(current, changes, markets)
         if (shallow) preserveFilters(next, filterWrites.current)
         if (next.evidence !== current.evidence) {
           setEvidenceOrigin(next.evidence ? current : null)

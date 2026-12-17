@@ -26,7 +26,7 @@ async function Home({ searchParams }: PageProps<"/">) {
   const view = viewOf(loadView(query))
   const { place, period, product } = view
   return (
-    <ViewProvider>
+    <ViewProvider markets={catalog.markets}>
       <Desk catalog={catalog} snapshots={snapshotsAt(LATEST_PERIOD)} failSaves={query.fail === "1"} recordScope={view.evidence ? { place, period, product } : null}>
         <Board view={view} />
       </Desk>

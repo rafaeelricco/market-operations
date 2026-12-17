@@ -1,5 +1,6 @@
 /*
 Reporting selections, market filters and month windows. Selecting a visible month keeps its window in place.
+A drill and the return to its region keep all three compared markets, including an implicit peer.
 */
 
 export {
@@ -18,6 +19,7 @@ export {
   ATTENTION_FILTERS,
   MARKET_KEYS,
   PORTFOLIO,
+  radarPair,
   monthWindow,
   windowPeriods,
   changeView,
@@ -25,7 +27,8 @@ export {
   sameScope,
 }
 
-import { PERIODS, type MarketId, type Period, type ProductId, type RegionId } from "@domain/ids"
+import type { Catalog } from "@domain/catalog"
+import { MARKET_IDS, PERIODS, type MarketId, type Period, type ProductId, type RegionId } from "@domain/ids"
 
 type Place = { type: "portfolio" } | { type: "market"; id: MarketId } | { type: "region"; id: RegionId }
 
@@ -75,7 +78,35 @@ const windowPeriods = (view: View): Period[] => {
   return PERIODS.slice(start, start + view.months)
 }
 
-const changeView = (view: View, changes: Partial<View>): View => {
+const DEFAULT_PRIMARY: MarketId = "de"
+const DEFAULT_COMPARISON: MarketId = "cn"
+
+const radarPair = (place: Place, compare: MarketId | null, markets: Catalog["markets"]): { primary: MarketId; comparison: MarketId } => {
+  const [first, second] = place.type === "region" ? MARKET_IDS.filter((id) => markets[id].regionId === place.id) : []
+  const primary = place.type === "market" ? place.id : (first ?? DEFAULT_PRIMARY)
+  const comparison = [compare, second ?? DEFAULT_COMPARISON, ...MARKET_IDS].find((id) => id !== null && id !== primary)
+  if (!comparison) throw new Error("Radar requires two distinct markets")
+  return { primary, comparison }
+}
+
+const drillPrimary = (from: Place, to: Place, markets: Catalog["markets"]): MarketId | null => {
+  if (to.type === "market") return to.id
+  if (to.type !== "region" || from.type !== "market" || markets[from.id].regionId !== to.id) return null
+  return radarPair(to, null, markets).primary
+}
+
+const comparisonsAfterDrill = (view: View, changes: Partial<View>, markets: Catalog["markets"]): Pick<View, "compare" | "compare2"> | null => {
+  if (!view.compare2 || view.evidence || changes.evidence || !changes.place) return null
+  if (changes.compare !== undefined || changes.compare2 !== undefined || samePlace(view.place, changes.place)) return null
+  const { primary, comparison } = radarPair(view.place, view.compare, markets)
+  if (view.compare2 === primary || view.compare2 === comparison) return null
+  const target = drillPrimary(view.place, changes.place, markets)
+  if (target === comparison) return { compare: primary, compare2: view.compare2 }
+  if (target === view.compare2) return { compare: comparison, compare2: primary }
+  return target ? { compare: comparison, compare2: view.compare2 } : null
+}
+
+const changeView = (view: View, changes: Partial<View>, markets: Catalog["markets"]): View => {
   const next = { ...view, ...changes }
   const current = monthWindow(view.period, view.months, view.from)
   const preferred =
@@ -84,6 +115,7 @@ const changeView = (view: View, changes: Partial<View>): View => {
     : null
   return {
     ...next,
+    ...comparisonsAfterDrill(view, changes, markets),
     from: monthWindow(next.period, next.months, preferred).from,
   }
 }

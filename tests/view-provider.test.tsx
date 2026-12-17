@@ -3,15 +3,16 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { NuqsTestingAdapter, type UrlUpdateEvent } from "nuqs/adapters/testing"
 import { afterEach, expect, test } from "vitest"
 import { ViewProvider, useView } from "@desk/use-view"
+import { catalog } from "@server/catalog"
 
 afterEach(cleanup)
 
-function setup() {
+function setup(searchParams = "?region=eu&period=2025-06&from=2025-06") {
   const changes: UrlUpdateEvent[] = []
   const { result } = renderHook(useView, {
     wrapper: ({ children }) => (
-      <NuqsTestingAdapter hasMemory searchParams="?region=eu&period=2025-06&from=2025-06" onUrlUpdate={(change) => changes.push(change)}>
-        <ViewProvider>{children}</ViewProvider>
+      <NuqsTestingAdapter hasMemory searchParams={searchParams} onUrlUpdate={(change) => changes.push(change)}>
+        <ViewProvider markets={catalog.markets}>{children}</ViewProvider>
       </NuqsTestingAdapter>
     ),
   })
@@ -69,4 +70,29 @@ test("a citation remembers the table edit even before its URL has been written",
     history: "push",
     shallow: false,
   })
+})
+
+test.each([
+  ["?mode=analyst&region=latam&compare2=cn", "mx"],
+  ["?mode=analyst&region=latam&compare2=gb", "mx"],
+  ["?mode=analyst&region=latam&compare=jp&compare2=cn", "jp"],
+  ["?mode=analyst&region=latam", null],
+] as const)("drilling into Brazil preserves the comparison for %s", async (query, peer) => {
+  const { result, changes } = setup(query)
+  act(() => result.current.update({ place: { type: "market", id: "br" } }))
+  await waitFor(() => expect(changes).toHaveLength(1))
+  expect(changes[0]?.options).toMatchObject({ history: "push", shallow: false })
+  expect(changes[0]?.searchParams.get("compare")).toBe(peer)
+  expect(changes[0]?.searchParams.get("compare2")).toBe(new URLSearchParams(query).get("compare2"))
+})
+
+test.each([null, "jp"] as const)("a pending third selection and drill keep the latest peer (%s)", async (peer) => {
+  const { result, changes } = setup("?mode=analyst&region=latam")
+  act(() => {
+    result.current.update({ compare2: "cn" })
+    if (peer) result.current.update({ compare: peer })
+    result.current.update({ place: { type: "market", id: "br" }, period: "2026-03" })
+  })
+  await waitFor(() => expect(changes).toHaveLength(1))
+  expect(result.current.view).toMatchObject({ compare: peer ?? "mx", compare2: "cn", period: "2026-03" })
 })

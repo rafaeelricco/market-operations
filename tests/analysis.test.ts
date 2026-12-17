@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest"
-import { bridgeModel, heatmapModel, mapModel, radarModel, radarPair, ranksOf, recordModel } from "@server/analysis"
+import { bridgeModel, heatmapModel, mapModel, radarModel, ranksOf, recordModel } from "@server/analysis"
 import { MARKET_IDS, PERIODS } from "@domain/ids"
-import type { View } from "@domain/view"
+import { catalog } from "@server/catalog"
+import { radarPair, type View } from "@domain/view"
 import { germanyMarch, mayPortfolio } from "@/tests/views"
 
 const portfolio: View = { ...mayPortfolio, mode: "analyst" }
@@ -148,11 +149,11 @@ describe("radarModel", () => {
 
   test("regional defaults follow catalog order and allow cross-region comparisons", () => {
     const place = { type: "region", id: "latam" } as const
-    expect(radarPair(place, null)).toEqual({
+    expect(radarPair(place, null, catalog.markets)).toEqual({
       primary: "br",
       comparison: "mx",
     })
-    expect(radarPair(place, "br").comparison).toBe("mx")
+    expect(radarPair(place, "br", catalog.markets).comparison).toBe("mx")
     const model = radarModel({
       ...portfolio,
       place,
