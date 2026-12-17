@@ -2,7 +2,7 @@
 A comparison of two or three markets ranked against all markets on five measures.
 
 The outer edge represents first place. Only the first selector changes the board's market.
-The selectors, chart and table share the same series order.
+The selectors and focus targets share the same markers over the server-rendered plot.
 Each selector updates its own URL key. Changing the first market also preserves an implicit comparison.
 The plot's arrow keys inspect values without changing the report.
 */
@@ -12,7 +12,8 @@ The plot's arrow keys inspect values without changing the report.
 export { RadarFrame }
 
 import { ScrollArea } from "@ui/scroll-area"
-import { useState, type KeyboardEvent } from "react"
+import { useState, type KeyboardEvent, type ReactElement } from "react"
+import { CENTER, RADIUS, pointAt, seriesOf, type Series, type SeriesKey } from "@desk/radar-layout"
 import { Frame } from "@desk/frame"
 import { useView } from "@desk/use-view"
 import { DataTable, Radar as RadarIcon } from "@ui/icons"
@@ -41,58 +42,22 @@ const AXIS_VALUE: Record<RadarAxis, (n: number) => string> = {
 }
 
 const SERIES = {
-  primary: {
-    label: "First market",
-    dash: undefined,
-    line: "fill-ink/7 stroke-ink",
-    text: "fill-ink",
-  },
-  comparison: {
-    label: "Compare with",
-    dash: "5 3",
-    line: "fill-none stroke-muted",
-    text: "fill-muted",
-  },
-  third: {
-    label: "Third market",
-    dash: "1 3",
-    line: "fill-none stroke-graphite",
-    text: "fill-graphite",
-  },
-}
-type SeriesKey = keyof typeof SERIES
-type Series = { key: SeriesKey; market: RadarMarket }
-type Point = { x: number; y: number }
-type PlotSeries = Series & { points: (Point & { axis: RadarAxis; label: string })[] }
-
-const seriesOf = ({ primary, comparison, third }: RadarModel): Series[] => {
-  const series: Series[] = [
-    { key: "primary", market: primary },
-    { key: "comparison", market: comparison },
-  ]
-  if (third) series.push({ key: "third", market: third })
-  return series
+  primary: { label: "First market", text: "fill-ink", marker: <circle r={3.5} strokeWidth={1.5} className="fill-lime stroke-ink" /> },
+  comparison: { label: "Compare with", text: "fill-muted", marker: <rect x={-3} y={-3} width={6} height={6} strokeWidth={1.5} className="fill-surface stroke-muted" /> },
+  third: { label: "Third market", text: "fill-graphite", marker: <path d="M0,-4.5 L4,3 L-4,3 Z" className="fill-graphite" /> },
 }
 
-const RADIUS = 88
-const CENTER = { x: 150, y: 136 }
 const LABEL_GAP = 14
-const RINGS = [0.25, 0.5, 0.75, 1] as const
 
-const hundredth = (n: number): number => Math.round(n * 100) / 100
-const pointAt = (index: number, axes: number, r: number): Point => {
-  const angle = (index * 2 * Math.PI) / axes
-  return { x: hundredth(CENTER.x + Math.sin(angle) * r), y: hundredth(CENTER.y - Math.cos(angle) * r) }
-}
-const polygon = (points: Point[]): string => points.map(({ x, y }) => `${x},${y}`).join(" ")
 const anchorOf = (x: number): "start" | "end" | "middle" =>
   x > CENTER.x + 8 ? "start"
   : x < CENTER.x - 8 ? "end"
   : "middle"
 
-function RadarFrame({ model }: { model: RadarModel }) {
+function RadarFrame({ model, chart }: { model: RadarModel; chart: ReactElement | null }) {
   const { view, update } = useView()
-  const [table, setTable] = useState(false)
+  const [showTable, setTable] = useState(false)
+  const table = showTable || !chart
   const { primary, comparison, third } = model
   const series = seriesOf(model)
   const first = view.place.type === "market" ? view.place.id : primary.id
@@ -126,7 +91,7 @@ function RadarFrame({ model }: { model: RadarModel }) {
               {third ? "Remove comparison" : "Add comparison"}
             </button>
           )}
-          <IconSwap label="Show ranks as a table" returnLabel="Show radar chart" pressed={table} onPressedChange={setTable} off={<DataTable size={16} />} on={<RadarIcon size={16} />} />
+          {chart && <IconSwap label="Show ranks as a table" returnLabel="Show radar chart" pressed={table} onPressedChange={setTable} off={<DataTable size={16} />} on={<RadarIcon size={16} />} />}
         </>
       }
     >
@@ -150,7 +115,7 @@ function RadarFrame({ model }: { model: RadarModel }) {
       </div>
       {table ?
         <RankTable model={model} series={series} />
-      : <RadarPlot axes={model.axes} series={series} />}
+      : <RadarPlot axes={model.axes} series={series} chart={chart} />}
       <p className={cn("mt-2 text-xs text-muted peer-focus-within/radar:hidden", table && "px-3 pb-2")}>
         Rank among {model.markets.length} markets
         {!table && " · #1 at the edge"} · {formatPeriod(model.period)}
@@ -163,7 +128,7 @@ function MarketSelect({ seriesKey, value, markets, onSelect }: { seriesKey: Seri
   return (
     <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 [&>div]:w-full">
       <svg aria-hidden="true" viewBox="-6 -6 12 12" className="size-3">
-        <Marker seriesKey={seriesKey} />
+        {SERIES[seriesKey].marker}
       </svg>
       <NativeSelect
         aria-label={SERIES[seriesKey].label}
@@ -183,20 +148,7 @@ function MarketSelect({ seriesKey, value, markets, onSelect }: { seriesKey: Seri
   )
 }
 
-function Marker({ seriesKey }: { seriesKey: SeriesKey }) {
-  switch (seriesKey) {
-    case "primary":
-      return <circle r={3.5} strokeWidth={1.5} className="fill-lime stroke-ink" />
-    case "comparison":
-      return <rect x={-3} y={-3} width={6} height={6} strokeWidth={1.5} className="fill-surface stroke-muted" />
-    case "third":
-      return <path d="M0,-4.5 L4,3 L-4,3 Z" className="fill-graphite" />
-    default:
-      return seriesKey satisfies never
-  }
-}
-
-function RadarPlot({ axes, series }: { axes: RadarAxis[]; series: Series[] }) {
+function RadarPlot({ axes, series, chart }: { axes: RadarAxis[]; series: Series[]; chart: ReactElement }) {
   const [cursor, setCursor] = useState({ row: 0, column: 0 })
   const rows = series.map(({ key, market }) => ({
     key,
@@ -207,6 +159,7 @@ function RadarPlot({ axes, series }: { axes: RadarAxis[]; series: Series[] }) {
       return { axis, label, ...pointAt(column, axes.length, reach * RADIUS) }
     }),
   }))
+  const summary = series.map(({ market }) => `${market.name} ranks ${axes.map((axis) => `${AXIS_LABEL[axis]} ${market.scores[axis].rank}`).join(", ")}`).join(". ")
   const active = rows[cursor.row]?.points[cursor.column] ?? rows[0]?.points[0]
 
   function moveFocus(event: KeyboardEvent<SVGCircleElement>, row: number, column: number) {
@@ -226,7 +179,17 @@ function RadarPlot({ axes, series }: { axes: RadarAxis[]; series: Series[] }) {
         role="group"
         className="peer/radar mx-auto mt-2 block max-h-73 w-full overflow-visible @max-[300px]:-mx-2 @max-[300px]:w-[calc(100%+1rem)]"
       >
-        <RadarImage axes={axes} series={rows} />
+        <g role="img" aria-label={summary}>
+          {chart}
+          <RadarLabels axes={axes} series={series} />
+          {rows.map(({ key, points }) =>
+            points.map(({ axis, x, y }) => (
+              <g key={`${key}-${axis}`} transform={`translate(${x} ${y})`}>
+                {SERIES[key].marker}
+              </g>
+            ))
+          )}
+        </g>
         <g role="grid" aria-readonly="true" aria-label="Market rankings. Left and right change the measure. Up and down change the market.">
           {rows.map(({ key, market, points }, row) => (
             <g role="row" key={key} aria-label={market.name}>
@@ -257,57 +220,29 @@ function RadarPlot({ axes, series }: { axes: RadarAxis[]; series: Series[] }) {
   )
 }
 
-function RadarImage({ axes, series }: { axes: RadarAxis[]; series: PlotSeries[] }) {
-  const summary = series.map(({ market }) => `${market.name} ranks ${axes.map((axis) => `${AXIS_LABEL[axis]} ${market.scores[axis].rank}`).join(", ")}`).join(". ")
-  return (
-    <g role="img" aria-label={summary}>
-      {RINGS.map((r) => (
-        <polygon key={r} points={polygon(axes.map((_, i) => pointAt(i, axes.length, r * RADIUS)))} className={cn("fill-none", r === 1 ? "stroke-line-strong" : "stroke-line")} />
-      ))}
-      {axes.map((axis, i) => {
-        const { x, y } = pointAt(i, axes.length, RADIUS)
-        const { x: tx, y: ty } = pointAt(i, axes.length, RADIUS + LABEL_GAP)
-        const lines = AXIS_LABEL[axis].split(" ")
-        return (
-          <g key={axis}>
-            <line x1={CENTER.x} y1={CENTER.y} x2={x} y2={y} className="stroke-line" />
-            <text x={tx} y={ty - 6 - (lines.length - 1) * 12} textAnchor={anchorOf(tx)} className="fill-ink-2 text-[11.5px] font-medium @max-[300px]:text-[13px]">
-              {lines.map((word, index) => (
-                <tspan key={word} x={tx} dy={index === 0 ? 0 : 12}>
-                  {word}
-                </tspan>
-              ))}
-            </text>
-            <text x={tx} y={ty + 8} textAnchor={anchorOf(tx)} className="text-[11px] font-semibold @max-[300px]:text-[12.5px]">
-              {series.map(({ key, market }, index) => (
-                <tspan key={key} dx={index === 0 ? 0 : 4} className={SERIES[key].text}>
-                  #{market.scores[axis].rank}
-                </tspan>
-              ))}
-            </text>
-          </g>
-        )
-      })}
-      {series.map(({ key, points }) => (
-        <polygon
-          key={key}
-          points={polygon(points)}
-          strokeWidth={key === "primary" ? 1.75 : 1.5}
-          strokeDasharray={SERIES[key].dash}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          className={SERIES[key].line}
-        />
-      ))}
-      {series.map(({ key, points }) =>
-        points.map(({ axis, x, y }) => (
-          <g key={`${key}-${axis}`} transform={`translate(${x} ${y})`}>
-            <Marker seriesKey={key} />
-          </g>
-        ))
-      )}
-    </g>
-  )
+function RadarLabels({ axes, series }: { axes: RadarAxis[]; series: Series[] }) {
+  return axes.map((axis, i) => {
+    const { x: tx, y: ty } = pointAt(i, axes.length, RADIUS + LABEL_GAP)
+    const lines = AXIS_LABEL[axis].split(" ")
+    return (
+      <g key={axis}>
+        <text x={tx} y={ty - 6 - (lines.length - 1) * 12} textAnchor={anchorOf(tx)} className="fill-ink-2 text-[11.5px] font-medium @max-[300px]:text-[13px]">
+          {lines.map((word, index) => (
+            <tspan key={word} x={tx} dy={index === 0 ? 0 : 12}>
+              {word}
+            </tspan>
+          ))}
+        </text>
+        <text x={tx} y={ty + 8} textAnchor={anchorOf(tx)} className="text-[11px] font-semibold @max-[300px]:text-[12.5px]">
+          {series.map(({ key, market }, index) => (
+            <tspan key={key} dx={index === 0 ? 0 : 4} className={SERIES[key].text}>
+              #{market.scores[axis].rank}
+            </tspan>
+          ))}
+        </text>
+      </g>
+    )
+  })
 }
 
 function RankTable({ model, series }: { model: RadarModel; series: Series[] }) {

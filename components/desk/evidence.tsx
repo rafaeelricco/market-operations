@@ -22,12 +22,6 @@ const TONE_TEXT: Record<Tone, string> = {
   negative: "text-negative",
   neutral: "text-ink",
 }
-const TONE_BAR: Record<Tone, string> = {
-  positive: "bg-positive",
-  negative: "bg-negative",
-  neutral: "bg-line-strong",
-}
-
 function RecordFrame({ model, source = true, title }: { model: RecordModel; source?: boolean; title?: string }) {
   return (
     <Frame
@@ -92,22 +86,7 @@ function Figure({ term, tone = "neutral", children }: { term: string; tone?: Ton
   )
 }
 
-function BridgeFrame({ model }: { model: BridgeModel }) {
-  switch (model.type) {
-    case "first":
-      return (
-        <Frame title="Change by product">
-          <p className="text-muted">No previous month to compare: the data starts in {formatPeriod(model.period)}. Pick a later month.</p>
-        </Frame>
-      )
-    case "bridge":
-      return <Bridge model={model} />
-    default:
-      return model satisfies never
-  }
-}
-
-function Bridge({ model }: { model: Extract<BridgeModel, { type: "bridge" }> }) {
+function BridgeFrame({ model, bars }: { model: Extract<BridgeModel, { type: "bridge" }>; bars: Record<string, ReactNode> }) {
   const { update } = useView()
   const { start, end } = model
   return (
@@ -120,11 +99,18 @@ function Bridge({ model }: { model: Extract<BridgeModel, { type: "bridge" }> }) 
       }
     >
       <div role="group" aria-label={`Revenue bridge for ${model.scopeName} from ${formatPeriod(start.period)} to ${formatPeriod(end.period)}`} className="grid gap-0.5">
-        <TotalRow total={start} picked={false} />
+        <TotalRow total={start} bar={bars[start.period]} />
         {model.steps.map((step, i) => (
-          <StepRow key={step.id} step={step} last={i === model.steps.length - 1} pressed={model.product === step.id} onToggle={() => update({ product: model.product === step.id ? null : step.id })} />
+          <StepRow
+            key={step.id}
+            step={step}
+            bar={bars[step.id]}
+            last={i === model.steps.length - 1}
+            pressed={model.product === step.id}
+            onToggle={() => update({ product: model.product === step.id ? null : step.id })}
+          />
         ))}
-        <TotalRow total={end} picked />
+        <TotalRow total={end} bar={bars[end.period]} />
       </div>
       <p className="mt-2 text-xs text-muted">{model.caption}</p>
     </Frame>
@@ -133,21 +119,20 @@ function Bridge({ model }: { model: Extract<BridgeModel, { type: "bridge" }> }) 
 
 const ROW = "flex h-8 w-full items-center gap-3 rounded-control px-2 text-left text-xs"
 
-function TotalRow({ total, picked }: { total: BridgeTotal; picked: boolean }) {
+function TotalRow({ total, bar }: { total: BridgeTotal; bar: ReactNode }) {
   return (
     <div className={ROW}>
       <span className="w-21 flex-none truncate font-medium text-ink">{formatPeriod(total.period)}</span>
       <span className="relative h-3.5 flex-1">
-        <i className={cn("absolute inset-y-0 left-0 rounded-xs", picked ? "bg-action" : "bg-bar")} style={{ width: `${total.width}%` }}>
-          <i aria-hidden="true" className="absolute -inset-y-0.5 left-2.5 w-0.75 -skew-x-24 bg-surface" />
-        </i>
+        {bar}
+        {bar && <i aria-hidden="true" className="absolute -inset-y-0.5 left-2.5 w-0.75 -skew-x-24 bg-surface" />}
       </span>
       <span className="w-24 flex-none text-right font-medium whitespace-nowrap">{dollars(total.value)}</span>
     </div>
   )
 }
 
-function StepRow({ step, last, pressed, onToggle }: { step: BridgeStep; last: boolean; pressed: boolean; onToggle: () => void }) {
+function StepRow({ step, bar, last, pressed, onToggle }: { step: BridgeStep; bar: ReactNode; last: boolean; pressed: boolean; onToggle: () => void }) {
   return (
     <button
       type="button"
@@ -158,8 +143,8 @@ function StepRow({ step, last, pressed, onToggle }: { step: BridgeStep; last: bo
     >
       <span className="w-21 flex-none truncate text-ink-2">{step.name}</span>
       <span className="relative h-3.5 flex-1">
-        <i className={cn("absolute inset-y-0 rounded-xs", TONE_BAR[toneOf(step.delta)])} style={{ left: `${step.left}%`, width: `${step.width}%` }} />
-        {!last && <b aria-hidden="true" className="absolute top-3.5 h-5 w-0 border-l border-dashed border-line-strong" style={{ left: `${step.connector}%` }} />}
+        {bar}
+        {bar && !last && <b aria-hidden="true" className="absolute top-3.5 h-5 w-0 border-l border-dashed border-line-strong" style={{ left: `${step.connector}%` }} />}
       </span>
       <span className="w-24 flex-none text-right font-medium whitespace-nowrap text-ink">{dollars(step.delta, true)}</span>
     </button>

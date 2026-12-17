@@ -215,3 +215,13 @@
     transition: none;
   }
 }
+
+@utility revenue-bars {
+  & path {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: scaleX(var(--bar-scale));
+    vector-effect: non-scaling-stroke;
+    stroke-width: 1;
+  }
+}

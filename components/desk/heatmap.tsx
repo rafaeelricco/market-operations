@@ -12,7 +12,7 @@ export { HeatmapFrame }
 
 import { ScrollArea, revealColumn } from "@ui/scroll-area"
 import { hasModifier } from "@ui/kbd"
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { Frame } from "@desk/frame"
 import { useView } from "@desk/use-view"
 import { HEAT_STEPS, type HeatStep } from "@domain/scales"
@@ -21,14 +21,14 @@ import { formatPeriodLong, formatPeriodTick, points } from "@domain/format"
 import type { MarketId, Period } from "@domain/ids"
 import { cn } from "@ui/utils"
 
-const STEP_CLASS: Record<HeatStep, string> = {
-  0: "bg-negative text-surface",
-  1: "bg-negative/55 text-ink",
-  2: "bg-negative-bg text-negative",
-  3: "bg-recessed text-ink-2",
-  4: "bg-positive-bg text-positive",
-  5: "bg-positive/55 text-ink",
-  6: "bg-positive text-surface",
+const STEP_TEXT: Record<HeatStep, string> = {
+  0: "text-surface",
+  1: "text-ink",
+  2: "text-negative",
+  3: "text-ink-2",
+  4: "text-positive",
+  5: "text-ink",
+  6: "text-surface",
 }
 
 type Cell = { row: number; col: number }
@@ -57,8 +57,10 @@ const heatMove = (key: string, at: Cell, rows: number, cols: number): Cell | nul
   }
 }
 
-function HeatmapFrame({ model }: { model: HeatmapModel }) {
+function HeatmapFrame({ model, strips, colors }: { model: HeatmapModel; strips: Partial<Record<MarketId, ReactNode>>; colors: Record<HeatStep, string> }) {
   const { update } = useView()
+  const id = useId()
+  const stripId = (market: MarketId) => `${id}-${market}`
   const viewport = useRef<HTMLDivElement>(null)
   const table = useRef<HTMLTableElement>(null)
   const [focused, setFocused] = useState<FocusedCell | null>(null)
@@ -103,6 +105,15 @@ function HeatmapFrame({ model }: { model: HeatmapModel }) {
 
   return (
     <Frame title="Forecast gap by month" flush tools={<span className="pr-3 text-xs text-muted">Actual vs forecast, percentage points</span>}>
+      <svg aria-hidden="true" className="absolute size-0">
+        <defs>
+          {rows.map((row) => (
+            <g key={row.id} id={stripId(row.id)}>
+              {strips[row.id]}
+            </g>
+          ))}
+        </defs>
+      </svg>
       <ScrollArea
         orientation="both"
         className="max-md:max-h-[68dvh]"
@@ -144,6 +155,7 @@ function HeatmapFrame({ model }: { model: HeatmapModel }) {
                   key={row.id}
                   row={row}
                   index={rows.indexOf(row)}
+                  stripId={strips[row.id] ? stripId(row.id) : null}
                   model={model}
                   tabbablePeriod={row.id === tabbableMarket ? tabbablePeriod : null}
                   onFocusCell={setFocused}
@@ -158,7 +170,7 @@ function HeatmapFrame({ model }: { model: HeatmapModel }) {
       <div aria-hidden="true" className="flex flex-wrap items-center gap-1 px-2 pt-3 pb-2 text-xs text-muted">
         <span className="mr-1">Below plan</span>
         {HEAT_STEPS.map((step) => (
-          <i key={step} className={cn("h-2.5 w-4.5 rounded-xs", STEP_CLASS[step])} />
+          <i key={step} className="h-2.5 w-4.5 rounded-xs" style={{ backgroundColor: colors[step] }} />
         ))}
         <span className="ml-1">Above plan</span>
         <span className="ml-auto">−5 · −2 · −0.5 · +0.5 · +2 · +5</span>
@@ -170,6 +182,7 @@ function HeatmapFrame({ model }: { model: HeatmapModel }) {
 function HeatmapRow({
   row,
   index,
+  stripId,
   model,
   tabbablePeriod,
   onFocusCell,
@@ -178,6 +191,7 @@ function HeatmapRow({
 }: {
   row: HeatRow
   index: number
+  stripId: string | null
   model: HeatmapModel
   tabbablePeriod: Period | null
   onFocusCell: (cell: FocusedCell) => void
@@ -194,7 +208,17 @@ function HeatmapRow({
         const at = { row: index, col }
         const label = points(cell.gap)
         return (
-          <td key={cell.period} className="p-0">
+          <td key={cell.period} className="relative p-0">
+            {stripId && (
+              <svg
+                aria-hidden="true"
+                viewBox={`${col * 10 + 1} 1 8 8`}
+                preserveAspectRatio="none"
+                className="pointer-events-none absolute inset-0 size-full overflow-hidden rounded-chip forced-colors:hidden"
+              >
+                <use href={`#${stripId}`} />
+              </svg>
+            )}
             <button
               type="button"
               data-cell={`${index}-${col}`}
@@ -205,9 +229,9 @@ function HeatmapRow({
               onKeyDown={(event) => onMove(event, at)}
               onClick={() => onSelect(row.id, cell.period)}
               className={cn(
-                "grid h-6.5 w-full min-w-10 place-items-center rounded-chip px-1 font-medium whitespace-nowrap tabular-nums transition-shadow hover:inset-ring hover:inset-ring-ink/45 focus-visible:outline-offset-1",
-                STEP_CLASS[cell.step],
-                "aria-pressed:relative aria-pressed:z-10 aria-pressed:ring-2 aria-pressed:ring-ink aria-pressed:ring-offset-2 aria-pressed:ring-offset-surface"
+                "relative grid h-6.5 w-full min-w-10 place-items-center rounded-chip px-1 font-medium whitespace-nowrap tabular-nums transition-shadow hover:inset-ring hover:inset-ring-ink/45 focus-visible:outline-offset-1",
+                stripId ? STEP_TEXT[cell.step] : "text-ink",
+                "aria-pressed:z-10 aria-pressed:ring-2 aria-pressed:ring-ink aria-pressed:ring-offset-2 aria-pressed:ring-offset-surface"
               )}
             >
               {label}

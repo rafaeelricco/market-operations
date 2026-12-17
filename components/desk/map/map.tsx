@@ -8,11 +8,11 @@ Activating a country selects it, or returns to its region if it is already selec
 
 export { MapFrame }
 
-import { useId, useState, type KeyboardEvent, type MouseEvent } from "react"
+import { useId, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from "react"
 import { Frame, MarketStatusMark } from "@desk/frame"
 import { labelPosition, project } from "@desk/map/geometry"
 import { useMapViewport } from "@desk/map/use-map-viewport"
-import { world } from "@desk/map/world"
+import { BIN_COLOR, world } from "@desk/map/world"
 import { useView } from "@desk/use-view"
 import { Check, Globe, List, Map as MapIcon } from "@ui/icons"
 import { glideRows } from "@ui/glide-list"
@@ -20,7 +20,7 @@ import { IconSwap } from "@ui/icon-swap"
 import { hasModifier } from "@ui/kbd"
 import { ScrollArea } from "@ui/scroll-area"
 import { Toggle, rovingIndex } from "@ui/toggle"
-import { MAP_BINS, MAP_KEY, type MapBin } from "@domain/scales"
+import { MAP_BINS, MAP_KEY } from "@domain/scales"
 import type { MapMarket, MapModel } from "@server/analysis"
 import { mapPercent } from "@domain/format"
 import type { MarketId } from "@domain/ids"
@@ -37,19 +37,12 @@ const METRIC_TITLE: Record<Metric, string> = {
 }
 const LIST_TOGGLE = "Show markets as a list instead of a map"
 
-const BIN_COLOR: Record<MapBin, string> = {
-  0: "text-negative",
-  1: "text-negative/55",
-  2: "text-muted/70",
-  3: "text-positive/55",
-  4: "text-positive",
-}
-
 const valueText = (m: MapMarket, metric: Metric): string => mapPercent(m.value, metric)
 
-function MapFrame({ model, compact = false }: { model: MapModel; compact?: boolean }) {
+function MapFrame({ model, compact, chart }: { model: MapModel; compact: boolean; chart: ReactElement | null }) {
   const { view, update } = useView()
-  const [list, setList] = useState(false)
+  const [showList, setList] = useState(false)
+  const list = showList || !chart
   const metric = model.metric
 
   function select(m: MapMarket): void {
@@ -63,7 +56,7 @@ function MapFrame({ model, compact = false }: { model: MapModel; compact?: boole
     if (event.detail === 0) {
       const target =
         !list ? '[data-geo-market][tabindex="0"]'
-        : view.evidence ? "button[data-geo-market]"
+        : view.evidence || !chart ? "button[data-geo-market]"
         : `button[aria-label="${LIST_TOGGLE}"]`
       event.currentTarget.closest("section")?.querySelector<HTMLButtonElement | SVGPathElement>(target)?.focus()
     }
@@ -78,25 +71,27 @@ function MapFrame({ model, compact = false }: { model: MapModel; compact?: boole
       tools={
         <>
           <Toggle label="Map measure" value={metric} values={METRICS} labelOf={(m) => METRIC_LABEL[m]} onChange={(m) => update({ metric: m })} />
-          <IconSwap
-            label={LIST_TOGGLE}
-            returnLabel="Show map"
-            pressed={list}
-            onPressedChange={setList}
-            className="@max-[720px]/main:w-auto @max-[720px]/main:px-2 pointer-coarse:h-10 pointer-coarse:w-auto pointer-coarse:px-2"
-            off={
-              <>
-                <List size={16} />
-                <span className="ml-1 hidden text-xs @max-[720px]/main:inline pointer-coarse:inline">List</span>
-              </>
-            }
-            on={
-              <>
-                <MapIcon size={16} />
-                <span className="ml-1 hidden text-xs @max-[720px]/main:inline pointer-coarse:inline">Map</span>
-              </>
-            }
-          />
+          {chart && (
+            <IconSwap
+              label={LIST_TOGGLE}
+              returnLabel="Show map"
+              pressed={list}
+              onPressedChange={setList}
+              className="@max-[720px]/main:w-auto @max-[720px]/main:px-2 pointer-coarse:h-10 pointer-coarse:w-auto pointer-coarse:px-2"
+              off={
+                <>
+                  <List size={16} />
+                  <span className="ml-1 hidden text-xs @max-[720px]/main:inline pointer-coarse:inline">List</span>
+                </>
+              }
+              on={
+                <>
+                  <MapIcon size={16} />
+                  <span className="ml-1 hidden text-xs @max-[720px]/main:inline pointer-coarse:inline">Map</span>
+                </>
+              }
+            />
+          )}
         </>
       }
     >
@@ -114,7 +109,7 @@ function MapFrame({ model, compact = false }: { model: MapModel; compact?: boole
       </div>
       {list ?
         <MarketList model={model} onSelect={select} />
-      : <Choropleth model={model} compact={compact} onSelect={select} />}
+      : <Choropleth model={model} compact={compact} chart={chart} onSelect={select} />}
       {!list && <MapLegend metric={metric} />}
     </Frame>
   )
@@ -125,7 +120,7 @@ function MapLegend({ metric }: { metric: Metric }) {
     <ul aria-label={`${METRIC_TITLE[metric]} scale`} className="flex flex-wrap gap-x-2 gap-y-1 text-[11px]/4 text-muted">
       {MAP_BINS.map((bin) => (
         <li key={bin} className="inline-flex items-center gap-1 whitespace-nowrap">
-          <i aria-hidden="true" className={cn("size-2.5 rounded-xs bg-current forced-color-adjust-none", BIN_COLOR[bin])} />
+          <i aria-hidden="true" className="size-2.5 rounded-xs forced-color-adjust-none" style={{ backgroundColor: BIN_COLOR[bin] }} />
           {MAP_KEY[metric][bin]}
         </li>
       ))}
@@ -190,7 +185,7 @@ function rangeText({ list, metric }: MapModel): string {
   return `${list.length} markets, from ${valueText(low, metric)} in ${low.name} to ${valueText(high, metric)} in ${high.name}.`
 }
 
-function Choropleth({ model, compact, onSelect }: { model: MapModel; compact: boolean; onSelect: (m: MapMarket) => void }) {
+function Choropleth({ model, compact, chart, onSelect }: { model: MapModel; compact: boolean; chart: ReactElement; onSelect: (m: MapMarket) => void }) {
   const description = useId()
   const [hover, setHover] = useState<MarketId | null>(null)
   const [focus, setFocus] = useState<MarketId | null>(null)
@@ -241,6 +236,9 @@ function Choropleth({ model, compact, onSelect }: { model: MapModel; compact: bo
                 <path key={id} d={world.markets[id].d} vectorEffect="non-scaling-stroke" />
               ))}
           </g>
+          <g data-geo-fills="" className="pointer-events-none">
+            {chart}
+          </g>
           {list.map((market, index) => (
             <path
               key={market.id}
@@ -252,7 +250,7 @@ function Choropleth({ model, compact, onSelect }: { model: MapModel; compact: bo
               aria-label={`${market.name}, ${valueText(market, metric)} ${METRIC_TITLE[metric].toLowerCase()}`}
               vectorEffect="non-scaling-stroke"
               strokeWidth={0.5}
-              className={cn("cursor-pointer fill-current stroke-surface hover:stroke-ink hover:stroke-[1.5] focus-visible:outline-none forced-colors:stroke-[CanvasText]", BIN_COLOR[market.bin])}
+              className="cursor-pointer fill-transparent stroke-surface hover:stroke-ink hover:stroke-[1.5] focus-visible:outline-none forced-colors:stroke-[CanvasText]"
               onPointerEnter={(event) => {
                 if (event.pointerType === "mouse") setHover(market.id)
               }}

@@ -1,14 +1,13 @@
 /*
-Shared Desk presentation for titled frames, compact trends, status and signed changes.
+Shared Desk presentation for titled frames, status and signed changes.
 */
 
-export { Frame, Spark, StatusMark, MarketStatusMark, Delta, BrandMark }
+export { Frame, StatusMark, MarketStatusMark, Delta, BrandMark }
 
 import { useId, type ReactNode } from "react"
 import { AlertCircle, AlertTriangle, CheckCircle } from "@ui/icons"
-import { formatPeriodLong, toneOf, type Tone } from "@domain/format"
-import { sparkPath } from "@ui/geometry"
-import { PERIODS, type Period, type Status } from "@domain/ids"
+import { toneOf, type Tone } from "@domain/format"
+import type { Status } from "@domain/ids"
 import type { MarketStatus } from "@domain/market-status"
 import { cn } from "@ui/utils"
 
@@ -41,80 +40,6 @@ function Frame({
       </header>
       <div className={cn("@container mx-1 mb-1 min-w-0 flex-1 rounded-inset bg-surface shadow-ring", flush ? "p-1" : "p-4")}>{children}</div>
     </section>
-  )
-}
-
-type Trend = {
-  label: string
-  values: readonly number[]
-  format: (value: number) => string
-  period: Period
-  selected: number
-}
-
-function trendSummary({ label, values, format, period, selected }: Trend): string | null {
-  const first = values[0]
-  const last = values.at(-1)
-  const current = values[selected]
-  const start = PERIODS.indexOf(period) - selected
-  const from = PERIODS[start]
-  const to = PERIODS[start + values.length - 1]
-  if (first === undefined || last === undefined || current === undefined || !from || !to) return null
-
-  const direction =
-    first === last ? "no net change"
-    : last > first ? "up overall"
-    : "down overall"
-  return [
-    `${label}, ${values.length}-month trend, ${direction}.`,
-    `${format(first)} in ${formatPeriodLong(from)} to ${format(last)} in ${formatPeriodLong(to)}.`,
-    `Low ${format(Math.min(...values))}, high ${format(Math.max(...values))}.`,
-    `Selected ${formatPeriodLong(period)}, ${format(current)}.`,
-  ].join(" ")
-}
-
-function Spark({
-  baseline,
-  width,
-  height = 32,
-  area = true,
-  ...trend
-}: Trend & {
-  baseline?: number
-  width?: number
-  height?: number
-  area?: boolean
-}) {
-  const summary = trendSummary(trend)
-  if (!summary) return <span className="sr-only">{trend.label} trend unavailable.</span>
-  const box = width ?? 100
-  const spark = sparkPath(trend.values, box, height, baseline)
-  const point = spark.points[trend.selected]
-  return (
-    <svg
-      role="img"
-      aria-label={summary}
-      viewBox={`0 0 ${box} ${height}`}
-      preserveAspectRatio="none"
-      width={width}
-      height={height}
-      className={cn("block overflow-visible", width === undefined && "w-full")}
-    >
-      {spark.baselineY !== null && <line x1={0} x2={box} y1={spark.baselineY} y2={spark.baselineY} strokeDasharray="2 2" vectorEffect="non-scaling-stroke" className="stroke-line-strong" />}
-      {area && <path d={spark.area} className="fill-ink/6" />}
-      <path d={spark.line} fill="none" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="stroke-ink" />
-      {point && <Dot x={point.x} y={point.y} />}
-    </svg>
-  )
-}
-
-function Dot({ x, y }: { x: number; y: number }) {
-  const d = `M${x},${y}h0`
-  return (
-    <>
-      <path d={d} strokeWidth={8.5} strokeLinecap="round" vectorEffect="non-scaling-stroke" className="stroke-ink" />
-      <path d={d} strokeWidth={5.5} strokeLinecap="round" vectorEffect="non-scaling-stroke" className="stroke-lime" />
-    </>
   )
 }
 
