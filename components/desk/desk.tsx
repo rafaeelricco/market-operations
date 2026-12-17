@@ -59,8 +59,9 @@ const modeLabel = (mode: Mode): string => (mode === "executive" ? "Executive" : 
 const PERIODS_NEWEST_FIRST = [...PERIODS].reverse()
 const COVERAGE = `${formatPeriodLong(PERIODS[0])} – ${formatPeriodLong(LATEST_PERIOD)} · ${count(MARKET_IDS.length * PRODUCT_IDS.length * PERIODS.length)} market-product months`
 
-const PHONE = "(max-width: 767.98px)"
-const FLOATING = "(max-width: 1099.98px)"
+// Match the md and rail breakpoints even when the browser's default font size changes.
+const PHONE = "(width < 48rem)"
+const FLOATING = "(width < 68.75rem)"
 
 const NAV_LABEL = "truncate md:sr-only desk:not-sr-only"
 const iconButton = "inline-grid size-8 flex-none place-items-center rounded-control text-ink-2 transition-colors hover:bg-hover hover:text-ink [&_svg]:size-4.5"
@@ -93,30 +94,36 @@ function useModifierKey(): string {
   )
 }
 
-function useOverlayFocus(drawerOpen: boolean, panelOpen: boolean) {
+function useOverlayFocus(surface: Surface, modal: boolean) {
   const panel = useRef<HTMLDivElement>(null)
   const nav = useRef<HTMLElement>(null)
+  const panelTrigger = useRef<HTMLButtonElement>(null)
+  const wasModal = useRef(false)
   const target =
-    panelOpen ? panel
-    : drawerOpen ? nav
+    surface === "panel" ? panel
+    : surface === "drawer" ? nav
     : null
 
-  // A drawer can hand off directly to the panel. Keep the original opener
-  // until the last overlay closes and the board is no longer inert.
+  // Keep the opener through a drawer-to-panel handoff or a temporary dock on resize.
   const open = target !== null
   useEffect(() => {
     if (!open) return
     const opener = document.activeElement
+    const fallback = panelTrigger.current
     return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
+      if (!wasModal.current) return
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true })
+      // Resizing can hide the original button inside the closed drawer.
+      if (document.activeElement !== opener) fallback?.focus({ preventScroll: true })
     }
   }, [open])
 
   useEffect(() => {
-    target?.current?.focus({ preventScroll: true })
-  }, [target])
+    wasModal.current = modal
+    if (modal) target?.current?.focus({ preventScroll: true })
+  }, [target, modal])
 
-  return { nav, panel }
+  return { nav, panel, panelTrigger }
 }
 
 type RecordSource = { scope: Scope; button: HTMLButtonElement }
@@ -178,6 +185,7 @@ function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalo
   const focusedCountry = useRef<Element | null>(null)
   const panelId = useId()
 
+  // The server assumes a docked panel. Expose its opener once the client knows the panel is closed.
   const activeTab = isPanelShown(surface, docked, floating) ? tab : null
   const controls: DeskControls = {
     phone,
@@ -202,7 +210,7 @@ function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalo
     return () => document.removeEventListener("keydown", onKey)
   }, [])
 
-  const { nav, panel } = useOverlayFocus(mobileDrawerOpen, floatingPanelOpen)
+  const { nav, panel, panelTrigger } = useOverlayFocus(surface, boardInert)
 
   useEffect(() => {
     if (superseded(pendingSection.current, view)) pendingSection.current = null
@@ -284,7 +292,7 @@ function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalo
       <Navigation controls={controls} nav={nav} floatingPanelOpen={floatingPanelOpen} activeTab={activeTab} alertCount={alerts.length} jump={jump} togglePanel={togglePanel} />
 
       <div inert={boardInert} className={cn("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface", "md:my-2 md:mr-2 md:rounded-frame md:shadow-ring", docked && "rail:mr-0")}>
-        <DeskHeader controls={controls} catalog={catalog} view={view} update={update} docked={docked} onOpenPanel={() => openPanel(tab)} />
+        <DeskHeader controls={controls} catalog={catalog} view={view} update={update} panelShown={activeTab !== null} panelTrigger={panelTrigger} onOpenPanel={() => openPanel(tab)} />
 
         <ScrollArea
           className="flex-1"
@@ -457,8 +465,24 @@ function Navigation({
   )
 }
 
-function DeskHeader({ controls, catalog, view, update, docked, onOpenPanel }: { controls: DeskControls; catalog: Catalog; view: View; update: UpdateView; docked: boolean; onOpenPanel(): void }) {
-  const { phone, surface, send, panelId, attention } = controls
+function DeskHeader({
+  controls,
+  catalog,
+  view,
+  update,
+  panelShown,
+  panelTrigger,
+  onOpenPanel,
+}: {
+  controls: DeskControls
+  catalog: Catalog
+  view: View
+  update: UpdateView
+  panelShown: boolean
+  panelTrigger: RefObject<HTMLButtonElement | null>
+  onOpenPanel(): void
+}) {
+  const { phone, send, panelId, attention } = controls
   return (
     <header className="flex h-14 min-w-0 flex-none items-center gap-1 border-b px-2 md:gap-3 md:pr-3 md:pl-6">
       <button type="button" aria-label="Open navigation" onClick={dialogTrigger(() => send({ type: "open", surface: "drawer" }))} className={cn(iconButton, "md:hidden")}>
@@ -477,13 +501,14 @@ function DeskHeader({ controls, catalog, view, update, docked, onOpenPanel }: { 
         />
         <CopyLink />
         <button
+          ref={panelTrigger}
           type="button"
           aria-controls={panelId}
           aria-expanded="false"
           data-tip="Open panel"
           aria-label={`Open panel, Copilot ${attention} markets need attention`}
           onClick={dialogTrigger(onOpenPanel)}
-          className={cn(button, "max-md:px-2", surface === "panel" && "hidden", docked ? "rail:hidden" : "rail:inline-flex")}
+          className={cn(button, "max-md:px-2", panelShown && "invisible rail:hidden")}
         >
           <ChatRoundLine size={16} aria-hidden />
           <span className="max-md:hidden">Copilot</span>{" "}

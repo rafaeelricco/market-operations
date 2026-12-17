@@ -2,6 +2,54 @@ import { expect, test } from "@playwright/test"
 
 test.use({ hasTouch: true, viewport: { width: 320, height: 568 } })
 
+test("the first visible panel trigger works when client scripts arrive late", async ({ page }) => {
+  const scripts = Promise.withResolvers<void>()
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await scripts.promise
+    await route.continue()
+  })
+  const trigger = page.getByRole("button", { name: /^Open panel/ })
+  try {
+    await page.goto("/?region=eu", { waitUntil: "commit" })
+    await expect(page.getByRole("heading", { name: "Europe", level: 1 })).toBeVisible()
+    await expect(trigger).toBeHidden()
+  } finally {
+    scripts.resolve()
+  }
+  await trigger.press("Enter")
+  await expect(page.getByRole("dialog", { name: "Attention and copilot" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(trigger).toBeFocused()
+})
+
+test("Escape restores the phone opener after the panel docks and floats again", async ({ page }) => {
+  await page.goto("/")
+  const trigger = page.getByRole("button", { name: /^Open panel/ })
+  const panel = page.getByRole("dialog", { name: "Attention and copilot" })
+  await trigger.press("Enter")
+  await expect(panel).toBeFocused()
+  await page.setViewportSize({ width: 1100, height: 720 })
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Hide panel" })).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 568 })
+  await expect(panel).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(trigger).toBeFocused()
+})
+
+test("Escape uses the header when the sidebar opener moves into the closed drawer", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 720 })
+  await page.goto("/")
+  const trigger = page.getByRole("button", { name: /^Open panel/ })
+  await expect(trigger).toBeVisible()
+  await page.getByRole("navigation", { name: "Monitor" }).getByRole("button", { name: "Copilot" }).press("Enter")
+  await expect(page.getByRole("dialog", { name: "Attention and copilot" })).toBeFocused()
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.keyboard.press("Escape")
+  await expect(trigger).toBeFocused()
+  await expect(page.getByRole("complementary", { name: "Main navigation" })).toBeHidden()
+})
+
 test("a citation moves focus out of the phone panel and Back returns it to the dashboard", async ({ page }) => {
   await page.goto("/?region=eu")
   await page.getByRole("button", { name: /^Open panel/ }).press("Enter")
