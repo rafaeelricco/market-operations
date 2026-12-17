@@ -5,11 +5,11 @@ Resolved citations and record rows open the same scope. Unresolved sources keep 
 Copy is an explicit tab stop so Shift+Tab from the composer reaches the last answer in WebKit.
 */
 
-export { TurnView }
+export { TurnView, turnAnnouncement }
 
 import type { InspectRecord } from "@desk/surface"
 import { useState, type ReactNode } from "react"
-import type { Catalog } from "@domain/catalog"
+import { type Catalog, scopeNameOf } from "@domain/catalog"
 import { type Answer, type Turn, canRetry, failureMessage } from "@domain/chat"
 import { type Evidence, attachCitations, evidenceScope } from "@domain/citations"
 import { count, formatPeriodLong } from "@domain/format"
@@ -21,6 +21,35 @@ import { useCopy } from "@ui/use-copy"
 import { cn } from "@ui/utils"
 
 const textButton = "inline-flex items-center gap-1 rounded-chip font-medium pointer-coarse:min-h-11 text-ink-2 transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+
+const coverage = `Records cover ${formatPeriodLong(PERIODS[0])} to ${formatPeriodLong(LATEST_PERIOD)}.`
+const stoppedMessage = (text: string): string => (text === "" ? "Stopped before an answer arrived." : "Partial answer. Stopped before sources arrived.")
+const availableSources = (evidence: readonly Evidence[]): number => evidence.filter((source) => source.type === "resolved").length
+
+function turnAnnouncement(last: Turn | undefined, catalog: Catalog): string {
+  if (!last) return ""
+  switch (last.status) {
+    case "streaming":
+      return `Generating answer. Asked from ${scopeNameOf(last.askedFrom, catalog)}, ${formatPeriodLong(last.askedFrom.period)}.`
+    case "stopped":
+      return `${stoppedMessage(last.text)} Retry available.`
+    case "failed":
+      return ""
+    case "answered":
+      return answerAnnouncement(last.answer)
+    default:
+      return last satisfies never
+  }
+}
+
+function answerAnnouncement(answer: Answer): string {
+  if (answer.kind === "abstain") return `No answer. ${coverage}`
+  const available = availableSources(answer.evidence)
+  const sources = available === 0 ? "No sources" : `${count(available)} ${available === 1 ? "source" : "sources"}`
+  const ready = `Answer ready with ${answer.confidence} confidence. ${sources} available.`
+  if (answer.kind === "normal") return ready
+  return `${ready} ${available ? "Check the records or narrow your question." : "Try a different question."}`
+}
 
 function TurnView({
   turn,
@@ -74,7 +103,7 @@ function Reply({ turn, catalog, view, retry, onInspect }: { turn: Turn; catalog:
         <>
           <ReplyHead generated={turn.text !== ""} />
           {turn.text !== "" && <PlainText text={turn.text} mode="partial" />}
-          <Note icon={<InfoCircle size={14} aria-hidden className="text-muted" />}>Partial answer. Stopped before sources arrived.</Note>
+          <Note icon={<InfoCircle size={14} aria-hidden className="text-muted" />}>{stoppedMessage(turn.text)}</Note>
           <Actions>{retry}</Actions>
         </>
       )
@@ -106,9 +135,7 @@ function Answered({ text, answer, catalog, view, retry, onInspect }: { text: str
             <span className="ml-auto">No answer</span>
           </ReplyHead>
           <PlainText text={text} />
-          <Note icon={<InfoCircle size={14} aria-hidden className="text-muted" />}>
-            Outside the data. Records cover {formatPeriodLong(PERIODS[0])} to {formatPeriodLong(LATEST_PERIOD)}.
-          </Note>
+          <Note icon={<InfoCircle size={14} aria-hidden className="text-muted" />}>Outside the data. {coverage}</Note>
           <Actions>
             <CopyButton text={text} />
           </Actions>
@@ -122,7 +149,7 @@ function Answered({ text, answer, catalog, view, retry, onInspect }: { text: str
             <Confidence level={answer.confidence} />
           </ReplyHead>
           <CitedText text={text} evidence={answer.evidence} catalog={catalog} view={view} onInspect={onInspect} />
-          {answer.kind === "low_confidence" && answer.evidence.length > 0 && (
+          {answer.kind === "low_confidence" && availableSources(answer.evidence) > 0 && (
             <Note icon={<AlertTriangle size={14} aria-hidden className="text-warning" />}>Check the sales records below or narrow the question to one market or month.</Note>
           )}
           {answer.evidence.length === 0 ?

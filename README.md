@@ -211,19 +211,23 @@ I used the calculated value for charts and alerts. It’s below the default 95% 
 
 ## Accessibility
 
-I wanted people to explore the dashboard with a keyboard.
+Press **Tab** once for **Skip to dashboard** or twice for **Skip to Copilot**, then **Enter**. The first shortcut focuses the current heading without changing the filters or leaving a sales record. The second opens the question field and keeps your draft.
 
-Use the arrow keys to move through months, heatmap cells and countries. Enter selects a country. Escape closes overlays and returns focus to the previous control.
+Use the arrow keys to explore months, countries, heatmap cells and comparison ranks. **Enter** selects a country. You can move the pointer onto a preview to read it. **Escape** dismisses the preview without changing the selection. If a tooltip is open in a floating panel, press **Escape** again to close the panel.
 
-When you open a citation, focus moves to the record once it loads.
+Tables, signed values and labels give you the numbers without relying on color. Each sparkline has a summary and a description with every month and value.
 
-Tables, labels and signed values let you read the numbers without relying on color or charts.
+Copilot announces the scope when a question starts, then the confidence and number of available sources when it finishes. It also reports when it can’t answer or you stop a reply. Streaming text stays out of the live region. Open a citation to focus the sales record. **Back** returns to the source when it’s still available.
 
-The app respects reduced motion preferences and announces chat and save updates through ARIA live regions.
+### Accessibility checks
 
-I used [axe](tests/e2e/accessibility.spec.ts) to check selected screens against WCAG 2.1 A and AA and tested [radar focus in high contrast](tests/e2e/comparison.spec.ts).
+[Playwright and axe](tests/e2e/accessibility.spec.ts) check selected screens against WCAG 2.1 A and AA. The browser tests also cover [keyboard shortcuts](tests/e2e/skip-navigation.spec.ts), [forced colors](tests/e2e/focus.spec.ts), [radar focus](tests/e2e/comparison.spec.ts), reduced motion and expanded text spacing. The 640 × 512 and 320 × 256 CSS pixel viewports simulate the space available at 200% and 400% zoom on a 1280 × 1024 window.
 
-I’d still like to test the application with screen readers and physical devices.
+These manual checks still need a screen reader and physical devices.
+
+- **VoiceOver with Safari and NVDA with Firefox** — Read Germany’s March 2026 revenue trend. Check that March is $1,211,930. Ask Copilot about Germany, stop and retry, then open a source. Listen for one update per stage and check where focus lands.
+- **Windows High Contrast** — Tab through the filters, search results, charts and alert form. Enter an invalid threshold and check that focus, selection and the error are distinguishable.
+- **Phone with VoiceOver or TalkBack** — Open Copilot, follow a citation, return to the answer and try saving an alert with the keyboard open. Check that you can reach every control and hear any save error.
 
 ## Testing
 
@@ -236,6 +240,13 @@ PLAYWRIGHT_PRODUCTION=1 make test-e2e
 `make check` runs the linters, checks the types, runs Vitest and creates a production build.
 
 Reinstall Chromium after Playwright upgrades. The tests use port 3100. Stop `make dev` before running `make test-e2e` in development mode.
+
+CI runs the browser suite in Chromium. After `make check`, use all three engines to catch differences in keyboard focus and scrolling at high zoom.
+
+```sh
+pnpm exec playwright install chromium firefox webkit
+PLAYWRIGHT_PRODUCTION=1 pnpm exec playwright test board-focus.spec.ts skip-navigation.spec.ts accessibility.spec.ts --browser=all
+```
 
 ### What I tested
 

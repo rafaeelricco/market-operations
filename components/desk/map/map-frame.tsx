@@ -9,13 +9,14 @@ Activating a country selects it, or returns to its region if it is already selec
 
 export { MapFrame }
 
-import { useId, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from "react"
+import { useId, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type Ref } from "react"
 import { Frame, MarketStatusMark } from "@desk/frame"
 import { mapTabStop } from "@desk/map/focus"
 import { labelPosition, project } from "@desk/map/geometry"
 import { useMapViewport } from "@desk/map/use-map-viewport"
 import { BIN_COLOR, world } from "@desk/map/world"
 import { useView } from "@desk/use-view"
+import { useChartPreview } from "@desk/use-chart-preview"
 import { Check, Globe, List, Map as MapIcon } from "@ui/icons"
 import { glideRows } from "@ui/glide-list"
 import { IconSwap } from "@ui/icon-swap"
@@ -187,13 +188,12 @@ function rangeText({ list, metric }: MapModel): string {
 
 function Choropleth({ model, compact, chart, onSelect }: { model: MapModel; compact: boolean; chart: ReactElement; onSelect: (m: MapMarket) => void }) {
   const description = useId()
-  const [hover, setHover] = useState<MarketId | null>(null)
-  const [focus, setFocus] = useState<MarketId | null>(null)
+  const { bubble, ...preview } = useChartPreview<MarketId>()
   const { observePlot, width, height, projection } = useMapViewport(model.frame, compact)
   const { list, selected, metric } = model
-  const focused = list.find((market) => market.id === focus)
+  const focused = list.find((market) => market.id === preview.focused)
   const stop = focused?.id ?? selected ?? list[0]?.id
-  const labelled = list.find((market) => market.id === hover) ?? focused ?? list.find((market) => market.id === selected)
+  const labelled = list.find((market) => market.id === preview.point) ?? list.find((market) => market.id === selected)
   const transform = `translate(${projection.dx} ${projection.dy}) scale(${projection.scale})`
 
   function move(event: KeyboardEvent<SVGPathElement>, market: MapMarket, index: number): void {
@@ -212,6 +212,8 @@ function Choropleth({ model, compact, chart, onSelect }: { model: MapModel; comp
   return (
     <div
       ref={observePlot}
+      onPointerLeave={preview.leave}
+      onPointerDown={preview.dismiss}
       className={cn(
         "relative mt-1 mb-3 max-h-73 w-full @min-[720px]/main:aspect-auto @min-[720px]/main:max-h-none @min-[720px]/main:min-h-30 @min-[720px]/main:flex-1",
         compact ? "aspect-[1.7]" : "aspect-[2.05]"
@@ -249,16 +251,7 @@ function Choropleth({ model, compact, chart, onSelect }: { model: MapModel; comp
               vectorEffect="non-scaling-stroke"
               strokeWidth={0.5}
               className="cursor-pointer fill-transparent stroke-surface hover:stroke-ink hover:stroke-[1.5] focus-visible:outline-none forced-colors:stroke-[CanvasText]"
-              onPointerEnter={(event) => {
-                if (event.pointerType === "mouse") setHover(market.id)
-              }}
-              onPointerLeave={() => setHover(null)}
-              onFocus={(event) => {
-                if (!event.currentTarget.matches(":focus-visible")) return
-                setHover(null)
-                setFocus(market.id)
-              }}
-              onBlur={() => setFocus(null)}
+              {...preview.markProps(market.id)}
               onKeyDown={(event) => move(event, market, index)}
               onClick={() => onSelect(market)}
             />
@@ -266,7 +259,9 @@ function Choropleth({ model, compact, chart, onSelect }: { model: MapModel; comp
           <MapOutlines selected={selected} focused={focused?.id ?? null} />
         </g>
       </svg>
-      {labelled && <MapLabel market={labelled} metric={metric} picked={labelled.id === selected} position={labelPosition(project(projection, world.markets[labelled.id].anchor), width, height)} />}
+      {labelled && (
+        <MapLabel ref={bubble} market={labelled} metric={metric} picked={labelled.id === selected} position={labelPosition(project(projection, world.markets[labelled.id].anchor), width, height)} />
+      )}
     </div>
   )
 }
@@ -285,9 +280,10 @@ function MapOutlines({ selected, focused }: { selected: MarketId | null; focused
   )
 }
 
-function MapLabel({ market, metric, picked, position }: { market: MapMarket; metric: Metric; picked: boolean; position: { left: number; top: number } }) {
+function MapLabel({ ref, market, metric, picked, position }: { ref: Ref<HTMLSpanElement>; market: MapMarket; metric: Metric; picked: boolean; position: { left: number; top: number } }) {
   return (
     <span
+      ref={ref}
       aria-hidden="true"
       style={{
         top: `clamp(0px, ${position.top}%, 100% - 1.5rem)`,

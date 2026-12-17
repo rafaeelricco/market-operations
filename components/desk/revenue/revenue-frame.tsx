@@ -11,9 +11,10 @@ Keyboard navigation moves focus within the current window while the server refre
 export { RevenueFrame }
 
 import { ScrollArea } from "@ui/scroll-area"
-import { useEffect, useRef, useState, type ReactElement, type KeyboardEvent, type PointerEvent, type RefObject } from "react"
+import { useEffect, useRef, useState, type ReactElement, type KeyboardEvent, type Ref, type RefObject } from "react"
 import { Delta, Frame } from "@desk/frame"
 import { useView } from "@desk/use-view"
+import { useChartPreview } from "@desk/use-chart-preview"
 import { ChartBar, Check, ChevronRight, DataTable } from "@ui/icons"
 import { glideRows } from "@ui/glide-list"
 import { IconSwap } from "@ui/icon-swap"
@@ -126,17 +127,18 @@ const gapTexts: Record<Tone, string> = {
 function RevenueChart({ model, bars, money, details }: { model: RevenueModel; bars: ReactElement; money: Money; details: Money }) {
   const { update } = useView()
   const [box, width] = useWidth(FALLBACK_WIDTH)
-  const [hover, setHover] = useState<number | null>(null)
-  const [focused, setFocused] = useState<number | null>(null)
-  const { index, point: selected } = model.selected
+  const { bubble, ...preview } = useChartPreview<Period>()
+  const selected = model.selected.point
   const layout = revenueLayout(model, width)
+  const focused = layout.columns.find((column) => column.point.period === preview.focused)
+  const hover = layout.columns.findIndex((column) => column.point.period === preview.point)
+  const hovered = layout.columns[hover]
   const scale = layout.band / BAND
   const barStyle = {
     transform: `scaleX(${scale})`,
     "--bar-scale": layout.barWidth / (BAR_WIDTH * scale),
-    ...(hover !== null && { [`--bar-${hover}`]: "var(--color-line-strong)" }),
+    ...(hovered && !hovered.selected && { [`--bar-${hover}`]: "var(--color-line-strong)" }),
   }
-  const hovered = hover !== null && hover !== index ? layout.columns[hover] : undefined
 
   const select = (period: Period) => update({ period })
 
@@ -150,12 +152,8 @@ function RevenueChart({ model, bars, money, details }: { model: RevenueModel; ba
     select(point.period)
   }
 
-  function hoverWithMouse(event: PointerEvent<SVGRectElement>, i: number) {
-    if (event.pointerType === "mouse") setHover(i)
-  }
-
   return (
-    <div ref={box} className="relative mt-1" onPointerLeave={() => setHover(null)}>
+    <div ref={box} className="relative mt-1" onPointerLeave={preview.leave} onPointerDown={preview.dismiss}>
       <svg
         width={layout.width}
         height={layout.height}
@@ -198,17 +196,15 @@ function RevenueChart({ model, bars, money, details }: { model: RevenueModel; ba
             aria-pressed={c.selected}
             aria-label={columnLabel(c.point, details)}
             className="cursor-pointer fill-transparent outline-none"
-            onPointerEnter={(event) => hoverWithMouse(event, i)}
-            onFocus={(event) => setFocused(event.currentTarget.matches(":focus-visible") ? i : null)}
-            onBlur={() => setFocused(null)}
+            {...preview.markProps(c.point.period)}
             onKeyDown={(event) => moveWithKey(event, i)}
             onClick={() => select(c.point.period)}
           />
         ))}
-        {focused !== null && (
+        {focused && (
           <rect
             aria-hidden="true"
-            x={focused * layout.band + 1}
+            x={focused.x + 1}
             y={layout.focus.y}
             width={layout.band - 2}
             height={layout.focus.height}
@@ -230,7 +226,7 @@ function RevenueChart({ model, bars, money, details }: { model: RevenueModel; ba
         </span>
         <i className="absolute -bottom-1 -ml-1 size-2 rotate-45 rounded-br-xs bg-lime" style={{ left: layout.chip.x }} />
       </span>
-      {hovered && <Tip point={hovered.point} at={hovered.tip} money={details} />}
+      {hovered && (!hovered.selected || hovered === focused) && <Tip ref={bubble} point={hovered.point} at={hovered.tip} money={details} />}
       {model.months > 6 && <MonthStepper model={model} select={select} />}
     </div>
   )
@@ -292,11 +288,12 @@ function ForecastTick({ x, y, half, selected }: { x: number; y: number; half: nu
   )
 }
 
-function Tip({ point, at, money }: { point: RevenuePoint; at: { x: number; y: number }; money: Money }) {
+function Tip({ ref, point, at, money }: { ref: Ref<HTMLSpanElement>; point: RevenuePoint; at: { x: number; y: number }; money: Money }) {
   return (
-    <div
+    <span
+      ref={ref}
       aria-hidden="true"
-      className="pointer-events-none absolute z-20 grid min-w-44 -translate-x-1/2 gap-1 rounded-inset bg-action p-3 text-xs text-white/70 shadow-floating"
+      className="pointer-events-none absolute z-20 grid min-w-44 -translate-x-1/2 gap-1 rounded-inset bg-action p-3 text-xs text-white/70 shadow-floating forced-colors:border"
       style={{ left: at.x, top: at.y }}
     >
       <strong className="mb-0.5 font-semibold text-white">{formatPeriod(point.period)}</strong>
@@ -304,7 +301,7 @@ function Tip({ point, at, money }: { point: RevenuePoint; at: { x: number; y: nu
       <TipRow label="Forecast" value={money(point.forecast)} />
       <TipRow label="Gap" value={money(point.gap, true)} />
       <TipRow label="Prior year" value={money(point.priorYear)} />
-    </div>
+    </span>
   )
 }
 

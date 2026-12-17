@@ -2,9 +2,10 @@
 A shared tooltip for controls with `data-tip` and optional `data-tip-key` shortcuts.
 
 The control owns its accessible name. Mount `Tooltips` once for the document.
+The bubble and its gap keep the preview visible without intercepting clicks on controls below it.
 
     mouse hover or visible focus
-        |-- 1. `listenForTips`   delay the first tip and skip the delay for quick transitions
+        |-- 1. `listenForTips`   delay the first tip and allow travel over neighboring controls
         +--> 2. `placementOf`    position the bubble below or above the control
 
 Unmounting clears the pending timer and removes the document listeners.
@@ -12,9 +13,9 @@ Unmounting clears the pending timer and removes the document listeners.
 
 "use client"
 
-export { Tooltips }
+export { Tooltips, overBubble }
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { Kbd } from "@ui/kbd"
 import { cn } from "@ui/utils"
 
@@ -48,9 +49,16 @@ const placementOf = (target: Box, bubble: Size, viewport: Size) => {
   return { left, top, origin: `${center - left}px ${below ? "0" : "100%"}` }
 }
 
-function listenForTips(root: Document, show: (tip: Tip | null) => void): () => void {
+function overBubble(bubble: HTMLElement | null, pointer: Pick<PointerEvent, "clientX" | "clientY">, gap = 0): boolean {
+  if (!bubble) return false
+  const box = bubble.getBoundingClientRect()
+  return pointer.clientX >= box.left && pointer.clientX < box.right && pointer.clientY >= box.top - gap && pointer.clientY < box.bottom + gap
+}
+
+function listenForTips(root: Document, bubble: RefObject<HTMLDivElement | null>, show: (tip: Tip | null) => void): () => void {
   let timer: number | undefined
   let shown: HTMLElement | null = null
+  let hovered: HTMLElement | null = null
   let closedAt = Number.NEGATIVE_INFINITY
 
   const open = (target: HTMLElement, instant: boolean) => {
@@ -70,19 +78,33 @@ function listenForTips(root: Document, show: (tip: Tip | null) => void): () => v
     else timer = window.setTimeout(() => open(target, false), SHOW_DELAY_MS)
   }
 
-  const onOver = (event: PointerEvent) => {
-    const target = tipTargetOf(event.target)
-    if (event.pointerType === "mouse" && target) want(target)
+  const moveTo = (target: HTMLElement | null) => {
+    hovered = target
+    if (target?.isConnected) want(target)
+    else if (!shown?.matches(":focus-visible")) hide()
   }
-  const onOut = (event: PointerEvent) => {
-    const from = tipTargetOf(event.target)
-    if (from && from !== tipTargetOf(event.relatedTarget)) hide()
+  const onMove = (event: PointerEvent) => {
+    if (event.pointerType !== "mouse") return
+    const target = tipTargetOf(event.target)
+    if (!shown) {
+      if (target !== hovered) moveTo(target)
+      return
+    }
+    window.clearTimeout(timer)
+    if (target === shown || overBubble(bubble.current, event, GAP)) return
+    timer = window.setTimeout(() => moveTo(target), SHOW_DELAY_MS)
+  }
+  const onLeave = () => {
+    hovered = null
+    hide()
   }
   const onFocus = (event: FocusEvent) => {
     const target = tipTargetOf(event.target)
     if (target && target === event.target && target.matches(":focus-visible")) want(target)
   }
   const onKey = (event: KeyboardEvent) => {
+    if (event.isComposing) return
+    if (event.key === "Escape" && shown) event.preventDefault()
     if (event.key === "Escape" || event.key === "Enter" || event.key === " ") {
       hide()
     }
@@ -90,12 +112,12 @@ function listenForTips(root: Document, show: (tip: Tip | null) => void): () => v
 
   const controller = new AbortController()
   const options = { signal: controller.signal }
-  root.addEventListener("pointerover", onOver, options)
-  root.addEventListener("pointerout", onOut, options)
+  root.addEventListener("pointermove", onMove, options)
+  root.addEventListener("pointerleave", onLeave, options)
   root.addEventListener("focusin", onFocus, options)
   root.addEventListener("focusout", hide, options)
   root.addEventListener("pointerdown", hide, options)
-  root.addEventListener("keydown", onKey, options)
+  root.addEventListener("keydown", onKey, { ...options, capture: true })
   root.addEventListener("scroll", hide, {
     ...options,
     capture: true,
@@ -111,7 +133,7 @@ function Tooltips() {
   const [tip, setTip] = useState<Tip | null>(null)
   const bubble = useRef<HTMLDivElement>(null)
 
-  useEffect(() => listenForTips(document, setTip), [])
+  useEffect(() => listenForTips(document, bubble, setTip), [])
 
   useLayoutEffect(() => {
     const el = bubble.current
@@ -133,7 +155,7 @@ function Tooltips() {
       key={tip.label}
       aria-hidden="true"
       className={cn(
-        "pointer-events-none fixed top-0 left-0 z-60 flex min-h-6.5 items-center gap-2 rounded-control bg-action px-2 py-1 text-xs/4 font-medium whitespace-nowrap text-white shadow-floating",
+        "pointer-events-none fixed top-0 left-0 z-60 flex min-h-6.5 max-w-[calc(100vw-1rem)] items-center gap-2 rounded-control bg-action px-2 py-1 text-xs/4 font-medium wrap-anywhere text-white shadow-floating forced-colors:border",
         tip.instant ? "transition-none" : "transition-[opacity,scale] ease-desk motion-reduce:transition-none starting:scale-97 starting:opacity-0"
       )}
     >

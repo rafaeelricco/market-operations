@@ -168,7 +168,7 @@ function DeskHeader({
   const { phone, send, panelId, attention } = controls
   return (
     <header className="flex h-14 min-w-0 flex-none items-center gap-1 border-b px-2 md:gap-3 md:pr-3 md:pl-6">
-      <button type="button" aria-label="Open navigation" onClick={dialogTrigger(() => send({ type: "open", surface: "drawer" }))} className={cn(iconButton, "md:hidden")}>
+      <button type="button" tabIndex={0} aria-label="Open navigation" onClick={dialogTrigger(() => send({ type: "open", surface: "drawer" }))} className={cn(iconButton, "md:hidden")}>
         <Menu aria-hidden />
       </button>
       <Crumbs view={view} catalog={catalog} onPlace={(place) => update({ place, product: null, evidence: false })} />
@@ -319,6 +319,7 @@ function CopyLink() {
     <div className="relative">
       <button
         type="button"
+        tabIndex={0}
         aria-label="Copy link to this view"
         data-tip={status === "failed" ? undefined : message || "Copy link to this view"}
         onClick={() => copy(linkToView(window.location.href, view))}
@@ -371,7 +372,7 @@ function PageHead({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {view.evidence && (
-          <button type="button" onClick={onBack} className={cn(button, "[&_svg]:text-ink")}>
+          <button type="button" tabIndex={0} onClick={onBack} className={cn(button, "[&_svg]:text-ink")}>
             <Undo size={16} aria-hidden />
             Back to {placeNameOf((evidenceOrigin ?? view).place, catalog)}
           </button>

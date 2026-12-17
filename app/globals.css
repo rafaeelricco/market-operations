@@ -90,6 +90,31 @@
   }
 }
 
+/* Forced colors remove the shadows that mark field edges and focus. */
+@media (forced-colors: active) {
+  :is(dialog, [role="dialog"]) {
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+  :is(input:not([type="checkbox"], [type="radio"]), textarea, select) {
+    border: 1px solid ButtonText;
+  }
+  :is(input, select)[aria-invalid="true"] {
+    border: 2px dashed CanvasText;
+  }
+  :is(input, textarea, select):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+  [role="option"][aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  button:is([aria-pressed="true"], [aria-current="true"]) {
+    border: 1px solid ButtonText;
+  }
+}
+
 /* Keyboard-opened surfaces appear immediately, including command-menu handoffs. */
 [data-input="keyboard"] :is(.desk-overlay, .desk-indicator) {
   transition: none;

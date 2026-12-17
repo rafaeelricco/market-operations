@@ -111,7 +111,7 @@ function CommandMenu({ catalog, snapshots, onClose, onAsk, onOpenAlerts }: { cat
             if (results.current) results.current.scrollTop = 0
           }}
           onKeyDown={onKey}
-          className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
+          className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted forced-colors:mr-1 forced-colors:h-8 forced-colors:px-1"
         />
         <button
           type="button"
@@ -154,13 +154,12 @@ function CommandMenu({ catalog, snapshots, onClose, onAsk, onOpenAlerts }: { cat
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => run(item)}
               className={cn(
-                "flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 pointer-coarse:min-h-11",
-                item.type !== "market" && "@max-sm:flex-col @max-sm:items-start @max-sm:gap-0.5 @max-sm:py-2",
+                "flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 @max-sm:flex-col @max-sm:items-start @max-sm:gap-0.5 @max-sm:py-2 pointer-coarse:min-h-11",
                 item === current ? "bg-selected text-ink" : "text-ink-2"
               )}
             >
-              <span className="max-w-full truncate font-medium">{item.label}</span>
-              <span className="max-w-full min-w-0 truncate">{item.detail}</span>
+              <span className={cn("min-w-0 font-medium", item.type === "ask" && "max-w-full truncate")}>{item.label}</span>
+              <span className="min-w-0">{item.detail}</span>
             </div>
           </div>
         ))}

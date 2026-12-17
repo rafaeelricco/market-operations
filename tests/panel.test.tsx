@@ -122,6 +122,7 @@ test("Tab accepts the suggestion and its second citation opens Germany in March"
     })
   ).toBeInTheDocument()
   expect(screen.getByText("High confidence")).toBeInTheDocument()
+  expect(screen.getByRole("status")).toHaveTextContent("Answer ready with high confidence. 3 sources available.")
   await user.click(source)
   expect(onInspect).toHaveBeenCalledWith(
     {
@@ -180,6 +181,7 @@ test("a failed request without any text is not marked AI-generated", async () =>
   await ask(user, "Germany?")
   const answer = within(turn("Germany?"))
   expect(await answer.findByRole("alert")).toHaveTextContent(/connection dropped/i)
+  expect(screen.getByRole("status")).toBeEmptyDOMElement()
   expect(answer.getByText("Copilot", { exact: true })).toBeInTheDocument()
   expect(answer.queryByText("AI-generated")).toBeNull()
   expect(answer.getByText("Asked from Portfolio · May 2026")).toBeInTheDocument()
@@ -206,6 +208,7 @@ test("a low-confidence answer suggests narrowing the question and links to a rec
   const answer = within(turn("Forecast gap?"))
   const records = await answer.findByRole("region", { name: "Sales records" })
   expect(answer.getByText("Low confidence")).toBeInTheDocument()
+  expect(screen.getByRole("status")).toHaveTextContent("Answer ready with low confidence. 1 source available. Check the records or narrow your question.")
   expect(answer.getByText(/narrow the question/i)).toBeInTheDocument()
   expect(answer.getByRole("button", { name: /^Source 1, Italy/ })).toBeEnabled()
   expect(answer.getByRole("button", { name: "Retry" })).toBeEnabled()
@@ -234,6 +237,7 @@ test("a low-confidence fallback states that it has no cited data", async () => {
   await ask(user, "Anything else?")
   const answer = within(turn("Anything else?"))
   expect(await answer.findByText("No cited data")).toBeInTheDocument()
+  expect(screen.getByRole("status")).toHaveTextContent("Answer ready with low confidence. No sources available. Try a different question.")
   expect(answer.getByText("Low confidence")).toBeInTheDocument()
   expect(answer.queryByText(/directional|narrow the question/i)).toBeNull()
   expect(answer.getByRole("button", { name: "Retry" })).toBeEnabled()
@@ -254,10 +258,24 @@ test("only resolved sources open records and all sources retain their numbers", 
   expect(records.getByText(/Source 1 unavailable · Unlisted market/)).toBeVisible()
   expect(records.getByText(/Source 2 unavailable · No scope/)).toBeVisible()
   expect(records.getAllByRole("button")).toHaveLength(1)
+  expect(screen.getByRole("status")).toHaveTextContent("Answer ready with medium confidence. 1 source available.")
   expect(answer.queryByRole("button", { name: /^Source [12],/ })).toBeNull()
   const source = answer.getByRole("button", { name: /^Source 3, Germany/ })
   await user.click(source)
   expect(onInspect).toHaveBeenCalledWith({ place: { type: "market", id: "de" }, product: null, period: "2026-03" }, source)
+})
+
+test("a reply with only unavailable citations does not suggest checking records", async () => {
+  const post = reply("Unconfirmed result.", {
+    kind: "low_confidence",
+    confidence: "low",
+    citations: [{ marketId: "zz" }],
+  })
+  const { user } = renderPanel({ post })
+  await ask(user, "Any records?")
+  await screen.findByText("Low confidence")
+  expect(turn("Any records?")).not.toHaveTextContent("Check the sales records")
+  expect(screen.getByRole("status")).toHaveTextContent("Answer ready with low confidence. No sources available. Try a different question.")
 })
 
 test("an abstention shows the covered dates without confidence or citations", async () => {
@@ -270,6 +288,7 @@ test("an abstention shows the covered dates without confidence or citations", as
   await ask(user, "Germany in 2027?")
   const answer = within(turn("Germany in 2027?"))
   expect(await answer.findByText(/June 2024 to May 2026/)).toBeInTheDocument()
+  expect(screen.getByRole("status")).toHaveTextContent(/^No answer\. Records cover June 2024 to May 2026\.$/)
   expect(answer.getByText("I cannot project next year.")).toBeInTheDocument()
   expect(answer.queryByText(/confidence|No cited data/i)).toBeNull()
   expect(answer.queryByRole("region", { name: "Sales records" })).toBeNull()
@@ -365,6 +384,7 @@ test("Stop mid-stream keeps the partial text and cancels the reader", async () =
   await user.click(screen.getByRole("button", { name: "Stop generating" }))
 
   expect(within(turn(GERMANY_DIP_QUESTION)).getByText(/Stopped before sources arrived/)).toBeInTheDocument()
+  expect(screen.getByRole("status")).toHaveTextContent("Partial answer. Stopped before sources arrived. Retry available.")
   expect(turn(GERMANY_DIP_QUESTION)).toHaveTextContent("Germany's revenue")
   expect(cancelled).toHaveBeenCalledTimes(1)
   expect(aborted).toHaveBeenCalledTimes(1)
@@ -382,14 +402,17 @@ test("a late response after Stop leaves the retry of the same question cancellab
   const { user } = renderPanel({ post })
   await ask(user, "Germany?")
   await user.click(screen.getByRole("button", { name: "Stop generating" }))
+  expect(turn("Germany?")).not.toHaveTextContent("Partial answer")
+  expect(screen.getByRole("status")).toHaveTextContent("Stopped before an answer arrived. Retry available.")
   await user.click(screen.getByRole("button", { name: "Retry" }))
+  expect(screen.getByRole("status")).toHaveTextContent("Generating answer. Asked from Portfolio, May 2026.")
 
   first.resolve(new Response(new ReadableStream<Uint8Array>({ cancel: () => discarded.resolve() })))
   await discarded.promise
   await user.click(screen.getByRole("button", { name: "Stop generating" }))
 
   expect(cancelled).toHaveBeenCalledOnce()
-  expect(screen.getAllByText(/Stopped before sources arrived/)).toHaveLength(2)
+  expect(screen.getAllByText("Stopped before an answer arrived.")).toHaveLength(2)
   expect(screen.queryByRole("alert")).toBeNull()
 })
 
@@ -439,12 +462,49 @@ test("the attention feed lists off-track markets first and Explain asks the copi
   expect(turn(GERMANY_DIP_QUESTION)).toBeInTheDocument()
 })
 
+test("Explain updates the existing status once for the original scope while tokens arrive and the view changes", async () => {
+  const stream = new TransformStream<Uint8Array, Uint8Array>()
+  const writer = stream.writable.getWriter()
+  const { user } = renderPanel({ initialTab: "attention", searchParams: `${GERMANY_MARCH}&product=veltrix`, post: async () => new Response(stream.readable) })
+  const status = screen.getByRole("status")
+  expect(status).toBeEmptyDOMElement()
+  expect(status).toHaveAttribute("aria-live", "polite")
+  await user.click(screen.getByRole("button", { name: "Explain" }))
+  expect(status).toHaveTextContent("Generating answer. Asked from Germany · Veltrix, March 2026.")
+
+  const changed = vi.fn()
+  const observer = new MutationObserver(changed)
+  observer.observe(status, { childList: true, characterData: true, subtree: true })
+  const composer = screen.getByRole("textbox", { name: "Ask the copilot" })
+  await user.type(composer, "Why?")
+  await writer.write(new TextEncoder().encode(frame({ type: "token", value: "Sales fell." })))
+  await screen.findByText("Sales fell.")
+  expect(composer).toHaveFocus()
+  await user.click(screen.getByRole("button", { name: "View France" }))
+  await screen.findByText(/Sent with your question: .*France · May 2026/)
+  observer.disconnect()
+  expect(changed).not.toHaveBeenCalled()
+  expect(screen.getByRole("status")).toBe(status)
+
+  await user.click(screen.getByRole("button", { name: "Attention" }))
+  expect(status).toHaveAttribute("aria-live", "off")
+  await writer.write(new TextEncoder().encode(frame({ type: "done", kind: "normal", confidence: "high", citations: [] })))
+  await writer.close()
+  await screen.findByText("High confidence")
+  expect(status).toHaveAttribute("aria-live", "off")
+  expect(status).toHaveTextContent("Answer ready with high confidence. No sources available.")
+  await user.click(screen.getByRole("button", { name: "Copilot" }))
+  expect(status).toHaveAttribute("aria-live", "polite")
+  expect(composer).toHaveValue("Why?")
+})
+
 test("New conversation discards the partial turn and stops its reader", async () => {
   const { user, aborted, cancelled } = await startPartialAnswer(GERMANY_DIP_QUESTION)
   await user.click(screen.getByRole("button", { name: "New conversation" }))
   expect(aborted).toHaveBeenCalledTimes(1)
   expect(cancelled).toHaveBeenCalledTimes(1)
   expect(screen.queryByRole("article")).not.toBeInTheDocument()
+  expect(screen.getByRole("status")).toBeEmptyDOMElement()
   expect(screen.getByRole("button", { name: "Send question" })).toBeDisabled()
 })
 
