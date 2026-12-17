@@ -1,12 +1,13 @@
 /*
 The server plot and keyboard targets share one coordinate space and market order.
 Pending selections use the same series order as committed scores.
+`withBoard` hands a reader the markets together with exactly the axes they were scored on.
 */
 
-export { type Series, type SeriesKey, CENTER, RADIUS, pointAt, seriesOf }
+export { type Series, type SeriesKey, CENTER, RADIUS, pointAt, seriesOf, withBoard }
 
 import type { RadarSelection } from "@domain/view"
-import type { RadarMarket } from "@server/analysis"
+import type { RadarAxis, RadarBoard, RadarMarket, RadarModel } from "@server/analysis"
 
 type SeriesKey = keyof RadarSelection
 type Series<T = RadarMarket> = { key: SeriesKey; market: T }
@@ -28,3 +29,5 @@ const seriesOf = <T>({ primary, comparison, third }: RadarSelection<T>): Series<
   if (third !== null) series.push({ key: "third", market: third })
   return series
 }
+
+const withBoard = <Result>(model: RadarModel, read: <Axis extends RadarAxis>(board: RadarBoard<Axis>) => Result): Result => (model.snapshot ? read(model) : read(model))

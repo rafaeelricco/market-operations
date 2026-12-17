@@ -51,7 +51,9 @@ The [dataset](data.json) covers 13 markets, four regions and five products from 
 
 Spain beat its forecast, but the dataset still flags it as off track.
 
-Germany’s market share (8.9%) and its share of portfolio revenue (7.3%) measure different things.
+Market share comes from the dataset’s May 2026 snapshot across all products. Germany’s 8.9% is its share of its own market, not of portfolio revenue.
+
+Everyone sees the same number format and currency, wherever they open the dashboard. Copilot’s prepared answers quote figures as text, so a shared link, a sales record and an answer have to read the same in every market. The [formatters](domain/format.ts) share one locale and one currency, and the [server](server/catalog.ts) checks that currency against the dataset.
 
 ## Design decisions
 
@@ -72,7 +74,7 @@ I organized the information in layers. Start with an overview, then explore a ma
 
 **Analyst** lets you dig deeper into the same data with exact figures, a monthly heatmap and a radar chart.
 
-Compare two or three markets on the radar. It ranks them across all 13 markets, with first place at the edge. Revenue and portfolio share rank alike because both use the same sales figures.
+Compare two or three markets on the radar. It ranks them across all 13 markets on revenue, growth, attainment, units and market share, with first place at the edge. Market share only exists for May 2026 across all products, so the radar drops that axis for other months and product filters and says why.
 
 ### Copilot
 
@@ -80,18 +82,21 @@ I wanted Copilot to help people investigate problems and make decisions with con
 
 That means showing where an answer comes from, how reliable it is and when the data can’t answer the question.
 
-The dashboard uses sales records, while [Copilot](components/desk/copilot/) streams [prepared answers](fixtures.json).
+The dashboard uses sales records, while [Copilot](components/desk/copilot/) streams [prepared answers](fixtures.json). Every reply is tagged **AI-generated**. The records it cites open as **Source data**.
 
-Like the [starter handler](reference/chat-route.ts), the [mock route](app/api/chat/route.ts) only receives your question. Filters and chat history don’t affect the reply.
+The starter’s answers didn’t match its own dataset. It named Germany, Italy and Brazil as the three markets at risk. The data flags the United Kingdom, France, Italy and Brazil as at risk, and Germany and Spain as off track. It also described a forecast shortfall, while May finished above plan. I rewrote the answers with figures calculated from `data.json`, and a [test](tests/fixture-accuracy.test.ts) checks them against the records.
+
+The [mock route](app/api/chat/route.ts) receives your question and the view you asked from. Say “here” or “this month” and it names the market and month on your dashboard. Each question shows where it was asked from, so the reply still makes sense after you move on. Chat history doesn’t affect the reply.
 
 | Try asking                          | What happens                                                                       |
 | ----------------------------------- | ---------------------------------------------------------------------------------- |
 | “Give me a portfolio summary”       | Stop midway, keep the partial reply and retry.                                     |
 | “What’s behind the forecast miss?”  | Low confidence. Some markets missed forecast, but May finished above plan overall. |
 | “How will Germany perform in 2027?” | Copilot explains that the data ends in May 2026.                                   |
+| “Why did revenue dip here?”         | From Germany, the cited March answer. From France, a reply without citations.      |
 | “force error”                       | Simulates a timeout on every attempt.                                              |
 
-The mock checks your wording and whether the sources cover your question. Unrecognized phrases and invalid dates get a low-confidence reply without citations.
+The mock checks your wording and whether the sources cover your question. It accepts common rewordings, such as “What markets are at risk?” or “APAC vs Europe”. Unrecognized phrases and invalid dates get a low-confidence reply without citations.
 
 Even with a match, check that the sources answer what you meant.
 
@@ -99,7 +104,7 @@ Even with a match, check that the sources answer what you meant.
 
 ### Architecture
 
-I went with [Next.js](app/page.tsx) and TypeScript, as suggested in the assignment.
+I went with [Next.js](app/page.tsx) and TypeScript, as suggested in the assignment. I didn’t compare frameworks. I saw no clear reason to go a different way.
 
 I wanted to keep most of the data processing on the server and use React in the browser to handle the interactions.
 
@@ -144,7 +149,9 @@ Switching markets, products or modes, or opening and closing a sales record, add
 
 ### Components and styling
 
-I used Base UI for scrolling and shared Tailwind [tokens](app/globals.css) to keep charts and [controls](components/ui/) consistent.
+I set the visual direction from two references, [Fluid Functionalism](https://www.fluidfunctionalism.com/) and [shadcn/ui](https://ui.shadcn.com/), with Geist and Inter for type.
+
+I used Base UI for scrolling and shared Tailwind [tokens](app/globals.css) to keep charts and [controls](components/ui/) consistent. I kept the styles in Tailwind instead of importing a prototype’s stylesheet.
 
 [Navigation](components/desk/navigation.tsx) handles the sidebar and header. I grouped the [dashboard components](components/desk/) by feature.
 
@@ -176,6 +183,8 @@ I used `fetch` so I could POST a question and let users stop a reply midstream.
 
 A server-sent event can arrive in chunks, so the [reader](src/api/read-chat.ts) waits for the full event before Zod checks it against the [contract](CONTRACT.md).
 
+The first reader handled the stream by hand. I asked why it wasn’t using the `Future` and `Stream` abstractions from my own projects, and moved it onto them.
+
 The [reader](src/api/read-chat.ts) returns a [Stream](lib/stream.ts) of validated events. I wanted to keep two outcomes distinct. A server can send a valid `error` event, or the connection can drop before an answer arrives. The first goes through `forEach` like any other event. The second rejects the [Future](lib/future.ts) that `forEach` returns, with a typed reason.
 
 [Copilot](components/desk/copilot/use-copilot.ts) starts the request with `fork` and keeps its cancel function. Stop aborts the request and preserves the partial answer. The [reducer](domain/chat.ts) ignores late events from previous requests and marks a reply as cut off if the body closes before a final event.
@@ -190,7 +199,7 @@ curl -N http://localhost:3000/api/chat \
 
 ### Alerts
 
-I used React Hook Form for [alerts](components/desk/alerts/) and Zod for validation. Fluture lets me cancel saves and streams the same way.
+I used React Hook Form for [alerts](components/desk/alerts/) and Zod for validation. I have my own schema library, but for this project I kept Zod. Fluture lets me cancel saves and streams the same way.
 
 When you save an alert, it appears in the list right away. If the save fails, the row disappears but you keep your draft.
 
@@ -240,30 +249,47 @@ I can test chart values and whether a tooltip opens. But I still use the app mys
 
 ### What I skipped
 
-Since Copilot uses prepared answers, I tested the assignment questions and known date issues. I skipped testing every possible phrasing.
+Since Copilot uses prepared answers, I tested the assignment questions, common rewordings and known date issues. I skipped testing every possible phrasing.
 
-I kept strict TypeScript, import restrictions and a cognitive complexity limit of 10 per function.
+At one point I cut the test suite roughly in half and kept the tests for what matters most. I’d add more integration tests as the app grows.
 
-In personal projects, I also check dependency graphs for circular imports. That felt excessive for a fixed dataset and mock backend. I’d revisit those checks and add integration tests as the app grows.
+## Engineering standards
+
+### What I followed
+
+- Strict TypeScript, with no `any` and no casts.
+- Pure functions and small state machines for decisions, with effects at the edges.
+- A cognitive complexity limit of 10 per function. A function that goes over gets refactored.
+- [Import restrictions](eslint.config.mjs) between `lib/`, `domain/`, `server/` and the components.
+- `lib/` only holds abstractions I’d reuse in another project.
+- Every change goes through a pull request, and [CI](.github/workflows/check.yml) has to pass before I merge.
+
+### What I skipped
+
+In personal projects, I also check dependency graphs for circular imports. That felt excessive for a fixed dataset and mock backend.
+
+I deferred the stretch goals until both surfaces worked. Then I added the command palette and a Copilot that knows the current view. I skipped live mode and Storybook. The largest table has 13 rows, so I didn’t virtualize it.
 
 ## Production
 
 ### Performance
 
-I measured a local production build **before the ECharts migration**. Each result is the median of three cold runs per device profile.
+I measured a local production build. Each result is the median of three cold runs per device profile.
 
 | Local measurement          | Desktop | Emulated phone |     Budget |
 | -------------------------- | ------: | -------------: | ---------: |
-| Largest Contentful Paint   |   56 ms |         464 ms | ≤ 2,500 ms |
-| Interaction to Next Paint  |   40 ms |          56 ms |   ≤ 200 ms |
+| Largest Contentful Paint   |   96 ms |         476 ms | ≤ 2,500 ms |
+| Interaction to Next Paint  |   56 ms |          88 ms |   ≤ 200 ms |
 | Cumulative Layout Shift    |   0.000 |          0.006 |      ≤ 0.1 |
-| Initial encoded JavaScript |  323 KB |         323 KB |   ≤ 350 KB |
+| Initial encoded JavaScript |  319 KB |         319 KB |   ≤ 350 KB |
 
 I ran Chromium at 1440 × 900 and 375 × 812. On mobile, I used a 4× CPU slowdown, 100 ms latency and a 3.2 Mbps connection.
 
-Each time, I asked for a portfolio summary, opened Veltrix’s sales record, went back and switched to Analyst.
+Each time, I asked for a portfolio summary, opened the first cited sales record, went back and switched to Analyst.
 
-No task exceeded 50 ms during streaming. Firefox separately flagged slow scrolling in Analyst.
+No task exceeded 50 ms during streaming. Before the charts moved to ECharts, Firefox flagged slow scrolling in Analyst. I haven’t re-tested that.
+
+Measuring this found a layout shift of 0.205 on about one in three cold desktop loads. The board painted before the side panel arrived, then narrowed. The board now reserves the panel’s width, and the shift is gone in 12 cold loads.
 
 If you scroll up during a reply, auto-scroll stops so you can keep reading.
 
@@ -277,9 +303,11 @@ The dashboard and chat need a Next.js runtime. I’d cache hashed assets on the 
 
 I added [page](app/error.tsx) and [root](app/global-error.tsx) error boundaries so users can retry when something goes wrong.
 
-[Telemetry](components/web-vitals.tsx) stays in the browser.
+[Telemetry](components/web-vitals.tsx) sends Web Vitals and rendering errors to a [small route](app/api/telemetry/route.ts). The route checks each signal against a [schema](src/api/telemetry-contract.ts) and writes one JSON line to the server log. On Vercel, that’s the runtime log.
 
-In production, I’d track Web Vitals at the 75th percentile by device, rendering errors, time to first token and failed saves.
+A rendering error carries the boundary name and the Next.js error digest. Errors thrown in the browser have no digest.
+
+In production, I’d send these to a monitoring service and track Web Vitals at the 75th percentile by device, rendering errors, time to first token and failed saves.
 
 I’d keep URLs, questions, answers and raw exceptions out of those reports.
 
@@ -294,6 +322,20 @@ So I brought in visual references and guided the next iterations. I think this i
 I updated the [agent instructions](.claude/skills/market-ops/SKILL.md) as I made decisions about the architecture.
 
 For fixes, I described what happened, what I expected, which files to change and how to verify the result.
+
+What I do:
+
+- Ask for a plan before any code. I want to see what the agent will do first.
+- Split the work into small pull requests and merge only when CI is green.
+- Run agents in parallel on separate files, and verify each batch before starting the next.
+- Ask for before-and-after screenshots when a refactor shouldn’t change how things look.
+- Ask a second session to check what the first one says it fixed.
+
+What I don’t:
+
+- Merge code that ignores the project’s patterns, even when it works.
+- Accept a partial migration. When an agent proposed moving only the radar to ECharts, I asked for all the charts.
+- Trust tests to judge the design. Taste is the part a test doesn’t catch.
 
 Codex split the work into pull requests. A separate review caught a date we were reading as January. The [regression test](tests/chat-route.test.ts) checks that `06/01/2026` means June 1, outside the dataset.
 

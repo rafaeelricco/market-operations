@@ -30,7 +30,9 @@ outside the catch.
 
 [Page](../../../../app/error.tsx) and [root](../../../../app/global-error.tsx) fallbacks use Next.js
 `retry` to request the current selection again. Keep the root fallback independent of the failed layout.
-The [local reporter](../../../../components/web-vitals.tsx) emits the boundary name or a finite Web Vital.
+The [reporter](../../../../components/web-vitals.tsx) emits the boundary name with the error digest, or a finite
+Web Vital. Each signal matches the [telemetry contract](../../../../src/api/telemetry-contract.ts) and is beaconed
+to the [telemetry route](../../../../app/api/telemetry/route.ts), which logs one structured line per valid signal.
 Leave exception objects, navigation URLs, prompts, sales figures and performance entries out of these events.
 Exercise the [fallback actions](../../../../tests/recovery.test.tsx) and the
 [browser reporter](../../../../tests/e2e/web-vitals.spec.ts) when changing either contract.

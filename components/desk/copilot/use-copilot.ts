@@ -2,10 +2,11 @@
 The copilot conversation and its active reader.
 
 Each question gets a fresh run id, even when the user repeats the same question.
+`ask` sends the scope on screen at that moment. `retry` resends the scope its turn was first asked from.
 
-    ask
+    ask | retry
         |-- 1. cancelActiveRead
-        |-- 2. dispatch    start the next turn
+        |-- 2. dispatch    start the next turn with its scope
         +--> 3. readChat   forEach dispatches events, fork reports failure or closure
 
 Stop keeps the partial text. Reset clears the thread. Both cancel the active read.
@@ -21,12 +22,14 @@ import type { Cancel } from "@lib/future"
 import type { Catalog } from "@domain/catalog"
 import type { ChatEvent } from "@api/chat-contract"
 import { readChat } from "@api/read-chat"
-import { type ChatInput, type ChatState, EMPTY_CHAT, chatStep } from "@domain/chat"
+import { type ChatInput, type ChatState, type Turn, EMPTY_CHAT, chatStep, contextOf } from "@domain/chat"
 import { evidenceOf } from "@domain/citations"
+import type { Scope } from "@domain/view"
 
 type Copilot = {
   state: ChatState
   ask(question: string): void
+  retry(turn: Pick<Turn, "question" | "askedFrom">): void
   stop(): void
   reset(): void
 }
@@ -66,7 +69,7 @@ const chatInputOf = (event: ChatEvent, run: number, catalog: Catalog): ChatInput
   }
 }
 
-function useCopilot(catalog: Catalog, post: typeof fetch = fetch): Copilot {
+function useCopilot(catalog: Catalog, { place, product, period }: Scope, post: typeof fetch = fetch): Copilot {
   const [state, dispatch] = useReducer(chatStep, EMPTY_CHAT)
   const run = useRef(0)
   const cancel = useRef<Cancel | null>(null)
@@ -78,7 +81,7 @@ function useCopilot(catalog: Catalog, post: typeof fetch = fetch): Copilot {
 
   useEffect(() => () => cancel.current?.(), [])
 
-  const ask = (question: string) => {
+  const start = (question: string, askedFrom: Scope) => {
     cancelActiveRead()
     run.current += 1
     const id = run.current
@@ -86,14 +89,17 @@ function useCopilot(catalog: Catalog, post: typeof fetch = fetch): Copilot {
       if (run.current === input.run) cancel.current = null
       dispatch(input)
     }
-    dispatch({ type: "ask", run: id, question })
-    cancel.current = readChat(question, post)
+    dispatch({ type: "ask", run: id, question, askedFrom })
+    cancel.current = readChat({ question, context: contextOf(askedFrom) }, post)
       .forEach((event) => dispatch(chatInputOf(event, id, catalog)))
       .fork(
         (failure) => finish({ type: "failed", run: id, failure }),
         () => finish({ type: "ended", run: id })
       )
   }
+
+  const ask = (question: string) => start(question, { place, product, period })
+  const retry = (turn: Pick<Turn, "question" | "askedFrom">) => start(turn.question, turn.askedFrom)
 
   const stop = () => {
     cancelActiveRead()
@@ -105,5 +111,5 @@ function useCopilot(catalog: Catalog, post: typeof fetch = fetch): Copilot {
     dispatch({ type: "reset" })
   }
 
-  return { state, ask, stop, reset }
+  return { state, ask, retry, stop, reset }
 }

@@ -3,6 +3,7 @@ import data from "@/data.json"
 import { attentionMarketsOf, marketsOf, productsOf, regionsOf } from "@domain/catalog"
 import { catalog, catalogFrom } from "@server/catalog"
 import { snapshotsAt } from "@server/metrics"
+import { CURRENCY } from "@domain/format"
 import { LATEST_PERIOD, MARKET_IDS, PERIODS, PRODUCT_IDS, REGION_IDS } from "@domain/ids"
 
 test("the literal id lists match data.json in order", () => {
@@ -11,6 +12,7 @@ test("the literal id lists match data.json in order", () => {
   expect(PRODUCT_IDS).toEqual(data.products.map((p) => p.id))
   expect(PERIODS).toEqual(data.meta.periods)
   expect(LATEST_PERIOD).toBe(data.meta.latestPeriod)
+  expect(CURRENCY).toBe(data.meta.currency)
 })
 
 test("ordered catalog lists match the dataset even when the indexes were built in reverse", () => {

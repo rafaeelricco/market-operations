@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest"
 import { failure } from "@lib/failure"
 import { readChat } from "@api/read-chat"
 import { POST } from "@/app/api/chat/route"
-import type { ChatEvent, DoneEvent } from "@api/chat-contract"
+import type { ChatContext, ChatEvent, DoneEvent } from "@api/chat-contract"
 
 const route: typeof fetch = async (_input, init) => POST(new Request("http://localhost/api/chat", init))
 
@@ -18,16 +18,30 @@ const bodyOf = (chunks: Uint8Array[]) =>
 const encode = (text: string) => new TextEncoder().encode(text)
 const frame = (event: ChatEvent) => `data: ${JSON.stringify(event)}\n\n`
 
-const read = (question: string, post: typeof fetch): { events: ChatEvent[]; outcome: Promise<void> } => {
+const read = (question: string, post: typeof fetch, context?: ChatContext): { events: ChatEvent[]; outcome: Promise<void> } => {
   const events: ChatEvent[] = []
   const { promise, reject, resolve } = Promise.withResolvers<void>()
-  readChat(question, post)
+  readChat({ question, context }, post)
     .forEach((event) => events.push(event))
     .fork(reject, resolve)
   return { events, outcome: promise }
 }
 
 describe("readChat", () => {
+  test("posts the question with the dashboard context it was asked from", async () => {
+    const post = vi.fn<typeof fetch>(async () => new Response(bodyOf([])))
+    const context: ChatContext = { marketId: "de", period: "2026-03" }
+    const { outcome } = read("Why did revenue dip here?", post, context)
+    await expect(outcome).resolves.toBeUndefined()
+    expect(post).toHaveBeenCalledExactlyOnceWith("/api/chat", expect.objectContaining({ method: "POST", body: JSON.stringify({ question: "Why did revenue dip here?", context }) }))
+  })
+
+  test("posts only the question when no context is given", async () => {
+    const post = vi.fn<typeof fetch>(async () => new Response(bodyOf([])))
+    await read("Why?", post).outcome
+    expect(post.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ question: "Why?" }))
+  })
+
   test("delivers the error event and resolves", async () => {
     const { events, outcome } = read("force error", route)
     await expect(outcome).resolves.toBeUndefined()
@@ -136,7 +150,7 @@ describe("readChat", () => {
     const body = new ReadableStream<Uint8Array>({ pull, cancel: cancelBody }, { highWaterMark: 0 })
     const onEvent = vi.fn()
     const settle = vi.fn()
-    const read = readChat("Why?", post).forEach(onEvent)
+    const read = readChat({ question: "Why?" }, post).forEach(onEvent)
     expect(post).not.toHaveBeenCalled()
     const cancel = read.fork(settle, settle)
     cancel()
@@ -156,7 +170,7 @@ describe("readChat", () => {
     const body = new ReadableStream<Uint8Array>({ pull: () => pending.resolve(), cancel: cancelBody }, { highWaterMark: 0 })
     const onEvent = vi.fn()
     const settle = vi.fn()
-    const cancel = readChat("Why?", async () => new Response(body))
+    const cancel = readChat({ question: "Why?" }, async () => new Response(body))
       .forEach(onEvent)
       .fork(settle, settle)
     await pending.promise
@@ -181,7 +195,7 @@ describe("readChat", () => {
     })
     const events: ChatEvent[] = []
     const settle = vi.fn()
-    const cancel = readChat("Why?", async () => new Response(body))
+    const cancel = readChat({ question: "Why?" }, async () => new Response(body))
       .forEach((event) => {
         events.push(event)
         cancel()

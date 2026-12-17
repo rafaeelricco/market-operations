@@ -1,23 +1,35 @@
 /*
 The fallback for a failed page or root layout gives keyboard users a way to retry the current view.
 It works independently of the Desk and its routing context.
+Each mounted fallback reports its boundary once. Of the thrown value only a short string `digest` is read.
+The message, stack and any other field stay out of the report and the page.
 */
 
 export { Recovery }
 
 import { useEffect, useRef } from "react"
+import { z } from "zod"
 import { reportBoundary, type Boundary } from "@/components/web-vitals"
+import { digest } from "@api/telemetry-contract"
 
-function Recovery({ boundary, retry }: { boundary: Boundary; retry(): void }) {
+const thrown = z.object({ digest })
+
+function digestOf(error: unknown): string | undefined {
+  const parsed = thrown.safeParse(error)
+  return parsed.success ? parsed.data.digest : undefined
+}
+
+function Recovery({ boundary, error, retry }: { boundary: Boundary; error: unknown; retry(): void }) {
   const title = useRef<HTMLHeadingElement>(null)
   const reported = useRef(false)
+  const errorDigest = digestOf(error)
 
   useEffect(() => {
     title.current?.focus()
     if (reported.current) return
     reported.current = true
-    reportBoundary(boundary)
-  }, [boundary])
+    reportBoundary(boundary, errorDigest)
+  }, [boundary, errorDigest])
 
   return (
     <main className="grid min-h-dvh place-items-center bg-canvas p-4 text-ink">

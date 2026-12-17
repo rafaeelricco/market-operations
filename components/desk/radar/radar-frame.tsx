@@ -1,7 +1,8 @@
 /*
-A comparison of two or three markets ranked against all markets on five measures.
+A comparison of two or three markets ranked against all markets on each measure.
 
 The outer edge represents first place. Only the first selector changes the board's market.
+Market share is a measure only in the latest all-product snapshot. Other views drop it and say so.
 Selectors follow the latest URL choices while the plot and table wait for the server's scores.
 The selectors and focus targets share the same markers over the server-rendered plot.
 Each selector updates its own URL key. Changing the first market also preserves an implicit comparison.
@@ -14,7 +15,7 @@ export { RadarFrame }
 
 import { ScrollArea } from "@ui/scroll-area"
 import { useState, type KeyboardEvent, type ReactElement } from "react"
-import { CENTER, RADIUS, pointAt, seriesOf, type Series, type SeriesKey } from "@desk/radar/radar-layout"
+import { CENTER, RADIUS, pointAt, seriesOf, withBoard, type Series, type SeriesKey } from "@desk/radar/radar-layout"
 import { Frame } from "@desk/frame"
 import { useView } from "@desk/use-view"
 import { DataTable, Radar as RadarIcon } from "@ui/icons"
@@ -22,9 +23,9 @@ import { IconSwap } from "@ui/icon-swap"
 import { hasModifier } from "@ui/kbd"
 import { NativeSelect, NativeSelectOption } from "@ui/native-select"
 import { rovingIndex } from "@ui/toggle"
-import type { RadarAxis, RadarModel } from "@server/analysis"
-import { compact, count, formatPeriod, percent } from "@domain/format"
-import { isMarketId, type MarketId } from "@domain/ids"
+import type { RadarAxis, RadarBoard, RadarMarket, RadarModel } from "@server/analysis"
+import { compact, count, formatPeriod, formatPeriodLong, percent } from "@domain/format"
+import { LATEST_PERIOD, isMarketId, type MarketId } from "@domain/ids"
 import { cn } from "@ui/utils"
 
 const AXIS_LABEL: Record<RadarAxis, string> = {
@@ -32,14 +33,14 @@ const AXIS_LABEL: Record<RadarAxis, string> = {
   growth: "YoY",
   attainment: "Attainment",
   units: "Units",
-  portfolioShare: "Portfolio share",
+  marketShare: "Market share",
 }
 const AXIS_VALUE: Record<RadarAxis, (n: number) => string> = {
   revenue: (n) => compact(n),
   growth: (n) => percent(n, true),
   attainment: (n) => percent(n),
   units: count,
-  portfolioShare: (n) => percent(n),
+  marketShare: (n) => percent(n),
 }
 
 const SERIES = {
@@ -58,9 +59,9 @@ const anchorOf = (x: number): "start" | "end" | "middle" =>
 function RadarFrame({ model, chart }: { model: RadarModel; chart: ReactElement | null }) {
   const { radar, update } = useView()
   const [showTable, setTable] = useState(false)
-  const table = showTable || !chart
+  const plot = showTable ? null : chart
+  const table = plot === null
   const { primary, comparison, third } = radar
-  const series = seriesOf(model)
   const selections = seriesOf(radar)
   const next = model.choices.find(({ id }) => id !== primary && id !== comparison)
 
@@ -113,13 +114,14 @@ function RadarFrame({ model, chart }: { model: RadarModel; chart: ReactElement |
           ))}
         </div>
       </div>
-      {table ?
-        <RankTable model={model} series={series} />
-      : <RadarPlot axes={model.axes} series={series} chart={chart} />}
-      <p className={cn("mt-2 text-xs text-muted peer-focus-within/radar:hidden", table && "px-3 pb-2")}>
+      {withBoard(model, (board) =>
+        plot ? <RadarPlot board={board} chart={plot} /> : <RankTable board={board} caption={`Values and ranks among ${model.choices.length} markets, ${formatPeriod(model.period)}`} />
+      )}
+      <p className={cn("mt-2 text-xs text-muted peer-focus-within/radar:hidden", table && "px-3 last:pb-2")}>
         Rank among {model.choices.length} markets
         {!table && " · #1 at the edge"} · {formatPeriod(model.period)}
       </p>
+      {!model.snapshot && <p className={cn("mt-1 text-xs text-muted", table && "px-3 pb-2")}>Market share is reported for {formatPeriodLong(LATEST_PERIOD)} across all products.</p>}
     </Frame>
   )
 }
@@ -148,8 +150,10 @@ function MarketSelect({ seriesKey, value, choices, onSelect }: { seriesKey: Seri
   )
 }
 
-function RadarPlot({ axes, series, chart }: { axes: RadarAxis[]; series: Series[]; chart: ReactElement }) {
+function RadarPlot<Axis extends RadarAxis>({ board, chart }: { board: RadarBoard<Axis>; chart: ReactElement }) {
   const [cursor, setCursor] = useState({ row: 0, column: 0 })
+  const { axes } = board
+  const series = seriesOf(board)
   const rows = series.map(({ key, market }) => ({
     key,
     market,
@@ -220,7 +224,7 @@ function RadarPlot({ axes, series, chart }: { axes: RadarAxis[]; series: Series[
   )
 }
 
-function RadarLabels({ axes, series }: { axes: RadarAxis[]; series: Series[] }) {
+function RadarLabels<Axis extends RadarAxis>({ axes, series }: { axes: readonly Axis[]; series: Series<RadarMarket<Axis>>[] }) {
   return axes.map((axis, i) => {
     const { x: tx, y: ty } = pointAt(i, axes.length, RADIUS + LABEL_GAP)
     const lines = AXIS_LABEL[axis].split(" ")
@@ -245,13 +249,12 @@ function RadarLabels({ axes, series }: { axes: RadarAxis[]; series: Series[] }) 
   })
 }
 
-function RankTable({ model, series }: { model: RadarModel; series: Series[] }) {
+function RankTable<Axis extends RadarAxis>({ board, caption }: { board: RadarBoard<Axis>; caption: string }) {
+  const series = seriesOf(board)
   return (
     <ScrollArea orientation="horizontal" className="mt-2" viewportProps={{ "aria-label": "Comparison columns" }}>
       <table className="w-full border-separate border-spacing-0 text-right whitespace-nowrap @max-xs:[&_tr>:not(:first-child)]:pl-1.25 @max-xs:[&_tr>:not(:last-child)]:pr-1.25">
-        <caption className="sr-only">
-          Values and ranks among {model.choices.length} markets, {formatPeriod(model.period)}
-        </caption>
+        <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="text-xs text-muted">
             <th scope="col" className="sticky top-0 left-0 z-10 h-8 rounded-l-chip bg-surface-2 px-3 text-left font-medium">
@@ -265,7 +268,7 @@ function RankTable({ model, series }: { model: RadarModel; series: Series[] }) {
           </tr>
         </thead>
         <tbody>
-          {model.axes.map((axis) => (
+          {board.axes.map((axis) => (
             <tr key={axis} className="*:h-10 *:border-b *:px-3 last:*:border-transparent">
               <th scope="row" className="sticky left-0 bg-surface text-left font-normal">
                 {AXIS_LABEL[axis]}

@@ -10,6 +10,7 @@ The panel docks beside the board or floats over it. Navigation requests changes 
 Back restores the filters and focuses the source or, if it is hidden, the dashboard heading.
 Queued jumps belong to the requested mode. A new mode or record cancels the jump before focus moves.
 The phone and floating queries match the md and rail breakpoints. The server assumes a docked panel.
+The board reserves the docked panel's width, so a first paint that arrives before the panel does not reflow.
 Keep the opener through overlay handoffs and use the panel trigger if resizing hides it.
 */
 
@@ -28,7 +29,7 @@ import { NO_SURFACE, announcementOf, isCommandShortcut, isPanelShown, sectionId,
 import { useView } from "@desk/use-view"
 import type { AlertRule } from "@domain/alerts"
 import { attentionMarketsOf, type Catalog, type MarketSnapshot } from "@domain/catalog"
-import { count, formatPeriodLong } from "@domain/format"
+import { CURRENCY, count, formatPeriodLong } from "@domain/format"
 import { LATEST_PERIOD, MARKET_IDS, PERIODS, PRODUCT_IDS } from "@domain/ids"
 import { sameScope, type Mode, type Scope, type View } from "@domain/view"
 import { ScrollArea } from "@ui/scroll-area"
@@ -135,7 +136,7 @@ function revealSection(main: HTMLElement, section: Section | "record"): boolean 
 
 function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalog: Catalog; snapshots: MarketSnapshot[]; failSaves: boolean; recordScope: Scope | null; children: ReactNode }) {
   const { view, update, pending, evidenceOrigin } = useView()
-  const copilot = useCopilot(catalog)
+  const copilot = useCopilot(catalog, view)
 
   const [surface, send] = useReducer(surfaceStep, NO_SURFACE)
   const [docked, setDocked] = useState(true)
@@ -256,7 +257,7 @@ function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalo
     >
       <Navigation controls={controls} nav={nav} floatingPanelOpen={floatingPanelOpen} activeTab={activeTab} alertCount={alerts.length} jump={jump} togglePanel={togglePanel} />
 
-      <div inert={boardInert} className={cn("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface", "md:my-2 md:mr-2 md:rounded-frame md:shadow-ring", docked && "rail:mr-0")}>
+      <div inert={boardInert} className={cn("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface", "md:my-2 md:mr-2 md:rounded-frame md:shadow-ring", docked && "rail:mr-88")}>
         <DeskHeader controls={controls} catalog={catalog} view={view} update={update} panelShown={activeTab !== null} panelTrigger={panelTrigger} onOpenPanel={() => openPanel(tab)} />
 
         <ScrollArea
@@ -278,7 +279,7 @@ function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalo
           <PageHead view={view} catalog={catalog} evidenceOrigin={evidenceOrigin} onBack={back} onChange={update} onSetAlert={() => send({ type: "open", surface: "alerts" })} />
           <div className={cn("grid gap-(--board-gap) transition-opacity [--board-gap:8px] @min-[480px]/main:[--board-gap:12px]", pending && "opacity-60 delay-150")}>{children}</div>
           <footer className="mt-5 flex flex-wrap justify-between gap-3 border-t pt-3 text-xs text-muted">
-            <span>Monthly sales records · USD</span>
+            <span>Monthly sales records · {CURRENCY}</span>
             <span>{COVERAGE}</span>
           </footer>
         </ScrollArea>
@@ -294,7 +295,7 @@ function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalo
         className={cn(
           "fixed inset-0 z-40 min-h-0 min-w-0 md:inset-y-2 md:right-2 md:left-auto md:w-95 md:rounded-frame md:shadow-floating",
           surface === "panel" ? "flex" : "hidden",
-          "rail:static rail:z-auto rail:my-2 rail:mr-2 rail:ml-2 rail:w-84 rail:flex-none rail:shadow-none",
+          "rail:z-auto rail:w-84 rail:shadow-none",
           docked ? "rail:flex" : "rail:hidden"
         )}
       >

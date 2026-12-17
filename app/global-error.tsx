@@ -9,14 +9,14 @@ export { GlobalError as default }
 import { Recovery } from "@/components/recovery"
 import "@/app/globals.css"
 
-function GlobalError({ retry }: { error: unknown; retry(): void }) {
+function GlobalError({ error, retry }: { error: unknown; retry(): void }) {
   return (
     <html lang="en">
       <head>
         <title>Workspace unavailable · Market Operations</title>
       </head>
       <body>
-        <Recovery boundary="root" retry={retry} />
+        <Recovery boundary="root" error={error} retry={retry} />
       </body>
     </html>
   )

@@ -9,8 +9,8 @@ export { Radar }
 import "server-only"
 import { renderPlot, type PlotOptions } from "@desk/echarts"
 import { RadarFrame } from "@desk/radar/radar-frame"
-import { CENTER, RADIUS, seriesOf } from "@desk/radar/radar-layout"
-import type { RadarModel } from "@server/analysis"
+import { CENTER, RADIUS, seriesOf, withBoard } from "@desk/radar/radar-layout"
+import type { RadarAxis, RadarBoard, RadarModel } from "@server/analysis"
 
 const line = "var(--color-line)"
 const ink = "var(--color-ink)"
@@ -20,6 +20,12 @@ const styles = {
   comparison: { lineStyle: { color: "var(--color-muted)", type: [5, 3] } },
   third: { lineStyle: { color: "var(--color-graphite)", type: [1, 3] } },
 }
+
+const polygons = <Axis extends RadarAxis>(board: RadarBoard<Axis>) =>
+  seriesOf(board).map(({ key, market }) => ({
+    ...styles[key],
+    value: board.axes.map((axis) => market.scores[axis].reach),
+  }))
 
 const radarOptions = (model: RadarModel): PlotOptions => ({
   radar: {
@@ -38,10 +44,7 @@ const radarOptions = (model: RadarModel): PlotOptions => ({
     silent: true,
     symbol: "none",
     lineStyle: { width: 1.5, cap: "round" },
-    data: seriesOf(model).map(({ key, market }) => ({
-      ...styles[key],
-      value: model.axes.map((axis) => market.scores[axis].reach),
-    })),
+    data: withBoard(model, polygons),
   },
 })
 

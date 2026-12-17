@@ -7,10 +7,10 @@ import { afterEach, assert, beforeEach, expect, test, vi } from "vitest"
 import { POST } from "@/app/api/chat/route"
 import type { ChatEvent, DoneEvent } from "@api/chat-contract"
 import { Panel, type PanelTab } from "@desk/panel"
-import { ViewProvider } from "@desk/use-view"
+import { ViewProvider, useView } from "@desk/use-view"
 import { useCopilot } from "@desk/copilot/use-copilot"
 import { catalog } from "@server/catalog"
-import { GERMANY_DIP_QUESTION } from "@desk/copilot/questions"
+import { GERMANY_DIP_QUESTION, HERE_DIP_QUESTION } from "@desk/copilot/questions"
 import { LATEST_PERIOD } from "@domain/ids"
 import { snapshotsAt } from "@server/metrics"
 import type { InspectRecord } from "@desk/surface"
@@ -34,38 +34,45 @@ const germanyReply = reply("Germany dipped in March.", {
 type PanelOptions = {
   initialTab?: PanelTab
   post?: typeof fetch
+  searchParams?: string
 }
 
 function Harness({
   initialTab = "copilot",
   post = route,
   onInspect,
-}: PanelOptions & {
+}: Omit<PanelOptions, "searchParams"> & {
   onInspect: InspectRecord
 }) {
-  const copilot = useCopilot(catalog, post)
+  const { view, update } = useView()
+  const copilot = useCopilot(catalog, view, post)
   const [tab, setTab] = useState<PanelTab>(initialTab)
   return (
-    <Panel
-      catalog={catalog}
-      snapshots={snapshots}
-      alerts={[]}
-      copilot={copilot}
-      tab={tab}
-      onTabChange={setTab}
-      floating={false}
-      onClose={() => undefined}
-      onInspect={onInspect}
-      onOpenAlerts={() => undefined}
-    />
+    <>
+      <button type="button" onClick={() => update({ place: { type: "market", id: "fr" }, period: LATEST_PERIOD })}>
+        View France
+      </button>
+      <Panel
+        catalog={catalog}
+        snapshots={snapshots}
+        alerts={[]}
+        copilot={copilot}
+        tab={tab}
+        onTabChange={setTab}
+        floating={false}
+        onClose={() => undefined}
+        onInspect={onInspect}
+        onOpenAlerts={() => undefined}
+      />
+    </>
   )
 }
 
-function renderPanel(options: PanelOptions = {}) {
+function renderPanel({ searchParams = "", ...options }: PanelOptions = {}) {
   const user = userEvent.setup()
   const onInspect = vi.fn<InspectRecord>()
   const view = render(
-    <NuqsTestingAdapter>
+    <NuqsTestingAdapter hasMemory searchParams={searchParams}>
       <ViewProvider markets={catalog.markets}>
         <Harness {...options} onInspect={onInspect} />
       </ViewProvider>
@@ -79,6 +86,9 @@ const ask = async (user: ReturnType<typeof userEvent.setup>, question: string) =
 }
 
 const turn = (question: string) => screen.getByRole("article", { name: `Answer to: ${question}` })
+
+const GERMANY_MARCH = "?market=de&period=2026-03"
+const sentBody = (post: { mock: { calls: Parameters<typeof fetch>[] } }, call: number) => post.mock.calls[call]?.[1]?.body
 
 class HistoryObserver {
   disconnect() {}
@@ -122,6 +132,58 @@ test("Tab accepts the suggestion and its second citation opens Germany in March"
     source
   )
 }, 10_000)
+
+test("a question carries the view it was asked from and its reply is marked AI-generated", async () => {
+  const post = vi.fn(germanyReply)
+  const { user } = renderPanel({ post, searchParams: GERMANY_MARCH })
+  expect(screen.getByText(/prepared answers\. Say “here” or “this month” to ask about the current view\./)).toBeInTheDocument()
+  expect(screen.getByText("Sent with your question: Germany · Mar 2026")).toBeInTheDocument()
+  expect(screen.queryByText(/Only your question is sent|Dashboard filters/)).toBeNull()
+
+  await user.click(screen.getByRole("textbox", { name: "Ask the copilot" }))
+  await user.keyboard("{Tab}{Enter}")
+  const answer = within(turn(HERE_DIP_QUESTION))
+  expect(await answer.findByText("High confidence")).toBeInTheDocument()
+  expect(sentBody(post, 0)).toBe(JSON.stringify({ question: HERE_DIP_QUESTION, context: { marketId: "de", period: "2026-03" } }))
+  expect(answer.getByText("Asked from Germany · Mar 2026")).toBeInTheDocument()
+  expect(answer.getByText("Copilot", { exact: true })).toBeInTheDocument()
+  expect(answer.getByText("AI-generated", { exact: true })).toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: GERMANY_DIP_QUESTION })).toBeNull()
+})
+
+test("Retry resends the view the question was first asked from after the dashboard moves on", async () => {
+  const partial = frame({ type: "token", value: "Partial result" })
+  const post = vi.fn(germanyReply).mockResolvedValueOnce(new Response(partial))
+  const { user } = renderPanel({ post, searchParams: GERMANY_MARCH })
+  await ask(user, "Why here?")
+  expect(await screen.findByRole("alert")).toHaveTextContent(/cut off/i)
+  expect(within(turn("Why here?")).getByText("AI-generated")).toBeInTheDocument()
+
+  await user.click(screen.getByRole("button", { name: "View France" }))
+  expect(await screen.findByText("Sent with your question: France · May 2026")).toBeInTheDocument()
+  await user.click(screen.getByRole("button", { name: "Retry" }))
+  await screen.findByText("High confidence")
+
+  const context = { marketId: "de", period: "2026-03" }
+  expect(sentBody(post, 0)).toBe(JSON.stringify({ question: "Why here?", context }))
+  expect(sentBody(post, 1)).toBe(JSON.stringify({ question: "Why here?", context }))
+  expect(screen.getAllByText("Asked from Germany · Mar 2026")).toHaveLength(2)
+  expect(screen.getByRole("region", { name: "Conversation history" })).toHaveFocus()
+
+  await ask(user, "And now?")
+  expect(sentBody(post, 2)).toBe(JSON.stringify({ question: "And now?", context: { marketId: "fr", period: LATEST_PERIOD } }))
+  expect(within(turn("And now?")).getByText("Asked from France · May 2026")).toBeInTheDocument()
+})
+
+test("a failed request without any text is not marked AI-generated", async () => {
+  const { user } = renderPanel({ post: async () => Promise.reject(new TypeError("offline")) })
+  await ask(user, "Germany?")
+  const answer = within(turn("Germany?"))
+  expect(await answer.findByRole("alert")).toHaveTextContent(/connection dropped/i)
+  expect(answer.getByText("Copilot", { exact: true })).toBeInTheDocument()
+  expect(answer.queryByText("AI-generated")).toBeNull()
+  expect(answer.getByText("Asked from Portfolio · May 2026")).toBeInTheDocument()
+})
 
 test("retrying a failed copy writes the answer to the clipboard", async () => {
   const { user } = renderPanel({ post: germanyReply })
@@ -290,7 +352,7 @@ test("Retry repeats a cut-off question as a new turn and keeps the partial answe
   await screen.findByText("High confidence")
 
   expect(post).toHaveBeenCalledTimes(2)
-  expect(post.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ question: "Germany?" }))
+  expect(sentBody(post, 1)).toBe(JSON.stringify({ question: "Germany?", context: { period: LATEST_PERIOD } }))
   const turns = screen.getAllByRole("article", { name: "Answer to: Germany?" })
   expect(turns).toHaveLength(2)
   expect(turns[0]).toHaveTextContent("Partial result")

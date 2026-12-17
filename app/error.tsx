@@ -8,6 +8,6 @@ export { PageError as default }
 
 import { Recovery } from "@/components/recovery"
 
-function PageError({ retry }: { error: unknown; retry(): void }) {
-  return <Recovery boundary="page" retry={retry} />
+function PageError({ error, retry }: { error: unknown; retry(): void }) {
+  return <Recovery boundary="page" error={error} retry={retry} />
 }

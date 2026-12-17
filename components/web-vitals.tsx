@@ -1,6 +1,13 @@
 /*
-The Desk reports local performance measurements and which fallback rendered.
-Only named metrics and finite values cross this boundary. Navigation URLs and raw errors stay out of the event.
+The Desk reports performance measurements and which fallback rendered.
+Only a named metric with a finite value, or a boundary name with its optional digest, crosses this boundary.
+Navigation URLs, performance entries and raw errors stay out of the signal.
+
+    emit
+        |-- 1. dispatchEvent --> `market-ops:telemetry` on the window
+        +--> 2. sendBeacon   --> the same signal as JSON to `/api/telemetry`
+
+A browser without `sendBeacon` publishes only the window event.
 */
 
 "use client"
@@ -8,24 +15,22 @@ Only named metrics and finite values cross this boundary. Navigation URLs and ra
 export { type Boundary, WebVitals, reportBoundary }
 
 import { useReportWebVitals } from "next/web-vitals"
+import { type Signal, signal } from "@api/telemetry-contract"
 
-type Boundary = "page" | "root"
-const VITALS = ["LCP", "INP", "CLS", "FCP", "TTFB"] as const
-type Signal = { type: "vital"; name: (typeof VITALS)[number]; value: number } | { type: "render_error"; boundary: Boundary }
+type Boundary = Extract<Signal, { type: "render_error" }>["boundary"]
 
 function emit(detail: Signal) {
   window.dispatchEvent(new CustomEvent("market-ops:telemetry", { detail }))
+  navigator.sendBeacon?.("/api/telemetry", JSON.stringify(detail))
 }
 
 const reportVital: Parameters<typeof useReportWebVitals>[0] = (metric) => {
-  const name = VITALS.find((key) => key === metric.name)
-  if (name && Number.isFinite(metric.value)) {
-    emit({ type: "vital", name, value: metric.value })
-  }
+  const vital = signal.safeParse({ type: "vital", name: metric.name, value: metric.value })
+  if (vital.success) emit(vital.data)
 }
 
-function reportBoundary(boundary: Boundary) {
-  emit({ type: "render_error", boundary })
+function reportBoundary(boundary: Boundary, digest?: string) {
+  emit(digest === undefined ? { type: "render_error", boundary } : { type: "render_error", boundary, digest })
 }
 
 function WebVitals() {

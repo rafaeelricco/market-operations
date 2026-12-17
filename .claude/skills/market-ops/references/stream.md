@@ -48,8 +48,11 @@ A late token from a superseded read and an `ended` after a terminal event both l
 ## Reader
 
 1. In `useCopilot.ask`, cancel the old read, allocate the run id and dispatch `ask` before forking
-   `readChat(question, post).forEach(onEvent)`. The injected `post` has type `typeof fetch`.
-2. The route validates the body and returns HTTP 400 for a missing or blank question. It checks error triggers first and abstains
+   `readChat({ question, context }, post).forEach(onEvent)`. The injected `post` has type `typeof fetch`.
+   `contextOf` encodes the scope the turn was asked from. Retry resends that scope.
+2. The route validates the body and returns HTTP 400 for a missing or blank question, a malformed `context` or an unknown context id.
+   `viewContext` decodes the ids once. `questionInView` names “here”, “this market”, “this region”, “this product” and “this month” from them.
+   A reference it cannot name stays in the question, which then receives the default. It checks error triggers first and abstains
    on recognized projections or valid out-of-range dates. Impossible calendar dates receive the uncited
    low-confidence default. For valid dates, check normalized phrases and citation coverage in fixture order
    before falling back to the same default.
@@ -95,7 +98,7 @@ Match `turn.status`, then `answer.kind` where applicable. Use exhaustive [switch
 - An abstention explains the covered date range without projecting beyond it.
 - Keep partial text on failure. Use `failureMessage` for the reason and `canRetry` for eligibility.
   Only `network`, `server` and `cut_off` failures offer Retry. A retry asks the same question as a new turn.
-- Use `explainQuestion` for Attention and `suggestions` with the prior questions and current place for the composer.
+- Use `explainQuestion` for Attention and `suggestions` with the prior questions and current scope for the composer.
   Tab accepts a suggestion, Enter sends, Shift+Enter inserts a newline. Respect text composition.
 
 ## Verify
@@ -103,6 +106,6 @@ Match `turn.status`, then `answer.kind` where applicable. Use exhaustive [switch
 - [Route tests](../../../../tests/chat-route.test.ts) and [thread tests](../../../../tests/chat-state.test.ts) and [reader tests](../../../../tests/read-chat.test.ts)
   exercise the real handler, split UTF-8 frames, malformed input, early closure, cancellation and stale run ids.
 - [Citation tests](../../../../tests/citations.test.ts) cover resolution and sentence placement.
-- [Panel tests](../../../../tests/panel.test.tsx) inject the real route through `useCopilot(catalog, route)`.
+- [Panel tests](../../../../tests/panel.test.tsx) inject the real route through `useCopilot(catalog, view, route)`.
   Check that Germany source 2 opens March 2026 with all products, even from another selected product.
   Stop mid-answer, ask again, then reset and confirm no late text reappears.

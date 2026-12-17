@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test"
 
-test("Germany's portfolio share differs from its market share", async ({ page }) => {
+test("Germany's market share agrees between the Markets table and the radar", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/?mode=analyst")
   const markets = page.getByRole("region", { name: "Markets", exact: true })
   await expect(markets.getByRole("row", { name: /Germany/ })).toContainText("8.9%")
-  await page.getByRole("button", { name: "Show ranks as a table" }).click()
-  await expect(page.getByRole("row", { name: /Portfolio share/ })).toContainText("7.3%")
+  const radar = page.getByRole("region", { name: "Market comparison" })
+  await radar.getByRole("button", { name: "Show ranks as a table" }).click()
+  await expect(radar.getByRole("row", { name: /Market share/ })).toContainText(/8\.9%\s*#12/)
 })
 
 test("the small US miss in February stays below plan in Geography, Markets and the heatmap", async ({ page }) => {

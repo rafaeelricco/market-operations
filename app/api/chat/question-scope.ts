@@ -3,17 +3,32 @@ Prepared answers must cite the dates and subjects in the question.
 Numeric dates use US month-first order or ISO year-first order. Only the risk answer covers a partial quarter.
 Impossible dates leave a question unsupported. Projections and valid dates outside the data take priority.
 The latest cited month is the answer period. Earlier months supply comparison baselines.
+
+`normalizeQuestion` folds common rewordings into the wording the fixture phrases use.
+`viewContext` decodes the request's dashboard view into known ids, so an unknown id is rejected with the request.
+`questionInView` names the market, region, product or month that a question points at in that view.
+A reference the view cannot name stays in the question, which then matches no prepared answer.
 */
 
-export { normalizeQuestion, scopeOf, coversScope }
+export { type ViewContext, viewContext, normalizeQuestion, questionInView, scopeOf, coversScope }
 
+import { z } from "zod"
 import type { Citation } from "@api/chat-contract"
 import { marketsOf, regionsOf, productsOf } from "@domain/catalog"
-import { LATEST_PERIOD, PERIODS, previousPeriod, type Period } from "@domain/ids"
+import { LATEST_PERIOD, MARKET_IDS, PERIODS, PRODUCT_IDS, REGION_IDS, previousPeriod, type Period } from "@domain/ids"
 import { catalog } from "@server/catalog"
 
 type DateRange = { months: Period[]; unit: "month" | "quarter" | "half" | "year" }
 type Scope = { type: "scope"; phrase: string; dates: DateRange[] }
+type View = Record<"market" | "region" | "product" | "place" | "month", string | undefined>
+
+const viewContext = z.object({
+  marketId: z.enum(MARKET_IDS).optional(),
+  regionId: z.enum(REGION_IDS).optional(),
+  productId: z.enum(PRODUCT_IDS).optional(),
+  period: z.enum(PERIODS).optional(),
+})
+type ViewContext = z.infer<typeof viewContext>
 
 const normalizeQuestion = (question: string): string =>
   question
@@ -26,6 +41,42 @@ const normalizeQuestion = (question: string): string =>
     .replace(/’(\d{2})\b/g, " 20$1")
     .replace(/\bfy\s*(?=\d{4}\b)/g, "")
     .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:(?:(?:can|could) you|please),? )+/, "")
+    .replace(/\bwhat is\b/g, "what’s")
+    .replace(/\bwhat markets\b/g, "which markets")
+    .replace(/\b(?:vs\b\.?|versus\b)/g, "and")
+    .replace(/\b(?:drop|fall|decline|decrease)\b/g, "dip")
+    .replace(/\b(?:dropped|fell|declined|decreased)\b/g, "dipped")
+
+const viewReferences: readonly { pattern: RegExp; nameIn: (view: View) => string | undefined }[] = [
+  { pattern: /\bthis (?:market|country)\b/g, nameIn: (view) => view.market },
+  { pattern: /\bthis region\b/g, nameIn: (view) => view.region },
+  { pattern: /\bthis product\b/g, nameIn: (view) => view.product },
+  { pattern: /\b(?:this month|this period|the selected month)\b/g, nameIn: (view) => view.month },
+  { pattern: /\b(?:in )?here\b(?!’)/g, nameIn: (view) => view.place && `in ${view.place}` },
+]
+
+function questionInView(question: string, context: ViewContext): string {
+  const view = viewOf(context)
+  return viewReferences.reduce((resolved, { pattern, nameIn }) => {
+    const name = nameIn(view)
+    return name === undefined ? resolved : resolved.replace(pattern, name)
+  }, question)
+}
+
+function viewOf({ marketId, regionId, productId, period }: ViewContext): View {
+  const market = marketId && catalog.markets[marketId]
+  const region = market ? catalog.regions[market.regionId] : regionId && catalog.regions[regionId]
+  const product = productId && catalog.products[productId]
+  return {
+    market: market?.name.toLowerCase(),
+    region: region?.name.toLowerCase(),
+    product: product?.name.toLowerCase(),
+    place: (market || region)?.name.toLowerCase(),
+    month: period && `${monthOf(period)} ${period.slice(0, 4)}`,
+  }
+}
 
 const projection =
   /\b(?:will|next fiscal year|year[ -]end|end of (?:the |this )?year|in (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:days?|weeks?|months?|quarters?|years?))\b/
@@ -65,12 +116,13 @@ const subjectsOf = (items: readonly { id: string; name: string }[], key: "market
 const subjects = [...subjectsOf(marketsOf(catalog), "marketId"), ...subjectsOf(regionsOf(catalog), "regionId"), ...subjectsOf(productsOf(catalog), "productId")]
 
 const monthName = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" })
+const monthOf = (period: Period) => monthName.format(new Date(`${period}-01T00:00:00Z`)).toLowerCase()
 const quarterOf = (period: Period) => Math.ceil(Number(period.slice(5)) / 3)
 const ordinals = ["first", "second", "third", "fourth"]
 
 function labelsFor(period: Period): string[] {
   const month = period.slice(5)
-  const name = monthName.format(new Date(`${period}-01T00:00:00Z`)).toLowerCase()
+  const name = monthOf(period)
   const quarter = quarterOf(period)
   const labels = [String(Number(month)), month, name, name.slice(0, 3), `q${quarter}`, `${ordinals[quarter - 1]} quarter`]
   labels.push(...(quarter <= 2 ? ["h1", "first half"] : ["h2", "second half"]))

@@ -1,5 +1,6 @@
 /*
-A copilot turn displays partial text, an answer with its sources, or a failure.
+A copilot turn displays the question with the scope it was asked from, then partial text, an answer or a failure.
+Every reply that holds generated text is tagged “AI-generated” beside the Copilot label.
 Resolved citations and record rows open the same scope. Unresolved sources keep their number.
 Copy is an explicit tab stop so Shift+Tab from the composer reaches the last answer in WebKit.
 */
@@ -21,7 +22,23 @@ import { cn } from "@ui/utils"
 
 const textButton = "inline-flex items-center gap-1 rounded-chip font-medium pointer-coarse:min-h-11 text-ink-2 transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
 
-function TurnView({ turn, catalog, view, busy, onRetry, onInspect }: { turn: Turn; catalog: Catalog; view: View; busy: boolean; onRetry(): void; onInspect: InspectRecord }) {
+function TurnView({
+  turn,
+  askedFrom,
+  catalog,
+  view,
+  busy,
+  onRetry,
+  onInspect,
+}: {
+  turn: Turn
+  askedFrom: string
+  catalog: Catalog
+  view: View
+  busy: boolean
+  onRetry(): void
+  onInspect: InspectRecord
+}) {
   const retry = (
     <button type="button" disabled={busy} onClick={onRetry} className={textButton}>
       <Refresh size={14} aria-hidden />
@@ -30,7 +47,10 @@ function TurnView({ turn, catalog, view, busy, onRetry, onInspect }: { turn: Tur
   )
   return (
     <article aria-label={`Answer to: ${turn.question}`} className="mb-5 grid grid-cols-1 gap-3 border-b border-dashed border-line-strong pb-5 last-of-type:mb-1 last-of-type:border-b-0">
-      <p className="max-w-11/12 justify-self-end rounded-inset rounded-br-chip bg-recessed px-3 py-2 wrap-anywhere text-ink">{turn.question}</p>
+      <div className="grid max-w-11/12 grid-cols-1 justify-items-end gap-1 justify-self-end">
+        <p className="rounded-inset rounded-br-chip bg-recessed px-3 py-2 wrap-anywhere text-ink">{turn.question}</p>
+        <p className="text-right text-xs wrap-anywhere text-muted">Asked from {askedFrom}</p>
+      </div>
       <div className="grid min-w-0 grid-cols-1 gap-2">
         <Reply turn={turn} catalog={catalog} view={view} retry={retry} onInspect={onInspect} />
       </div>
@@ -43,14 +63,16 @@ function Reply({ turn, catalog, view, retry, onInspect }: { turn: Turn; catalog:
     case "streaming":
       return (
         <>
-          <ReplyHead>{turn.text === "" && <span className="ml-auto animate-pulse whitespace-nowrap text-muted motion-reduce:animate-none">Reading sales records…</span>}</ReplyHead>
+          <ReplyHead generated={turn.text !== ""}>
+            {turn.text === "" && <span className="ml-auto animate-pulse whitespace-nowrap text-muted motion-reduce:animate-none">Reading sales records…</span>}
+          </ReplyHead>
           {turn.text !== "" && <PlainText text={turn.text} mode="streaming" />}
         </>
       )
     case "stopped":
       return (
         <>
-          <ReplyHead />
+          <ReplyHead generated={turn.text !== ""} />
           {turn.text !== "" && <PlainText text={turn.text} mode="partial" />}
           <Note icon={<InfoCircle size={14} aria-hidden className="text-muted" />}>Partial answer. Stopped before sources arrived.</Note>
           <Actions>{retry}</Actions>
@@ -59,7 +81,7 @@ function Reply({ turn, catalog, view, retry, onInspect }: { turn: Turn; catalog:
     case "failed":
       return (
         <>
-          <ReplyHead />
+          <ReplyHead generated={turn.text !== ""} />
           {turn.text !== "" && <PlainText text={turn.text} mode="partial" />}
           <p role="alert" className="flex items-start gap-2 rounded-control bg-negative-bg px-3 py-2 text-xs text-negative">
             <AlertTriangle size={14} aria-hidden className="mt-0.5 flex-none" />
@@ -80,7 +102,7 @@ function Answered({ text, answer, catalog, view, retry, onInspect }: { text: str
     case "abstain":
       return (
         <>
-          <ReplyHead>
+          <ReplyHead generated>
             <span className="ml-auto">No answer</span>
           </ReplyHead>
           <PlainText text={text} />
@@ -96,7 +118,7 @@ function Answered({ text, answer, catalog, view, retry, onInspect }: { text: str
     case "low_confidence":
       return (
         <>
-          <ReplyHead scope={evidenceScope(answer.evidence, catalog)}>
+          <ReplyHead generated scope={evidenceScope(answer.evidence, catalog)}>
             <Confidence level={answer.confidence} />
           </ReplyHead>
           <CitedText text={text} evidence={answer.evidence} catalog={catalog} view={view} onInspect={onInspect} />
@@ -117,7 +139,7 @@ function Answered({ text, answer, catalog, view, retry, onInspect }: { text: str
   }
 }
 
-function ReplyHead({ scope, children }: { scope?: string; children?: ReactNode }) {
+function ReplyHead({ generated, scope, children }: { generated: boolean; scope?: string; children?: ReactNode }) {
   return (
     <header className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
       <span className="flex items-center gap-2 font-medium text-ink-2">
@@ -126,6 +148,7 @@ function ReplyHead({ scope, children }: { scope?: string; children?: ReactNode }
         </span>
         Copilot
       </span>
+      {generated && <span className="whitespace-nowrap">AI-generated</span>}
       {children}
       {scope && <span className="basis-full pl-6">{scope}</span>}
     </header>

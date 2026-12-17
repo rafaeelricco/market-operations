@@ -4,8 +4,11 @@ test("the command shortcut toggles search and restores focus to the opener", asy
   await page.goto("/")
   const search = page.getByRole("button", { name: "Search", exact: true })
   const menu = page.getByRole("dialog", { name: "Jump to" })
-  await search.press("Control+k")
-  await expect(menu.getByRole("combobox")).toBeFocused()
+  // The shortcut listens once the Desk has hydrated, which `goto` does not wait for. Press again if the first key arrived too early.
+  await expect(async () => {
+    await search.press("Control+k")
+    await expect(menu.getByRole("combobox")).toBeFocused({ timeout: 1000 })
+  }).toPass()
   await page.keyboard.press("Control+k")
   await expect(menu).toBeHidden()
   await expect(search).toBeFocused()
