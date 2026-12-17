@@ -3,7 +3,7 @@ The fixture-backed chat endpoint streams one answer per question.
 At startup the route validates the fallback and abstention and separates error triggers from prepared answers.
 
     POST
-        |-- 1. chatRequest --> trimmed question or HTTP 400
+        |-- 1. chatRequest --> trimmed question and a view of known ids, or HTTP 400
         |-- 2. fixtureFor  --> name the view the question points at, match a fixture and check its citations
         |-- 3. eventsOf    --> tokens followed by `done`, or a single `error`
         +--> 4. eventStream --> paced server-sent events
@@ -15,10 +15,12 @@ export { POST }
 
 import { z } from "zod"
 import fixtures from "@/fixtures.json"
-import { coversScope, normalizeQuestion, questionInView, scopeOf } from "@/app/api/chat/question-scope"
-import { type ChatContext, type ChatEvent, chatRequest, doneEvent } from "@api/chat-contract"
+import { type ViewContext, coversScope, normalizeQuestion, questionInView, scopeOf, viewContext } from "@/app/api/chat/question-scope"
+import { type ChatEvent, chatRequest, doneEvent } from "@api/chat-contract"
 
 const TOKEN_DELAY_MS = 35
+
+const viewedRequest = chatRequest.extend({ context: viewContext.default({}) })
 
 const keywords = z.array(z.string().transform(normalizeQuestion)).default([])
 const answer = doneEvent.pick({ citations: true, confidence: true }).extend({ text: z.string() })
@@ -48,22 +50,21 @@ async function POST(request: Request): Promise<Response> {
     if (error instanceof SyntaxError) return null
     throw error
   })
-  const input = chatRequest.safeParse(body)
+  const input = viewedRequest.safeParse(body)
   if (!input.success) return Response.json({ error: "A question is required." }, { status: 400 })
   const match = fixtureFor(input.data.question, input.data.context)
   return eventStream(eventsOf(match), request.signal)
 }
 
-const fixtureFor = (question: string, context: ChatContext | undefined): Fixture => {
+const fixtureFor = (question: string, context: ViewContext): Fixture => {
   const asked = normalizeQuestion(question)
   const mentions = (keyword: string) => asked.includes(keyword)
   const error = errors.find((item) => item.keywords.some(mentions))
   if (error) return error
 
-  const viewed = questionInView(asked, context)
-  const scope = scopeOf(viewed ?? asked)
+  const scope = scopeOf(questionInView(asked, context))
   if (scope.type === "outside" || abstention.keywords.some(mentions)) return abstention
-  if (viewed === null || scope.type === "malformed") return defaultAnswer
+  if (scope.type === "malformed") return defaultAnswer
 
   const match = prepared.find((item) => {
     const supported = item.keywords.includes(scope.phrase) || (scope.dates.length > 0 && item.datedKeywords.includes(scope.phrase))

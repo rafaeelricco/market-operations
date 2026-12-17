@@ -50,9 +50,9 @@ A late token from a superseded read and an `ended` after a terminal event both l
 1. In `useCopilot.ask`, cancel the old read, allocate the run id and dispatch `ask` before forking
    `readChat({ question, context }, post).forEach(onEvent)`. The injected `post` has type `typeof fetch`.
    `contextOf` encodes the scope the turn was asked from. Retry resends that scope.
-2. The route validates the body and returns HTTP 400 for a missing or blank question or a malformed `context`.
-   `questionInView` names “here”, “this market”, “this region”, “this product” and “this month” from valid context ids.
-   A reference it cannot name receives the default. It checks error triggers first and abstains
+2. The route validates the body and returns HTTP 400 for a missing or blank question, a malformed `context` or an unknown context id.
+   `viewContext` decodes the ids once. `questionInView` names “here”, “this market”, “this region”, “this product” and “this month” from them.
+   A reference it cannot name stays in the question, which then receives the default. It checks error triggers first and abstains
    on recognized projections or valid out-of-range dates. Impossible calendar dates receive the uncited
    low-confidence default. For valid dates, check normalized phrases and citation coverage in fixture order
    before falling back to the same default.

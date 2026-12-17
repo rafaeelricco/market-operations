@@ -48,7 +48,16 @@ test.each([
   }
 })
 
-test.each(["{", '{"question":"  "}', '{"question":"Germany","context":"de"}', '{"question":"Germany","context":{"marketId":7}}'])("rejects an invalid body %s before streaming", async (body) => {
+test.each([
+  "{",
+  '{"question":"  "}',
+  '{"question":"Germany","context":"de"}',
+  '{"question":"Germany","context":{"marketId":7}}',
+  '{"question":"Germany","context":{"marketId":"zz"}}',
+  '{"question":"Germany","context":{"regionId":"zz"}}',
+  '{"question":"Germany","context":{"productId":"zz"}}',
+  '{"question":"Germany","context":{"period":"2031-01"}}',
+])("rejects an invalid body %s before streaming", async (body) => {
   const response = await post(body)
   expect(response.status).toBe(400)
   expect(await response.json()).toEqual({ error: "A question is required." })
@@ -209,15 +218,12 @@ test.each([
   ["Why did revenue dip here?", undefined, "default", 0],
   ["Why did revenue dip here this month?", undefined, "default", 0],
   ["Why did revenue dip here this month?", { marketId: "de", period: "2026-02" }, "default", 0],
-  ["Why did revenue dip here?", { marketId: "zz" }, "default", 0],
   ["Why did revenue dip here?", { regionId: "eu" }, "default", 0],
   ["Why did revenue dip here?", { period: "2026-03" }, "default", 0],
   ["Why did revenue dip here in this period?", { marketId: "de" }, "default", 0],
-  ["Why did revenue dip here in this period?", { marketId: "de", period: "2031-01" }, "default", 0],
   ["How did this product perform here this month?", germanyInMarch, "default", 0],
   ["How did this product perform here this month?", { ...germanyInMarch, productId: "calyx" }, "default", 0],
-  ["How did this product perform here this month?", { ...germanyInMarch, productId: "zz" }, "default", 0],
-  ["Compare APAC and this region", { regionId: "zz" }, "default", 0],
+  ["Compare APAC and this region", undefined, "default", 0],
   ["Will revenue grow here?", undefined, "next-year", 0],
   ["Why did revenue dip here in June 2026?", undefined, "next-year", 0],
 ] as const)("answers %s asked from %j with the %s fixture", async (question, context, id, cited) => {

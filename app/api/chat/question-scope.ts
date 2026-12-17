@@ -5,20 +5,30 @@ Impossible dates leave a question unsupported. Projections and valid dates outsi
 The latest cited month is the answer period. Earlier months supply comparison baselines.
 
 `normalizeQuestion` folds common rewordings into the wording the fixture phrases use.
-`questionInView` names the market, region, product or month that a question points at in the dashboard view.
-It returns `null` when the view cannot name one, which leaves the question unsupported.
+`viewContext` decodes the request's dashboard view into known ids, so an unknown id is rejected with the request.
+`questionInView` names the market, region, product or month that a question points at in that view.
+A reference the view cannot name stays in the question, which then matches no prepared answer.
 */
 
-export { normalizeQuestion, questionInView, scopeOf, coversScope }
+export { type ViewContext, viewContext, normalizeQuestion, questionInView, scopeOf, coversScope }
 
-import type { ChatContext, Citation } from "@api/chat-contract"
+import { z } from "zod"
+import type { Citation } from "@api/chat-contract"
 import { marketsOf, regionsOf, productsOf } from "@domain/catalog"
-import { LATEST_PERIOD, PERIODS, isMarketId, isPeriod, isProductId, isRegionId, previousPeriod, type Period } from "@domain/ids"
+import { LATEST_PERIOD, MARKET_IDS, PERIODS, PRODUCT_IDS, REGION_IDS, previousPeriod, type Period } from "@domain/ids"
 import { catalog } from "@server/catalog"
 
 type DateRange = { months: Period[]; unit: "month" | "quarter" | "half" | "year" }
 type Scope = { type: "scope"; phrase: string; dates: DateRange[] }
 type View = Record<"market" | "region" | "product" | "place" | "month", string | undefined>
+
+const viewContext = z.object({
+  marketId: z.enum(MARKET_IDS).optional(),
+  regionId: z.enum(REGION_IDS).optional(),
+  productId: z.enum(PRODUCT_IDS).optional(),
+  period: z.enum(PERIODS).optional(),
+})
+type ViewContext = z.infer<typeof viewContext>
 
 const normalizeQuestion = (question: string): string =>
   question
@@ -43,37 +53,28 @@ const viewReferences: readonly { pattern: RegExp; nameIn: (view: View) => string
   { pattern: /\bthis (?:market|country)\b/g, nameIn: (view) => view.market },
   { pattern: /\bthis region\b/g, nameIn: (view) => view.region },
   { pattern: /\bthis product\b/g, nameIn: (view) => view.product },
-  { pattern: /\bthis month\b/g, nameIn: (view) => view.month ?? "this month" },
-  { pattern: /\b(?:this period|the selected month)\b/g, nameIn: (view) => view.month },
+  { pattern: /\b(?:this month|this period|the selected month)\b/g, nameIn: (view) => view.month },
   { pattern: /\b(?:in )?here\b(?!’)/g, nameIn: (view) => view.place && `in ${view.place}` },
 ]
 
-function questionInView(question: string, context: ChatContext = {}): string | null {
+function questionInView(question: string, context: ViewContext): string {
   const view = viewOf(context)
-  let resolved = question
-  for (const { pattern, nameIn } of viewReferences) {
-    if (resolved.search(pattern) === -1) continue
+  return viewReferences.reduce((resolved, { pattern, nameIn }) => {
     const name = nameIn(view)
-    if (name === undefined) return null
-    resolved = resolved.replace(pattern, name)
-  }
-  return resolved
+    return name === undefined ? resolved : resolved.replace(pattern, name)
+  }, question)
 }
 
-const known = <Id extends string, Row>(id: string | undefined, isId: (value: string) => value is Id, rows: Readonly<Record<Id, Row>>): Row | undefined =>
-  id !== undefined && isId(id) ? rows[id] : undefined
-
-function viewOf({ marketId, regionId, productId, period }: ChatContext): View {
-  const market = known(marketId, isMarketId, catalog.markets)
-  const region = market ? catalog.regions[market.regionId] : known(regionId, isRegionId, catalog.regions)
-  const product = known(productId, isProductId, catalog.products)
-  const month = period !== undefined && isPeriod(period) ? `${monthOf(period)} ${period.slice(0, 4)}` : undefined
+function viewOf({ marketId, regionId, productId, period }: ViewContext): View {
+  const market = marketId && catalog.markets[marketId]
+  const region = market ? catalog.regions[market.regionId] : regionId && catalog.regions[regionId]
+  const product = productId && catalog.products[productId]
   return {
     market: market?.name.toLowerCase(),
     region: region?.name.toLowerCase(),
     product: product?.name.toLowerCase(),
-    place: (market ?? region)?.name.toLowerCase(),
-    month,
+    place: (market || region)?.name.toLowerCase(),
+    month: period && `${monthOf(period)} ${period.slice(0, 4)}`,
   }
 }
 
