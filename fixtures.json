@@ -1,5 +1,5 @@
 {
-  "note": "The chat route matches complete phrases after removing dates. Citations must cover the requested scope. Error and projection triggers take priority. See CONTRACT.md.",
+  "note": "The chat route normalizes common rewordings and matches complete phrases after removing dates. Citations must cover the requested scope. Error and projection triggers take priority. See CONTRACT.md.",
   "default": {
     "id": "default",
     "kind": "low_confidence",
@@ -38,8 +38,10 @@
         "at risk",
         "off track",
         "markets to watch",
+        "markets at risk",
         "germany and markets to watch",
         "which markets are at risk",
+        "which countries are at risk",
         "which markets were at risk",
         "which markets are off track",
         "which markets are at risk and why",
@@ -66,7 +68,16 @@
     },
     {
       "id": "germany-dip",
-      "keywords": ["what happened in germany", "why did germany’s revenue dip", "why did germany’s sales dip", "why did revenue dip in germany"],
+      "keywords": [
+        "what happened in germany",
+        "what happened to germany",
+        "why did germany dip",
+        "why did germany’s revenue dip",
+        "why did germany’s sales dip",
+        "why did revenue dip in germany",
+        "why did sales dip in germany",
+        "why has germany’s revenue dipped"
+      ],
       "datedKeywords": ["germany", "germany’s revenue", "germany’s sales", "how did veltrix perform in germany"],
       "kind": "normal",
       "answer": {
@@ -90,7 +101,13 @@
         "compare europe and apac",
         "compare apac and europe on growth",
         "compare apac and europe on forecast attainment",
-        "compare apac and europe on growth and forecast attainment"
+        "compare apac and europe on growth and forecast attainment",
+        "compare apac and europe on forecast attainment and growth",
+        "compare europe and apac on growth",
+        "compare europe and apac on forecast attainment",
+        "compare europe and apac on growth and forecast attainment",
+        "compare europe and apac on forecast attainment and growth",
+        "how does apac compare to europe"
       ],
       "kind": "normal",
       "answer": {
@@ -111,7 +128,10 @@
         "what is behind the forecast miss",
         "what’s driving the forecast miss",
         "what’s driving the portfolio’s forecast miss",
-        "what’s driving germany’s forecast miss"
+        "what’s driving germany’s forecast miss",
+        "why are we missing forecast",
+        "why are we missing the forecast",
+        "why did we miss forecast"
       ],
       "kind": "low_confidence",
       "answer": {

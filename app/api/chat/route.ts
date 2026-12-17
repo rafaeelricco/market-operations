@@ -4,7 +4,7 @@ At startup the route validates the fallback and abstention and separates error t
 
     POST
         |-- 1. chatRequest --> trimmed question or HTTP 400
-        |-- 2. fixtureFor  --> match a fixture and check the requested scope against its citations
+        |-- 2. fixtureFor  --> name the view the question points at, match a fixture and check its citations
         |-- 3. eventsOf    --> tokens followed by `done`, or a single `error`
         +--> 4. eventStream --> paced server-sent events
 
@@ -15,12 +15,12 @@ export { POST }
 
 import { z } from "zod"
 import fixtures from "@/fixtures.json"
-import { coversScope, normalizeQuestion, scopeOf } from "@/app/api/chat/question-scope"
-import { type ChatEvent, chatRequest, doneEvent } from "@api/chat-contract"
+import { coversScope, normalizeQuestion, questionInView, scopeOf } from "@/app/api/chat/question-scope"
+import { type ChatContext, type ChatEvent, chatRequest, doneEvent } from "@api/chat-contract"
 
 const TOKEN_DELAY_MS = 35
 
-const keywords = z.array(z.string().toLowerCase()).default([])
+const keywords = z.array(z.string().transform(normalizeQuestion)).default([])
 const answer = doneEvent.pick({ citations: true, confidence: true }).extend({ text: z.string() })
 const uncited = answer.extend({ citations: z.tuple([]) })
 const fallback = z.object({ kind: z.literal("low_confidence"), answer: uncited.extend({ confidence: z.literal("low") }) })
@@ -50,19 +50,20 @@ async function POST(request: Request): Promise<Response> {
   })
   const input = chatRequest.safeParse(body)
   if (!input.success) return Response.json({ error: "A question is required." }, { status: 400 })
-  const match = fixtureFor(input.data.question)
+  const match = fixtureFor(input.data.question, input.data.context)
   return eventStream(eventsOf(match), request.signal)
 }
 
-const fixtureFor = (question: string): Fixture => {
+const fixtureFor = (question: string, context: ChatContext | undefined): Fixture => {
   const asked = normalizeQuestion(question)
   const mentions = (keyword: string) => asked.includes(keyword)
   const error = errors.find((item) => item.keywords.some(mentions))
   if (error) return error
 
-  const scope = scopeOf(asked)
+  const viewed = questionInView(asked, context)
+  const scope = scopeOf(viewed ?? asked)
   if (scope.type === "outside" || abstention.keywords.some(mentions)) return abstention
-  if (scope.type === "malformed") return defaultAnswer
+  if (viewed === null || scope.type === "malformed") return defaultAnswer
 
   const match = prepared.find((item) => {
     const supported = item.keywords.includes(scope.phrase) || (scope.dates.length > 0 && item.datedKeywords.includes(scope.phrase))

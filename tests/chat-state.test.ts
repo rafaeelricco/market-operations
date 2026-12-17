@@ -3,8 +3,9 @@ import { failure } from "@lib/failure"
 import type { ReadFailure } from "@api/read-chat"
 import { chatInputOf } from "@desk/copilot/use-copilot"
 import { catalog } from "@server/catalog"
-import { type ChatFailure, type ChatInput, type ChatState, type Turn, EMPTY_CHAT, canRetry, chatStep, failureMessage, isBusy, turnsOf } from "@domain/chat"
+import { type ChatFailure, type ChatInput, type ChatState, type Turn, EMPTY_CHAT, canRetry, chatStep, contextOf, failureMessage, isBusy, turnsOf } from "@domain/chat"
 import type { Evidence } from "@domain/citations"
+import type { Scope } from "@domain/view"
 
 const last = (state: ChatState): Turn | undefined => turnsOf(state).at(-1)
 
@@ -20,7 +21,9 @@ const evidence: Evidence[] = [
     },
   },
 ]
-const asked = chatStep(EMPTY_CHAT, { type: "ask", run: 1, question: "Why?" })
+const germany: Scope = { place: { type: "market", id: "de" }, product: null, period: "2026-03" }
+const portfolio: Scope = { place: { type: "portfolio" }, product: null, period: "2026-05" }
+const asked = chatStep(EMPTY_CHAT, { type: "ask", run: 1, question: "Why?", askedFrom: germany })
 const writing = chatStep(asked, { type: "token", run: 1, value: "Because " })
 
 describe("chatStep", () => {
@@ -29,17 +32,18 @@ describe("chatStep", () => {
       status: "streaming",
       run: 1,
       question: "Why?",
+      askedFrom: germany,
       text: "",
     })
     expect(isBusy(asked)).toBe(true)
     expect(isBusy(EMPTY_CHAT)).toBe(false)
   })
 
-  test("ask while streaming stops the earlier run with its text and starts the new one", () => {
-    const next = chatStep(writing, { type: "ask", run: 2, question: "And?" })
+  test("ask while streaming stops the earlier run with its text and scope and starts the new one", () => {
+    const next = chatStep(writing, { type: "ask", run: 2, question: "And?", askedFrom: portfolio })
     expect(turnsOf(next)).toEqual([
-      { status: "stopped", run: 1, question: "Why?", text: "Because " },
-      { status: "streaming", run: 2, question: "And?", text: "" },
+      { status: "stopped", run: 1, question: "Why?", askedFrom: germany, text: "Because " },
+      { status: "streaming", run: 2, question: "And?", askedFrom: portfolio, text: "" },
     ])
   })
 
@@ -70,6 +74,7 @@ describe("chatStep", () => {
         status: "answered",
         run: 1,
         question: "Why?",
+        askedFrom: germany,
         text: "Because ",
         answer: { kind, evidence, confidence: "medium" },
       },
@@ -106,6 +111,7 @@ describe("chatStep", () => {
       status: "failed",
       run: 1,
       question: "Why?",
+      askedFrom: germany,
       text: "Because ",
       failure: failure("answer_failed"),
     })
@@ -133,7 +139,7 @@ describe("chatStep", () => {
   })
 
   describe("run identity", () => {
-    const retry = chatStep(writing, { type: "ask", run: 2, question: "Why?" })
+    const retry = chatStep(writing, { type: "ask", run: 2, question: "Why?", askedFrom: germany })
     const stopped = chatStep(writing, { type: "stop", run: 1 })
     const answered = chatStep(writing, {
       type: "answered",
@@ -166,10 +172,20 @@ describe("chatStep", () => {
   })
 
   test("reset clears both history and the active turn", () => {
-    const second = chatStep(writing, { type: "ask", run: 2, question: "And?" })
+    const second = chatStep(writing, { type: "ask", run: 2, question: "And?", askedFrom: portfolio })
     const reset = chatStep(second, { type: "reset" })
     expect(reset).toBe(EMPTY_CHAT)
     expect(turnsOf(reset)).toEqual([])
+  })
+})
+
+describe("contextOf", () => {
+  test.each<[string, Scope, ReturnType<typeof contextOf>]>([
+    ["a market and month", germany, { marketId: "de", period: "2026-03" }],
+    ["a region and product", { place: { type: "region", id: "eu" }, product: "calyx", period: "2025-07" }, { regionId: "eu", productId: "calyx", period: "2025-07" }],
+    ["the portfolio", portfolio, { period: "2026-05" }],
+  ])("names %s and omits the rest from the request", (_, scope, context) => {
+    expect(JSON.parse(JSON.stringify(contextOf(scope)))).toEqual(context)
   })
 })
 

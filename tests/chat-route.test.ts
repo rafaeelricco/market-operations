@@ -2,15 +2,15 @@ import { afterEach, assert, expect, test, vi } from "vitest"
 import { POST } from "@/app/api/chat/route"
 import fixtures from "@/fixtures.json"
 import { fixtureById } from "@/tests/chat-fixtures"
-import { chatEvent } from "@api/chat-contract"
+import { type ChatContext, chatEvent } from "@api/chat-contract"
 
 const post = (body: string, signal: AbortSignal | null = null) => POST(new Request("http://localhost/api/chat", { method: "POST", body, signal }))
 
-const send = (question: string, signal: AbortSignal | null = null) => post(JSON.stringify({ question }), signal)
+const send = (question: string, signal: AbortSignal | null = null, context?: ChatContext) => post(JSON.stringify({ question, context }), signal)
 
-async function readEvents(question: string) {
+async function readEvents(question: string, context?: ChatContext) {
   vi.useFakeTimers()
-  const response = await send(question)
+  const response = await send(question, null, context)
   expect(response.headers.get("content-type")).toBe("text/event-stream")
   const body = response.text()
   await vi.runAllTimersAsync()
@@ -48,13 +48,13 @@ test.each([
   }
 })
 
-test.each(["{", '{"question":"  "}'])("rejects an invalid body %s before streaming", async (body) => {
+test.each(["{", '{"question":"  "}', '{"question":"Germany","context":"de"}', '{"question":"Germany","context":{"marketId":7}}'])("rejects an invalid body %s before streaming", async (body) => {
   const response = await post(body)
   expect(response.status).toBe(400)
   expect(await response.json()).toEqual({ error: "A question is required." })
 })
 
-test.each(["force error", "Germany in Sept 2026, force error", "Germany on 02/29/2026, force error"])("streams only the error event for %s", async (question) => {
+test.each(["force error", "Please force error", "Germany in Sept 2026, force error", "Germany on 02/29/2026, force error"])("streams only the error event for %s", async (question) => {
   expect(await readEvents(question)).toEqual([
     {
       type: "error",
@@ -155,6 +155,82 @@ test.each([
   expect(tokens.length).toBeGreaterThan(1)
   expect(tokens.join("")).toBe(text)
   expect(events.at(-1)).toEqual({ type: "done", kind, ...metadata })
+})
+
+test.each([
+  ["What is driving the portfolio's forecast miss?", "forecast-miss", 4],
+  ["What is behind the forecast miss?", "forecast-miss", 4],
+  ["Why are we missing forecast?", "forecast-miss", 4],
+  ["What markets are at risk this quarter?", "at-risk", 8],
+  ["Which countries are at risk?", "at-risk", 8],
+  ["Why did Germany's revenue drop in March?", "germany-dip", 3],
+  ["Why did Germany's revenue fall in March 2026?", "germany-dip", 3],
+  ["Why has Germany's revenue declined in March 2026?", "germany-dip", 3],
+  ["Could you please tell us about Germany in March 2026?", "germany-dip", 3],
+  ["Compare APAC vs Europe on growth", "apac-vs-europe", 2],
+  ["Compare Europe vs APAC on growth", "apac-vs-europe", 2],
+  ["APAC vs. Europe", "apac-vs-europe", 2],
+  ["Europe versus APAC", "apac-vs-europe", 2],
+  ["Compare APAC and Europe on forecast attainment and growth", "apac-vs-europe", 2],
+  ["Can you compare APAC and Europe?", "apac-vs-europe", 2],
+  ["Compare APAC and Europe on market share", "default", 0],
+  ["Compare APAC vs Europe on profit margin", "default", 0],
+  ["Why did Germany's revenue drop in May 2026?", "default", 0],
+  ["Why did France's revenue drop in March 2026?", "default", 0],
+  ["Tell me about Germany", "default", 0],
+  ["Can you tell me about Germany?", "default", 0],
+  ["Can you predict Germany in March 2026?", "next-year", 0],
+] as const)("answers the rewording %s with the %s fixture", async (question, id, cited) => {
+  const { kind, answer } = fixtureById(id)
+  const done = (await readEvents(question)).at(-1)
+  expect(done).toEqual({ type: "done", kind, citations: answer.citations, confidence: answer.confidence })
+  expect(answer.citations).toHaveLength(cited)
+})
+
+const germanyInMarch = { marketId: "de", period: "2026-03" }
+const veltrixInGermany = { ...germanyInMarch, productId: "veltrix" }
+
+test.each([
+  ["Why did revenue dip here?", germanyInMarch, "germany-dip", 3],
+  ["Why did revenue dip here this month?", germanyInMarch, "germany-dip", 3],
+  ["Why did this market's revenue drop in the selected month?", germanyInMarch, "germany-dip", 3],
+  ["Is this country at risk?", { marketId: "de" }, "at-risk", 8],
+  ["How did this product perform here this month?", veltrixInGermany, "germany-dip", 3],
+  ["How did Veltrix perform here in this period?", germanyInMarch, "germany-dip", 3],
+  ["Compare APAC and this region", { regionId: "eu" }, "apac-vs-europe", 2],
+  ["Compare APAC and this region", { marketId: "de", regionId: "na" }, "apac-vs-europe", 2],
+  ["What's driving the portfolio's forecast miss?", germanyInMarch, "forecast-miss", 4],
+  ["Which markets are at risk this quarter, and why?", germanyInMarch, "at-risk", 8],
+  ["Which markets are at risk this month?", undefined, "at-risk", 8],
+  ["Which markets are at risk this month?", { marketId: "de" }, "at-risk", 8],
+  ["Which markets are at risk this month?", germanyInMarch, "default", 0],
+  ["Why did revenue dip here?", { marketId: "fr", period: "2026-03" }, "default", 0],
+  ["Why did revenue dip here this month?", { marketId: "fr", period: "2026-03" }, "default", 0],
+  ["Why did revenue dip here?", undefined, "default", 0],
+  ["Why did revenue dip here this month?", undefined, "default", 0],
+  ["Why did revenue dip here this month?", { marketId: "de", period: "2026-02" }, "default", 0],
+  ["Why did revenue dip here?", { marketId: "zz" }, "default", 0],
+  ["Why did revenue dip here?", { regionId: "eu" }, "default", 0],
+  ["Why did revenue dip here?", { period: "2026-03" }, "default", 0],
+  ["Why did revenue dip here in this period?", { marketId: "de" }, "default", 0],
+  ["Why did revenue dip here in this period?", { marketId: "de", period: "2031-01" }, "default", 0],
+  ["How did this product perform here this month?", germanyInMarch, "default", 0],
+  ["How did this product perform here this month?", { ...germanyInMarch, productId: "calyx" }, "default", 0],
+  ["How did this product perform here this month?", { ...germanyInMarch, productId: "zz" }, "default", 0],
+  ["Compare APAC and this region", { regionId: "zz" }, "default", 0],
+  ["Will revenue grow here?", undefined, "next-year", 0],
+  ["Why did revenue dip here in June 2026?", undefined, "next-year", 0],
+] as const)("answers %s asked from %j with the %s fixture", async (question, context, id, cited) => {
+  const { kind, answer } = fixtureById(id)
+  const done = (await readEvents(question, context)).at(-1)
+  expect(done).toEqual({ type: "done", kind, citations: answer.citations, confidence: answer.confidence })
+  expect(answer.citations).toHaveLength(cited)
+})
+
+test("a view reference changes the answer only when the question uses one", async () => {
+  const question = "Why did revenue dip here?"
+  expect(await readEvents(question, germanyInMarch)).not.toEqual(await readEvents(question))
+  expect(await readEvents("Give me a portfolio summary", germanyInMarch)).toEqual(await readEvents("Give me a portfolio summary"))
 })
 
 test("an already aborted request emits no frames or timers", async () => {

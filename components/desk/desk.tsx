@@ -135,7 +135,7 @@ function revealSection(main: HTMLElement, section: Section | "record"): boolean 
 
 function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalog: Catalog; snapshots: MarketSnapshot[]; failSaves: boolean; recordScope: Scope | null; children: ReactNode }) {
   const { view, update, pending, evidenceOrigin } = useView()
-  const copilot = useCopilot(catalog)
+  const copilot = useCopilot(catalog, view)
 
   const [surface, send] = useReducer(surfaceStep, NO_SURFACE)
   const [docked, setDocked] = useState(true)

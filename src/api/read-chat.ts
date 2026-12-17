@@ -2,7 +2,7 @@
 The cancellable reader for the copilot event stream.
 
     readChat
-        |-- 1. post         --> response body
+        |-- 1. post         --> question and dashboard context out, response body back
         |-- 2. readResponse --> acquire and release the body reader
         |-- 3. readFrames   --> complete frames across chunk boundaries
         +--> 4. eventOf     --> validated events for the caller
@@ -19,9 +19,9 @@ import { type ChatEvent, type ChatRequest, chatEvent } from "@api/chat-contract"
 type ReadFailure = Failure<"rejected", { status: number }> | Failure<"malformed"> | Failure<"network">
 type ChatSource = AsyncGenerator<ChatEvent, StreamEnd<ReadFailure>, void>
 
-function readChat(question: string, post: typeof fetch): Stream<ReadFailure, ChatEvent> {
+function readChat(request: ChatRequest, post: typeof fetch): Stream<ReadFailure, ChatEvent> {
   return Stream.create(async function* (signal): ChatSource {
-    const body = JSON.stringify({ question } satisfies ChatRequest)
+    const body = JSON.stringify(request)
     let response: Response
     try {
       response = await post("/api/chat", {

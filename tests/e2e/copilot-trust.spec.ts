@@ -11,14 +11,18 @@ async function ask(page: Page, question: string) {
   return answer
 }
 
+async function openCopilot(page: Page, url: string) {
+  await page.goto(url)
+  await page.getByRole("navigation", { name: "Monitor" }).getByRole("button", { name: "Copilot" }).click()
+}
+
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto("/?product=calyx&period=2025-07")
-  await page.getByRole("navigation", { name: "Monitor" }).getByRole("button", { name: "Copilot" }).click()
+  await openCopilot(page, "/?product=calyx&period=2025-07")
 })
 
 test("a market name cannot override dates outside the demo", async ({ page }) => {
-  await expect(page.getByText(/prepared answers.*Dashboard filters don’t change/)).toBeVisible()
+  await expect(page.getByText(/prepared answers.*Say “here” or “this month” to ask about the current view/)).toBeVisible()
   for (const question of ["Will sales in Germany grow in 2027?", "Forecast for Germany in Sept 2026", "How will Germany perform in six months?"]) {
     const answer = await ask(page, question)
     await expect(answer).toContainText("No answer")
@@ -80,4 +84,23 @@ test("a low-confidence answer stays in the conversation after opening its source
   const followUp = await ask(page, "Will sales grow next year?")
   await expect(followUp).toContainText("No answer")
   await expect(miss).toBeVisible()
+})
+
+test("“here” and “this month” are answered from the view the question was asked in", async ({ page }) => {
+  const question = "Why did revenue dip here this month?"
+  await openCopilot(page, "/?market=de&period=2026-03")
+  await expect(page.getByText("Sent with your question: Germany · Mar 2026", { exact: true })).toBeVisible()
+  const germany = await ask(page, question)
+  await expect(germany.getByText("Copilot", { exact: true })).toBeVisible()
+  await expect(germany.getByText("AI-generated", { exact: true })).toBeVisible()
+  await expect(germany.getByText("Asked from Germany · Mar 2026", { exact: true })).toBeVisible()
+  const sources = germany.getByRole("region", { name: "Sales records" }).getByRole("button")
+  await expect(sources).toHaveCount(3)
+  await expect(sources.nth(1)).toHaveAccessibleName("Open source 2 Germany · Mar 2026")
+
+  await openCopilot(page, "/?market=fr&period=2026-03")
+  const france = await ask(page, question)
+  await expect(france.getByText("Asked from France · Mar 2026", { exact: true })).toBeVisible()
+  await expect(france).toContainText("No cited data")
+  await expect(france.getByRole("region", { name: "Sales records" })).toHaveCount(0)
 })

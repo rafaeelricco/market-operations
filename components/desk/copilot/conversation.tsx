@@ -1,6 +1,7 @@
 /*
 The copilot thread, suggestions and question composer.
-The panel retains the unsent draft across tab changes.
+The composer names the dashboard scope sent with the next question. Each turn keeps the scope it was asked from.
+The panel retains the unsent draft across tab changes. Retry moves focus to the history before replacing its turn.
 Each new run follows the live text until the reader scrolls up or focuses an earlier answer.
 When the stream ends, the reply stays in view as records and follow-ups appear beneath it.
 */
@@ -16,13 +17,14 @@ import { type Catalog, placeNameOf, productNameOf } from "@domain/catalog"
 import { type Turn, isBusy, turnsOf } from "@domain/chat"
 import { formatPeriod, formatPeriodLong } from "@domain/format"
 import { LATEST_PERIOD, PERIODS } from "@domain/ids"
-import type { View } from "@domain/view"
+import type { Scope, View } from "@domain/view"
 import { GlideList } from "@ui/glide-list"
 import { ArrowUp, ArrowUpRight, Database, Stop } from "@ui/icons"
 import { Kbd } from "@ui/kbd"
 import { cn } from "@ui/utils"
 
-const scopeLabel = (view: View, catalog: Catalog): string => [productNameOf(view.product, catalog), placeNameOf(view.place, catalog)].filter((part) => part !== null).join(" · ")
+const scopeLabel = ({ place, product, period }: Scope, catalog: Catalog): string =>
+  [productNameOf(product, catalog), placeNameOf(place, catalog), formatPeriod(period)].filter((part) => part !== null).join(" · ")
 
 const announcement = (last: Turn | undefined): string => {
   if (!last) return ""
@@ -122,7 +124,7 @@ function Conversation({
 }: {
   hidden: boolean
   catalog: Catalog
-  copilot: Pick<Copilot, "state" | "stop">
+  copilot: Pick<Copilot, "state" | "stop" | "retry">
   view: View
   draft: string
   setDraft(value: string): void
@@ -135,11 +137,15 @@ function Conversation({
   const last = turns.at(-1)
   const { viewport, content } = useConversationScroll(last)
   const asked = turns.map((turn) => turn.question)
-  const available = suggestions(asked, view.place)
+  const available = suggestions(asked, view)
   const offer = !busy && !draft ? available[0] : undefined
   const starters = available.filter((question) => question !== offer).slice(0, turns.length ? 2 : 5)
   const scope = scopeLabel(view, catalog)
 
+  const retry = (turn: Turn) => {
+    viewport.current?.focus({ preventScroll: true })
+    copilot.retry(turn)
+  }
   const sendDraft = () => {
     const trimmed = draft.trim()
     if (!trimmed || busy) return
@@ -175,13 +181,13 @@ function Conversation({
             <div className="pt-1 pb-4">
               <h3 className="font-display text-base leading-snug font-medium">Ask about revenue, forecast and growth</h3>
               <p className="mt-2 text-ink-2">
-                This demo matches your question to prepared answers. Dashboard filters don’t change them. Records cover {formatPeriodLong(PERIODS[0])} to {formatPeriodLong(LATEST_PERIOD)}. Select a
-                number to inspect its source.
+                This demo matches your question to prepared answers. Say “here” or “this month” to ask about the current view. Records cover {formatPeriodLong(PERIODS[0])} to{" "}
+                {formatPeriodLong(LATEST_PERIOD)}. Select a number to inspect its source.
               </p>
             </div>
           )}
           {turns.map((turn) => (
-            <TurnView key={turn.run} turn={turn} catalog={catalog} view={view} busy={busy} onRetry={() => onAsk(turn.question)} onInspect={onInspect} />
+            <TurnView key={turn.run} turn={turn} askedFrom={scopeLabel(turn.askedFrom, catalog)} catalog={catalog} view={view} busy={busy} onRetry={() => retry(turn)} onInspect={onInspect} />
           ))}
           {!busy && starters.length > 0 && (
             <div className="mt-1">
@@ -246,15 +252,10 @@ function Conversation({
           )}
         </div>
         <div className="flex items-center justify-between gap-2 pt-1 pl-2">
-          <div className="min-w-0 text-xs text-muted">
-            <div className="flex items-center gap-1">
-              <Database size={14} aria-hidden className="shrink-0" />
-              <span className="truncate">
-                Dashboard · {scope} · {formatPeriod(view.period)}
-              </span>
-            </div>
-            Only your question is sent.
-          </div>
+          <p className="flex min-w-0 items-start gap-1 text-xs text-muted">
+            <Database size={14} aria-hidden className="mt-px shrink-0" />
+            <span className="min-w-0 wrap-anywhere">Sent with your question: {scope}</span>
+          </p>
           <button
             type="submit"
             aria-label={busy ? "Stop generating" : "Send question"}

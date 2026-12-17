@@ -3,17 +3,22 @@ Prepared answers must cite the dates and subjects in the question.
 Numeric dates use US month-first order or ISO year-first order. Only the risk answer covers a partial quarter.
 Impossible dates leave a question unsupported. Projections and valid dates outside the data take priority.
 The latest cited month is the answer period. Earlier months supply comparison baselines.
+
+`normalizeQuestion` folds common rewordings into the wording the fixture phrases use.
+`questionInView` names the market, region, product or month that a question points at in the dashboard view.
+It returns `null` when the view cannot name one, which leaves the question unsupported.
 */
 
-export { normalizeQuestion, scopeOf, coversScope }
+export { normalizeQuestion, questionInView, scopeOf, coversScope }
 
-import type { Citation } from "@api/chat-contract"
+import type { ChatContext, Citation } from "@api/chat-contract"
 import { marketsOf, regionsOf, productsOf } from "@domain/catalog"
-import { LATEST_PERIOD, PERIODS, previousPeriod, type Period } from "@domain/ids"
+import { LATEST_PERIOD, PERIODS, isMarketId, isPeriod, isProductId, isRegionId, previousPeriod, type Period } from "@domain/ids"
 import { catalog } from "@server/catalog"
 
 type DateRange = { months: Period[]; unit: "month" | "quarter" | "half" | "year" }
 type Scope = { type: "scope"; phrase: string; dates: DateRange[] }
+type View = Record<"market" | "region" | "product" | "place" | "month", string | undefined>
 
 const normalizeQuestion = (question: string): string =>
   question
@@ -26,6 +31,51 @@ const normalizeQuestion = (question: string): string =>
     .replace(/’(\d{2})\b/g, " 20$1")
     .replace(/\bfy\s*(?=\d{4}\b)/g, "")
     .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:(?:(?:can|could) you|please),? )+/, "")
+    .replace(/\bwhat is\b/g, "what’s")
+    .replace(/\bwhat markets\b/g, "which markets")
+    .replace(/\b(?:vs\b\.?|versus\b)/g, "and")
+    .replace(/\b(?:drop|fall|decline|decrease)\b/g, "dip")
+    .replace(/\b(?:dropped|fell|declined|decreased)\b/g, "dipped")
+
+const viewReferences: readonly { pattern: RegExp; nameIn: (view: View) => string | undefined }[] = [
+  { pattern: /\bthis (?:market|country)\b/g, nameIn: (view) => view.market },
+  { pattern: /\bthis region\b/g, nameIn: (view) => view.region },
+  { pattern: /\bthis product\b/g, nameIn: (view) => view.product },
+  { pattern: /\bthis month\b/g, nameIn: (view) => view.month ?? "this month" },
+  { pattern: /\b(?:this period|the selected month)\b/g, nameIn: (view) => view.month },
+  { pattern: /\b(?:in )?here\b(?!’)/g, nameIn: (view) => view.place && `in ${view.place}` },
+]
+
+function questionInView(question: string, context: ChatContext = {}): string | null {
+  const view = viewOf(context)
+  let resolved = question
+  for (const { pattern, nameIn } of viewReferences) {
+    if (resolved.search(pattern) === -1) continue
+    const name = nameIn(view)
+    if (name === undefined) return null
+    resolved = resolved.replace(pattern, name)
+  }
+  return resolved
+}
+
+const known = <Id extends string, Row>(id: string | undefined, isId: (value: string) => value is Id, rows: Readonly<Record<Id, Row>>): Row | undefined =>
+  id !== undefined && isId(id) ? rows[id] : undefined
+
+function viewOf({ marketId, regionId, productId, period }: ChatContext): View {
+  const market = known(marketId, isMarketId, catalog.markets)
+  const region = market ? catalog.regions[market.regionId] : known(regionId, isRegionId, catalog.regions)
+  const product = known(productId, isProductId, catalog.products)
+  const month = period !== undefined && isPeriod(period) ? `${monthOf(period)} ${period.slice(0, 4)}` : undefined
+  return {
+    market: market?.name.toLowerCase(),
+    region: region?.name.toLowerCase(),
+    product: product?.name.toLowerCase(),
+    place: (market ?? region)?.name.toLowerCase(),
+    month,
+  }
+}
 
 const projection =
   /\b(?:will|next fiscal year|year[ -]end|end of (?:the |this )?year|in (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:days?|weeks?|months?|quarters?|years?))\b/
@@ -65,12 +115,13 @@ const subjectsOf = (items: readonly { id: string; name: string }[], key: "market
 const subjects = [...subjectsOf(marketsOf(catalog), "marketId"), ...subjectsOf(regionsOf(catalog), "regionId"), ...subjectsOf(productsOf(catalog), "productId")]
 
 const monthName = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" })
+const monthOf = (period: Period) => monthName.format(new Date(`${period}-01T00:00:00Z`)).toLowerCase()
 const quarterOf = (period: Period) => Math.ceil(Number(period.slice(5)) / 3)
 const ordinals = ["first", "second", "third", "fourth"]
 
 function labelsFor(period: Period): string[] {
   const month = period.slice(5)
-  const name = monthName.format(new Date(`${period}-01T00:00:00Z`)).toLowerCase()
+  const name = monthOf(period)
   const quarter = quarterOf(period)
   const labels = [String(Number(month)), month, name, name.slice(0, 3), `q${quarter}`, `${ordinals[quarter - 1]} quarter`]
   labels.push(...(quarter <= 2 ? ["h1", "first half"] : ["h2", "second half"]))
