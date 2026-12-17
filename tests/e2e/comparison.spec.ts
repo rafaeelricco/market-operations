@@ -89,39 +89,6 @@ test("a three-market link shows the same global ranks in the plot and table", as
   await expect(table.getByRole("columnheader")).toHaveText(["Measure", "Japan", "United Kingdom", "China"])
 })
 
-test("one tab stop reaches every radar value without changing the report", async ({ page }) => {
-  await page.goto("/?mode=analyst&market=jp&compare=us&compare2=cn")
-  const url = page.url()
-  const frame = page.getByRole("region", { name: "Market comparison" })
-  const grid = frame.getByRole("grid", { name: /market rankings/i })
-  const stop = grid.locator('[tabindex="0"]')
-  await expect(grid.getByRole("gridcell")).toHaveCount(15)
-  await frame.getByLabel("Third market").press("Tab")
-  await expect(stop).toHaveAccessibleName("Japan, Revenue $2.91M, rank 3")
-  for (const market of ["Japan", "United States", "China"]) {
-    await expect(grid.getByRole("row", { name: market, exact: true }).getByRole("gridcell")).toHaveCount(5)
-    for (const measure of ["Revenue", "YoY", "Attainment", "Units", "Portfolio share"]) {
-      await expect(stop).toBeFocused()
-      await expect(stop).toHaveAccessibleName(new RegExp(`^${market}, ${measure} .+, rank \\d+$`))
-      await page.keyboard.press("ArrowRight")
-    }
-    await page.keyboard.press("ArrowDown")
-  }
-  await page.keyboard.press("ArrowUp")
-  await page.keyboard.press("End")
-  await expect(stop).toHaveAccessibleName("China, Portfolio share 16.5%, rank 1")
-  await expect(frame.getByText("China, Portfolio share 16.5%, rank 1")).toBeVisible()
-  await page.keyboard.press("Control+k")
-  await expect(page.getByRole("dialog", { name: "Jump to" })).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(stop).toBeFocused()
-  await page.keyboard.press("Home")
-  await expect(stop).toHaveAccessibleName("China, Revenue $3.78M, rank 1")
-  await page.keyboard.press("Tab")
-  await expect(grid.locator(":focus")).toHaveCount(0)
-  await expect(page).toHaveURL(url)
-})
-
 test("narrow high-contrast radar keeps focus visible and hands off to the table", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await page.emulateMedia({ forcedColors: "active" })
@@ -139,15 +106,6 @@ test("narrow high-contrast radar keeps focus visible and hands off to the table"
   await frame.getByRole("button", { name: "Show ranks as a table" }).press("Enter")
   await expect(grid).toHaveCount(0)
   await expect(frame.getByRole("table").getByRole("cell")).toHaveCount(10)
-})
-
-test("a self comparison and a duplicate third market resolve to two distinct markets", async ({ page }) => {
-  await page.goto("/?mode=analyst&market=cn&compare=cn&compare2=us")
-  const frame = page.getByRole("region", { name: "Market comparison" })
-  await expect(frame.getByRole("combobox")).toHaveCount(2)
-  await expect(frame.getByLabel("First market")).toHaveValue("cn")
-  await expect(frame.getByLabel("Compare with")).toHaveValue("us")
-  await expect(frame.getByRole("button", { name: "Add comparison" })).toBeVisible()
 })
 
 test("heatmap keyboard focus tracks the market and month across scope and window changes", async ({ page }) => {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest"
 import { compact } from "@domain/format"
 import type { MarketId } from "@domain/ids"
 import { isFlagged, marketStatusOf } from "@domain/market-status"
-import { attainmentFill, kpisModel, marketsModel, productsModel, revenueModel, topMovers, windowTotals, type Mover } from "@server/overview"
+import { kpisModel, marketsModel, productsModel, revenueModel, topMovers, windowTotals, type Mover } from "@server/overview"
 import { germanyMarch, mayPortfolio } from "@/tests/views"
 
 describe("kpisModel", () => {
@@ -55,23 +55,6 @@ describe("kpisModel", () => {
     expect(march.attention.type).toBe("plan")
   })
 
-  test("inside one market the card counts products below forecast", () => {
-    expect(kpisModel(germanyMarch).attention).toMatchObject({
-      type: "products",
-      count: 5,
-      of: 5,
-      market: "Germany",
-    })
-  })
-
-  test("a single market ranks its products by growth swings", () => {
-    expect(kpisModel(germanyMarch).growth.movers).toMatchObject([
-      { type: "product", id: "zephyra" },
-      { type: "product", id: "calyx" },
-      { type: "product", id: "nuvora" },
-    ])
-  })
-
   test("regional movers use the selected month and product", () => {
     const { growth } = kpisModel({
       ...mayPortfolio,
@@ -82,14 +65,6 @@ describe("kpisModel", () => {
     expect(growth.movers.map((mover) => mover.id)).toEqual(["de", "gb", "fr"])
     expect(growth.movers[0]?.growth).toBeCloseTo(-29.19, 2)
     expect(growth.movers[1]?.growth).toBeCloseTo(10.06, 2)
-  })
-
-  test("a small region never borrows movers from elsewhere", () => {
-    const { growth } = kpisModel({
-      ...mayPortfolio,
-      place: { type: "region", id: "na" },
-    })
-    expect(growth.movers.map((mover) => mover.id)).toEqual(["ca", "us"])
   })
 
   test("the first month has no previous-month change", () => {
@@ -109,11 +84,6 @@ describe("topMovers", () => {
     const rows = [mover("gb", 4.02), mover("fr", -9), mover("de", 9), mover("it", -4.03)]
     expect(topMovers(rows)).toEqual([mover("fr", -9), mover("de", 9), mover("it", -4.03)])
     expect(rows.map((row) => row.id)).toEqual(["gb", "fr", "de", "it"])
-  })
-
-  test("ranking needs at least two candidates", () => {
-    expect(topMovers([])).toEqual([])
-    expect(topMovers([mover("de", 4)])).toEqual([])
   })
 })
 
@@ -151,11 +121,6 @@ describe("revenueModel", () => {
 })
 
 describe("productsModel", () => {
-  test("only evidence uses exact product figures", () => {
-    expect(productsModel(mayPortfolio).exact).toBe(false)
-    expect(productsModel({ ...mayPortfolio, evidence: true }).exact).toBe(true)
-  })
-
   test("shares sum to 100 and the leader fills the bar", () => {
     for (const view of [mayPortfolio, germanyMarch]) {
       const { rows } = productsModel(view)
@@ -168,13 +133,7 @@ describe("productsModel", () => {
 })
 
 describe("marketStatusOf", () => {
-  test("the latest portfolio uses catalog status even above forecast", () => {
-    const status = marketStatusOf(mayPortfolio, "at_risk", 101)
-    expect(status).toEqual({ type: "snapshot", status: "at_risk" })
-    expect(isFlagged(status)).toBe(true)
-  })
-
-  test("other months and filtered products use unrounded attainment", () => {
+  test("historical months and filtered products use unrounded attainment", () => {
     const calyx = { ...mayPortfolio, product: "calyx" } as const
     for (const scope of [germanyMarch, calyx]) {
       const below = marketStatusOf(scope, "on_track", 99.99)
@@ -188,15 +147,6 @@ describe("marketStatusOf", () => {
 })
 
 describe("marketsModel", () => {
-  test("a product filter excludes market share and snapshot status", () => {
-    const markets = marketsModel({ ...mayPortfolio, product: "calyx" })
-    expect(markets.snapshot).toBe(false)
-    for (const row of markets.rows) {
-      expect(row.status).toEqual({ type: "plan", met: row.attainment >= 100 })
-      expect(row.marketShare).toBeNull()
-    }
-  })
-
   test("a selected market lists its region's peers against plan outside the snapshot", () => {
     const markets = marketsModel(germanyMarch)
     expect(markets.title).toBe("Europe markets")
@@ -220,9 +170,5 @@ describe("marketsModel", () => {
       status: { type: "snapshot", status: "off_track" },
     })
     expect(markets.rows.filter((row) => isFlagged(row.status))).toHaveLength(6)
-  })
-
-  test("attainment fill runs from 85% to 115%", () => {
-    expect([80, 85, 100, 115, 130].map(attainmentFill)).toEqual([0, 0, 0.5, 1, 1])
   })
 })

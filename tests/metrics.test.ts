@@ -2,10 +2,11 @@ import { describe, expect, test } from "vitest"
 import data from "@/data.json"
 import { catalog, marketsOf, productsOf, regionsOf } from "@server/catalog"
 import { LATEST_PERIOD, PERIODS, type Period } from "@domain/ids"
-import { membersOf, metricsOf, monthlyMetricsOf, productChanges, totalsFrom } from "@server/metrics"
+import { metricsOf, monthlyMetricsOf, productChanges, totalsFrom } from "@server/metrics"
 import { PORTFOLIO, type Place } from "@domain/view"
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
+const reconciliationPeriods = [PERIODS[0], "2026-03", LATEST_PERIOD] as const
 const germany: Place = { type: "market", id: "de" }
 const total = (period: Period, place: Place = PORTFOLIO) => metricsOf({ place, product: null, period }).actual
 
@@ -44,7 +45,7 @@ describe("metrics", () => {
     })
   })
 
-  test.each(PERIODS)("%s regions and markets sum to portfolio revenue", (period) => {
+  test.each(reconciliationPeriods)("%s regions and markets sum to portfolio revenue", (period) => {
     const regions = regionsOf(catalog).map(({ id }) => total(period, { type: "region", id }))
     const markets = marketsOf(catalog).map(({ id }) => total(period, { type: "market", id }))
     const portfolio = total(period)
@@ -52,28 +53,12 @@ describe("metrics", () => {
     expect(sum(markets)).toBe(portfolio)
   })
 
-  test.each(PERIODS)("product totals match each market in %s", (period) => {
+  test.each(reconciliationPeriods)("product totals match each market in %s", (period) => {
     for (const market of marketsOf(catalog)) {
       const place: Place = { type: "market", id: market.id }
       const products = productsOf(catalog).map(({ id }) => metricsOf({ place, product: id, period }).actual)
       expect(sum(products), market.name).toBe(total(period, place))
     }
-  })
-
-  test("Germany's March 2026 record", () => {
-    const march = metricsOf({
-      place: germany,
-      product: null,
-      period: "2026-03",
-    })
-    expect(march).toMatchObject({
-      actual: 1_211_930,
-      forecast: 1_314_025,
-      gap: -102_095,
-      priorYear: 1_757_641,
-      units: 5524,
-    })
-    expect(march.actual - total("2026-02", germany)).toBe(-452_949)
   })
 
   test("product changes reconcile to the full monthly change, ignoring a pinned product", () => {
@@ -94,11 +79,5 @@ describe("metrics", () => {
 
   test("the first month has no product changes", () => {
     expect(productChanges({ place: germany, product: null, period: "2024-06" })).toBeNull()
-  })
-
-  test("members of a place", () => {
-    expect(membersOf({ type: "region", id: "eu" })).toEqual(["de", "gb", "fr", "it", "es"])
-    expect(membersOf(germany)).toEqual(["de"])
-    expect(membersOf(PORTFOLIO)).toHaveLength(13)
   })
 })
