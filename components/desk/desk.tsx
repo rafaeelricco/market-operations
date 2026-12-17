@@ -28,7 +28,7 @@ import { NO_SURFACE, announcementOf, isCommandShortcut, isPanelShown, sectionId,
 import { useView } from "@desk/use-view"
 import type { AlertRule } from "@domain/alerts"
 import { attentionMarketsOf, type Catalog, type MarketSnapshot } from "@domain/catalog"
-import { count, formatPeriodLong } from "@domain/format"
+import { CURRENCY, count, formatPeriodLong } from "@domain/format"
 import { LATEST_PERIOD, MARKET_IDS, PERIODS, PRODUCT_IDS } from "@domain/ids"
 import { sameScope, type Mode, type Scope, type View } from "@domain/view"
 import { ScrollArea } from "@ui/scroll-area"
@@ -278,7 +278,7 @@ function Desk({ catalog, snapshots, failSaves, recordScope, children }: { catalo
           <PageHead view={view} catalog={catalog} evidenceOrigin={evidenceOrigin} onBack={back} onChange={update} onSetAlert={() => send({ type: "open", surface: "alerts" })} />
           <div className={cn("grid gap-(--board-gap) transition-opacity [--board-gap:8px] @min-[480px]/main:[--board-gap:12px]", pending && "opacity-60 delay-150")}>{children}</div>
           <footer className="mt-5 flex flex-wrap justify-between gap-3 border-t pt-3 text-xs text-muted">
-            <span>Monthly sales records · USD</span>
+            <span>Monthly sales records · {CURRENCY}</span>
             <span>{COVERAGE}</span>
           </footer>
         </ScrollArea>

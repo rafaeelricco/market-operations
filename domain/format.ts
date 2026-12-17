@@ -1,9 +1,10 @@
 /*
-Display conventions for reporting months, dollar amounts, counts and changes.
+Display conventions for reporting months, money, counts and changes.
+Every reader sees one reporting locale and currency, so a shared link, a sales record and a Copilot answer show the same figure in every market.
 Months use UTC. Rounding preserves the side of a target and the color band on a map or heatmap.
 */
 
-export { type Money, type Tone, formatPeriod, formatPeriodLong, formatPeriodTick, dollars, compact, percent, mapPercent, exactPercent, points, count, toneOf }
+export { type Money, type Tone, LOCALE, CURRENCY, CURRENCY_SYMBOL, formatPeriod, formatPeriodLong, formatPeriodTick, dollars, compact, percent, mapPercent, exactPercent, points, count, toneOf }
 
 import type { Period } from "@domain/ids"
 import { heatStep, mapBin } from "@domain/scales"
@@ -11,17 +12,20 @@ import type { Metric } from "@domain/view"
 
 type Money = (value: number, signed?: boolean) => string
 
-const monthShort = new Intl.DateTimeFormat("en-US", {
+const LOCALE = "en-US"
+const CURRENCY = "USD"
+
+const monthShort = new Intl.DateTimeFormat(LOCALE, {
   month: "short",
   year: "numeric",
   timeZone: "UTC",
 })
-const monthLong = new Intl.DateTimeFormat("en-US", {
+const monthLong = new Intl.DateTimeFormat(LOCALE, {
   month: "long",
   year: "numeric",
   timeZone: "UTC",
 })
-const monthOnly = new Intl.DateTimeFormat("en-US", {
+const monthOnly = new Intl.DateTimeFormat(LOCALE, {
   month: "short",
   timeZone: "UTC",
 })
@@ -31,17 +35,18 @@ const formatPeriod = (period: Period): string => monthShort.format(dateOf(period
 const formatPeriodLong = (period: Period): string => monthLong.format(dateOf(period))
 const formatPeriodTick = (period: Period, withYear = false): string => monthOnly.format(dateOf(period)) + (withYear || period.endsWith("-01") ? ` ’${period.slice(2, 4)}` : "")
 
-const usd = new Intl.NumberFormat("en-US", {
+const money = new Intl.NumberFormat(LOCALE, {
   style: "currency",
-  currency: "USD",
+  currency: CURRENCY,
   maximumFractionDigits: 0,
 })
-const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 })
-const oneDecimal = new Intl.NumberFormat("en-US", {
+const CURRENCY_SYMBOL = money.formatToParts(0).find((part) => part.type === "currency")?.value ?? CURRENCY
+const whole = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 })
+const oneDecimal = new Intl.NumberFormat(LOCALE, {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 })
-const twoDecimals = new Intl.NumberFormat("en-US", {
+const twoDecimals = new Intl.NumberFormat(LOCALE, {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 })
@@ -54,7 +59,7 @@ const sign = (n: number, signed: boolean): string =>
 
 const dollars = (n: number, signed = false): string => {
   const rounded = Math.round(n)
-  return sign(rounded, signed) + usd.format(Math.abs(rounded))
+  return sign(rounded, signed) + money.format(Math.abs(rounded))
 }
 
 const compact = (n: number, signed = false): string => {
@@ -64,7 +69,7 @@ const compact = (n: number, signed = false): string => {
     : v >= 1e4 ? `${whole.format(v / 1e3)}K`
     : v >= 1e3 ? `${oneDecimal.format(v / 1e3)}K`
     : whole.format(v)
-  return (body === "0" ? "" : sign(n, signed)) + "$" + body
+  return (body === "0" ? "" : sign(n, signed)) + CURRENCY_SYMBOL + body
 }
 
 const exactPercent = (n: number, signed = false): string => {

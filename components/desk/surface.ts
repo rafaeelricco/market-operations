@@ -26,7 +26,7 @@ export {
 }
 
 import { placeNameOf, productNameOf, scopeNameOf, type Catalog } from "@domain/catalog"
-import { count, formatPeriod } from "@domain/format"
+import { CURRENCY, count, formatPeriod } from "@domain/format"
 import { MARKET_IDS, PRODUCT_IDS, isMarketId, isProductId, isRegionId, type ProductId } from "@domain/ids"
 import { PORTFOLIO, type Place, type Scope, type View } from "@domain/view"
 
@@ -95,11 +95,11 @@ const marketCount = (place: Exclude<Place, { type: "market" }>, catalog: Catalog
 
 const scopeLineOf = (view: View, catalog: Catalog): string => {
   const month = formatPeriod(view.period)
-  if (view.evidence) return `Sales record · ${month} · USD`
+  if (view.evidence) return `Sales record · ${month} · ${CURRENCY}`
   const where =
     view.place.type === "market" ? `${catalog.markets[view.place.id].iso2} · ${catalog.regions[catalog.markets[view.place.id].regionId].name}` : `${count(marketCount(view.place, catalog))} markets`
   const what = productNameOf(view.product, catalog) ?? `${count(PRODUCT_IDS.length)} products`
-  return `${month} · ${where} · ${what} · USD`
+  return `${month} · ${where} · ${what} · ${CURRENCY}`
 }
 
 const announcementOf = (view: View, catalog: Catalog): string =>

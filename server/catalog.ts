@@ -1,6 +1,6 @@
 /*
 The server catalog indexes market, region and product metadata without exposing the sales series.
-Every expected id occurs once. Snapshot shares stay on the server, separate from client metadata.
+Every expected id occurs once and the dataset reports in the display currency. Snapshot shares stay on the server, separate from client metadata.
 */
 
 export { catalogFrom, catalog, snapshotShare }
@@ -8,6 +8,7 @@ export { catalogFrom, catalog, snapshotShare }
 import "server-only"
 import type { Catalog, Market } from "@domain/catalog"
 import data from "@/data.json"
+import { CURRENCY } from "@domain/format"
 import { MARKET_IDS, PRODUCT_IDS, REGION_IDS, expectId, isMarketId, isPeriod, isProductId, isRegionId, isStatus, type MarketId } from "@domain/ids"
 
 type Metadata = Pick<typeof data, "markets" | "regions" | "products">
@@ -74,6 +75,8 @@ function assertComplete<Id extends string, Value>(name: string, ids: readonly Id
     if (index[id] === undefined) throw new Error(`data.json: missing ${name} "${id}"`)
   }
 }
+
+if (data.meta.currency !== CURRENCY) throw new Error(`data.json: expected ${CURRENCY} amounts, found "${data.meta.currency}"`)
 
 const { catalog, shares } = catalogFrom(data)
 

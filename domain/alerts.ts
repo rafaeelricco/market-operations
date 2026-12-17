@@ -34,7 +34,7 @@ export {
 import { z } from "zod"
 import type { Failure } from "@lib/failure"
 import type { Catalog, MarketSnapshot } from "@domain/catalog"
-import { compact, dollars, exactPercent } from "@domain/format"
+import { CURRENCY_SYMBOL, compact, dollars, exactPercent } from "@domain/format"
 import { MARKET_IDS, REGION_IDS, isMarketId } from "@domain/ids"
 
 const MEASURE_IDS = ["attainment", "growth", "gap"] as const
@@ -42,7 +42,7 @@ type Measure = (typeof MEASURE_IDS)[number]
 
 type MeasureSpec = {
   label: string
-  unit: "%" | "$"
+  unit: string
   min: number
   max: number
   start: number
@@ -65,7 +65,7 @@ const MEASURES: Record<Measure, MeasureSpec> = {
   },
   gap: {
     label: "Gap to forecast",
-    unit: "$",
+    unit: CURRENCY_SYMBOL,
     min: -2_000_000,
     max: 2_000_000,
     start: -50_000,
