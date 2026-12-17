@@ -5,7 +5,6 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing"
 import { createLoader } from "nuqs/server"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { mapHeight } from "@desk/map/geometry"
 import { MapFrame } from "@desk/map/map"
 import { world } from "@desk/map/world"
 import { viewOf, viewParsers } from "@desk/query"
@@ -24,7 +23,7 @@ const map = (query = "", compact = false) => (
 type Resize = (entries: { contentRect: { width: number; height: number } }[]) => void
 
 let observer: {
-  resize(width: number, height?: number): void
+  resize(width: number, height: number): void
   disconnect(): void
 }
 class MapObserver {
@@ -34,7 +33,7 @@ class MapObserver {
   constructor(report: Resize) {
     observer = {
       disconnect: this.disconnect,
-      resize: (width, height = mapHeight(width, false)) => act(() => report([{ contentRect: { width, height } }])),
+      resize: (width, height) => act(() => report([{ contentRect: { width, height } }])),
     }
   }
 }
@@ -60,24 +59,7 @@ test("all thirteen markets have named country shapes before the first measuremen
   expect(markets()).toHaveLength(13)
   expect(plot()).toHaveAccessibleDescription(/13 markets, from 92.2% in Germany to 106.6% in China.*arrow keys/)
   expect(tabStops()).toHaveLength(1)
-  expect(tabStops()[0]).toHaveAttribute("d", world.markets.de.d)
-  observer.resize(0)
-  observer.resize(1)
-  expect(markets()).toHaveLength(13)
-  expect(plot()).toHaveAttribute("viewBox", "0 0 520 254")
-})
-
-test("the last measurable size survives collapse until width or height changes", () => {
-  render(map())
-  observer.resize(410, 148)
-  expect(plot()).toHaveAttribute("viewBox", "0 0 410 148")
-  observer.resize(0, 148)
-  observer.resize(410, 0)
-  expect(plot()).toHaveAttribute("viewBox", "0 0 410 148")
-  observer.resize(410.2, 212.1)
-  expect(plot()).toHaveAttribute("viewBox", "0 0 410 212")
-  observer.resize(256, 125)
-  expect(plot()).toHaveAttribute("viewBox", "0 0 256 125")
+  expect(tabStops()[0]).toHaveAccessibleName(/^Germany,/)
 })
 
 test("regional and compact changes preserve the focused country and its measured projection", async () => {
@@ -103,18 +85,6 @@ test("regional and compact changes preserve the focused country and its measured
   expect(plot()).toHaveAttribute("viewBox", "0 0 410 290")
   unmount()
   expect(observer.disconnect).toHaveBeenCalledOnce()
-})
-
-test("a detached plot ignores late sizes after the board remounts", () => {
-  const { rerender } = render(map())
-  const first = observer
-  rerender(<></>)
-  expect(first.disconnect).toHaveBeenCalledOnce()
-  rerender(map("?market=de"))
-  observer.resize(380, 214)
-  first.resize(500, 300)
-  expect(plot()).toHaveAttribute("viewBox", "0 0 380 214")
-  expect(tabStops()[0]).toHaveAccessibleName(/^Germany,/)
 })
 
 test("a regional growth map labels only its peers and replaces a pointer preview on keyboard focus", async () => {

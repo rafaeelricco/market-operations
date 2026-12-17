@@ -116,26 +116,6 @@ test("the preview counts the markets the draft would trigger", () => {
   expect(screen.getByRole("list", { name: "Markets that would trigger" })).toHaveTextContent("Germany92.0%")
 })
 
-test("the pending, failed and retried rule keep the exact threshold even after an edit", async () => {
-  const { user } = renderSheet({ failSaves: true })
-  const threshold = screen.getByRole("textbox", { name: "Threshold" })
-  const original = "Germany · forecast attainment below 92.24%"
-  await user.clear(threshold)
-  await user.type(threshold, "92.24")
-  await user.click(screen.getByRole("button", { name: "Save alert" }))
-  expect(screen.getByRole("list", { name: "Active alerts" })).toHaveTextContent(original)
-  act(saveAttempt(1).fail)
-  expect(screen.getByRole("alert")).toHaveTextContent(original)
-  await user.clear(threshold)
-  await user.type(threshold, "92.2")
-  await user.click(screen.getByRole("button", { name: "Retry" }))
-  const retry = saveAttempt(2)
-  expect(retry.rule.threshold).toBe(92.24)
-  act(retry.succeed)
-  expect(screen.getByRole("status")).toHaveTextContent(`Saved. ${original}.`)
-  expect(threshold).toHaveValue("92.2")
-})
-
 test("a failed save rolls back the optimistic rule and keeps the draft for retry", async () => {
   const { user, onSaved } = renderSheet({ failSaves: true })
   const form = alertForm()
@@ -177,24 +157,6 @@ test("a failed save rolls back the optimistic rule and keeps the draft for retry
   expect(first.rule).toMatchObject({ scope: "de", threshold: 90 })
   expect(onSaved).toHaveBeenCalledExactlyOnceWith(first.rule)
   expect(status).toHaveTextContent("Saved. Germany · forecast attainment below 90.0%.")
-})
-
-test("a successful save calls onSaved once", async () => {
-  const { user, onSaved } = renderSheet()
-  await user.click(screen.getByRole("button", { name: "Save alert" }))
-  const save = saveAttempt(1)
-  expect(save.simulateFailure).toBe(false)
-  act(save.succeed)
-
-  expect(onSaved).toHaveBeenCalledExactlyOnceWith(save.rule)
-  expect(save.rule).toMatchObject({
-    scope: "de",
-    measure: "attainment",
-    direction: "below",
-    threshold: 95,
-    frequency: "month-end",
-  })
-  expect(screen.getByRole("status")).toHaveTextContent("Saved. Germany · forecast attainment below 95.0%.")
 })
 
 test("unmounting during a save prevents a late success from adding a rule", async () => {

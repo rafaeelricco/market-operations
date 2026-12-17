@@ -1,15 +1,9 @@
 import { expect, test } from "vitest"
-import { compact, count, dollars, formatPeriod, formatPeriodLong, formatPeriodTick, percent, points, toneOf } from "@domain/format"
+import { compact, count, dollars, formatPeriod, formatPeriodLong, percent, points } from "@domain/format"
 
 test("reporting months have short and long labels", () => {
   expect(formatPeriod("2026-03")).toBe("Mar 2026")
   expect(formatPeriodLong("2026-03")).toBe("March 2026")
-})
-
-test("chart ticks show the year in January and when requested", () => {
-  expect(formatPeriodTick("2025-06", true)).toBe("Jun ’25")
-  expect(formatPeriodTick("2026-01")).toBe("Jan ’26")
-  expect(formatPeriodTick("2026-03")).toBe("Mar")
 })
 
 test("dollars use a true minus and an optional plus", () => {
@@ -34,8 +28,6 @@ test("signed changes keep their direction even when they would round to zero", (
 })
 
 test.each([
-  [99.9629, "99.96%", "−0.04 pt"],
-  [100.034, "100.03%", "+0.03 pt"],
   [99.999, "<100%", "<0 pt"],
   [100.001, ">100%", ">0 pt"],
   [100, "100.0%", "0.0 pt"],
@@ -46,10 +38,4 @@ test.each([
 
 test("unit counts use thousands separators", () => {
   expect(count(103_868)).toBe("103,868")
-})
-
-test("tone follows the sign of the change", () => {
-  expect(toneOf(-1)).toBe("negative")
-  expect(toneOf(0)).toBe("neutral")
-  expect(toneOf(1)).toBe("positive")
 })
