@@ -9,21 +9,28 @@ Explicit tab stops keep adjacent sort buttons reachable with plain Tab in WebKit
 
 export { MarketsFrame }
 
+import type { ReactNode } from "react"
 import { ScrollArea } from "@ui/scroll-area"
 import type { MarketShow, MarketSort } from "@domain/view"
-import { Delta, Frame, Spark, MarketStatusMark } from "@desk/frame"
+import { Delta, Frame, MarketStatusMark } from "@desk/frame"
 import { useView } from "@desk/use-view"
 import { glideRows } from "@ui/glide-list"
 import { ArrowUp, Search, SortDownUp } from "@ui/icons"
 import { Toggle } from "@ui/toggle"
-import { compact, count, dollars, formatPeriod, percent } from "@domain/format"
+import { compact, count, formatPeriod, percent } from "@domain/format"
 import type { MarketRow, MarketsModel } from "@server/overview"
 import { DEFAULT_SORT, MARKET_LABELS, effectiveMarketSort, marketColumns, nextMarketSort, visibleRows } from "@desk/market-rows"
 import { cn } from "@ui/utils"
 
 const SHOWS = ["Watchlist", "All"] as const satisfies readonly MarketShow[]
 
-function MarketsFrame({ model, dense = false }: { model: MarketsModel; dense?: boolean }) {
+type MarketsProps = {
+  model: MarketsModel
+  dense: boolean
+  charts: Partial<Record<MarketRow["id"], { trend: ReactNode; bar: ReactNode }>>
+}
+
+function MarketsFrame({ model, dense, charts }: MarketsProps) {
   const { view, update } = useView()
   const show = view.show ?? (dense ? "All" : "Watchlist")
   const query = view.search
@@ -113,13 +120,11 @@ function MarketsFrame({ model, dense = false }: { model: MarketsModel; dense?: b
                     <Delta value={row.growth} format={(v) => percent(v, true)} />
                   </td>
                   <td>
-                    <Attainment row={row} />
+                    <Attainment row={row} bar={charts[row.id]?.bar} />
                   </td>
                   {dense && <td>{count(row.units)}</td>}
                   {dense && row.marketShare !== null && <td>{percent(row.marketShare)}</td>}
-                  <td className="text-start!">
-                    <Spark label={`${row.name} revenue`} values={row.spark} format={dollars} period={model.period} selected={model.sparkSelected} width={64} height={22} area={false} />
-                  </td>
+                  <td className="text-start!">{charts[row.id]?.trend}</td>
                   <td className="text-start!">
                     <MarketStatusMark status={row.status} />
                   </td>
@@ -153,13 +158,15 @@ function SortHeader({ label, align, direction, onSort }: { label: string; align:
   )
 }
 
-function Attainment({ row }: { row: MarketRow }) {
+function Attainment({ row, bar }: { row: MarketRow; bar: ReactNode }) {
   return (
     <span className="inline-flex items-center justify-end gap-2">
-      <i aria-hidden="true" className="relative h-1 w-9 overflow-hidden rounded-xs bg-recessed">
-        <span className={cn("absolute inset-y-0 left-0 rounded-xs", row.attainment < 100 ? "bg-negative" : "bg-ink-2")} style={{ width: `${row.fill * 100}%` }} />
-        <span className="absolute inset-y-0 left-1/2 w-px bg-surface" />
-      </i>
+      {bar && (
+        <i aria-hidden="true" className="relative h-1 w-9 overflow-hidden rounded-xs bg-recessed">
+          {bar}
+          <span className="absolute inset-y-0 left-1/2 w-px bg-surface" />
+        </i>
+      )}
       {percent(row.attainment)}
     </span>
   )

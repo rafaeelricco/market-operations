@@ -8,6 +8,7 @@ Selecting a row filters the board to that product. Selecting it again restores a
 
 export { ProductsFrame }
 
+import type { ReactNode } from "react"
 import { ScrollArea } from "@ui/scroll-area"
 import { Delta, Frame } from "@desk/frame"
 import { useView } from "@desk/use-view"
@@ -16,7 +17,7 @@ import { compact, dollars, formatPeriod, percent } from "@domain/format"
 import type { ProductsModel } from "@server/overview"
 import { cn } from "@ui/utils"
 
-function ProductsFrame({ model }: { model: ProductsModel }) {
+function ProductsFrame({ model, bars }: { model: ProductsModel; bars: Record<string, ReactNode> }) {
   const { update } = useView()
   const money = model.exact ? dollars : compact
   return (
@@ -68,9 +69,7 @@ function ProductsFrame({ model }: { model: ProductsModel }) {
               >
                 <span className="font-medium">{row.name}</span>
                 <span className="flex items-center justify-end gap-2">
-                  <span className="h-2 min-w-0 flex-1 @max-[21.25rem]:hidden">
-                    <i className={cn("block h-full rounded-xs transition-colors", pressed ? "bg-ink" : "bg-line-strong")} style={{ width: `${row.bar}%` }} />
-                  </span>
+                  <span className={cn("relative h-2 min-w-0 flex-1 transition-colors @max-[21.25rem]:hidden", pressed ? "text-ink" : "text-line-strong")}>{bars[row.id]}</span>
                   <em className="text-end text-xs text-muted not-italic @min-[21.25rem]:w-11">{percent(row.share)}</em>
                 </span>
                 <span className="text-end">{money(row.actual)}</span>

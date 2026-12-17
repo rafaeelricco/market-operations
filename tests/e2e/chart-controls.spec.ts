@@ -1,5 +1,41 @@
 import { expect, test } from "@playwright/test"
 
+test("revenue keys move focus and selection within the same six-month window", async ({ page }) => {
+  await page.goto("/?months=6")
+  const chart = page.getByRole("region", { name: "Revenue performance" })
+  const current = chart.getByRole("button", { name: /, actual /, pressed: true })
+  await current.press("ArrowLeft")
+  await expect(current).toHaveAccessibleName(/^Apr 2026, actual/)
+  await expect(current).toBeFocused()
+  await expect(page).toHaveURL(/period=2026-04/)
+  await page.keyboard.press("Home")
+  await expect(current).toHaveAccessibleName(/^Dec 2025, actual/)
+  await expect(current).toBeFocused()
+  await expect(page).toHaveURL(/period=2025-12/)
+  await expect(page).toHaveURL(/from=2025-12/)
+  await page.keyboard.press("End")
+  await expect(current).toHaveAccessibleName(/^May 2026, actual/)
+  await expect(current).toBeFocused()
+})
+
+test("hovering previews revenue without selecting the month until clicked", async ({ page }) => {
+  await page.goto("/?mode=analyst&market=de")
+  const chart = page.getByRole("region", { name: "Revenue performance" })
+  const march = chart.getByRole("button", { name: /^Mar 2026, actual/ })
+  const preview = chart.getByText("Mar 2026", { exact: true })
+  await march.hover()
+  await expect(preview).toBeVisible()
+  await expect(chart.getByText("$1,211,930", { exact: true })).toBeVisible()
+  await expect(chart.getByRole("button", { name: /^May 2026, actual/, pressed: true })).toBeVisible()
+  await expect(page).not.toHaveURL(/period=/)
+  await chart.getByRole("list", { name: "Legend" }).hover()
+  await expect(preview).toBeHidden()
+  await march.click()
+  await expect(march).toHaveAttribute("aria-pressed", "true")
+  await expect(page).toHaveURL(/period=2026-03/)
+  await expect(preview).toBeHidden()
+})
+
 test("a narrow chart can be stepped without targeting individual bars", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 812 })
   await page.goto("/?mode=analyst&months=24")

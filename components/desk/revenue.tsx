@@ -11,7 +11,7 @@ Keyboard navigation moves focus within the current window while the server refre
 export { RevenueFrame }
 
 import { ScrollArea } from "@ui/scroll-area"
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react"
+import { useEffect, useRef, useState, type ReactElement, type KeyboardEvent, type PointerEvent, type RefObject } from "react"
 import { Delta, Frame } from "@desk/frame"
 import { useView } from "@desk/use-view"
 import { ChartBar, Check, ChevronRight, DataTable } from "@ui/icons"
@@ -22,16 +22,16 @@ import { Toggle } from "@ui/toggle"
 import { compact, dollars, formatPeriod, formatPeriodTick, percent, toneOf, type Tone, type Money } from "@domain/format"
 import type { Period } from "@domain/ids"
 import type { RevenueModel, RevenuePoint } from "@server/overview"
-import { columnForKey, columnLabel, revenueLayout, type RevenueLayout } from "@desk/revenue-layout"
+import { BAND, BAR_WIDTH, columnForKey, columnLabel, revenueLayout, type RevenueLayout } from "@desk/revenue-layout"
 import { cn } from "@ui/utils"
 import { MONTHS } from "@domain/view"
 
-const CHART_HEIGHT = 306
 const FALLBACK_WIDTH = 760
 
-function RevenueFrame({ model }: { model: RevenueModel }) {
+function RevenueFrame({ model, bars }: { model: RevenueModel; bars: ReactElement | null }) {
   const { update } = useView()
-  const [asTable, setAsTable] = useState(false)
+  const [showTable, setAsTable] = useState(false)
+  const asTable = showTable || !bars
   const money: Money = model.precision === "exact" ? dollars : compact
   const details: Money = model.precision === "compact" ? compact : dollars
   const last = model.points.at(-1)
@@ -42,7 +42,7 @@ function RevenueFrame({ model }: { model: RevenueModel }) {
       tools={
         <>
           <Toggle label="Chart range" values={MONTHS} value={model.months} labelOf={(months) => `${months}M`} onChange={(months) => update({ months })} />
-          <IconSwap label="Show as table" returnLabel="Show revenue chart" pressed={asTable} onPressedChange={setAsTable} off={<DataTable size={16} />} on={<ChartBar size={16} />} />
+          {bars && <IconSwap label="Show as table" returnLabel="Show revenue chart" pressed={asTable} onPressedChange={setAsTable} off={<DataTable size={16} />} on={<ChartBar size={16} />} />}
         </>
       }
     >
@@ -71,7 +71,7 @@ function RevenueFrame({ model }: { model: RevenueModel }) {
       </div>
       {asTable ?
         <RevenueTable model={model} money={details} />
-      : <RevenueChart model={model} money={money} details={details} />}
+      : <RevenueChart bars={bars} model={model} money={money} details={details} />}
     </Frame>
   )
 }
@@ -117,27 +117,27 @@ function useWidth(fallback: number): [RefObject<HTMLDivElement | null>, number] 
   return [box, width]
 }
 
-const gapFills: Record<Tone, string> = {
-  positive: "fill-positive",
-  negative: "fill-negative",
-  neutral: "fill-line-strong",
-}
 const gapTexts: Record<Tone, string> = {
   positive: "fill-positive",
   negative: "fill-negative",
   neutral: "fill-muted",
 }
 
-function RevenueChart({ model, money, details }: { model: RevenueModel; money: Money; details: Money }) {
+function RevenueChart({ model, bars, money, details }: { model: RevenueModel; bars: ReactElement; money: Money; details: Money }) {
   const { update } = useView()
   const [box, width] = useWidth(FALLBACK_WIDTH)
   const [hover, setHover] = useState<number | null>(null)
   const [focused, setFocused] = useState<number | null>(null)
-  const svg = useRef<SVGSVGElement>(null)
   const index = model.selectedIndex
-  const layout = revenueLayout(model.points, width, CHART_HEIGHT, index)
+  const layout = revenueLayout(model.points, width, index)
+  const scale = layout.band / BAND
+  const barStyle = {
+    transform: `scaleX(${scale})`,
+    "--bar-scale": layout.barWidth / (BAR_WIDTH * scale),
+    ...(hover !== null && { [`--bar-${hover}`]: "var(--color-line-strong)" }),
+  }
   const selected = model.points[index]
-  const hovered = hover !== null && hover !== index ? model.points[hover] : undefined
+  const hovered = hover !== null && hover !== index ? layout.columns[hover] : undefined
 
   const select = (period: Period) => update({ period })
 
@@ -147,7 +147,7 @@ function RevenueChart({ model, money, details }: { model: RevenueModel; money: M
     const point = target === null ? undefined : model.points[target]
     if (target === null || !point) return
     event.preventDefault()
-    svg.current?.querySelector<SVGRectElement>(`[data-column="${target}"]`)?.focus()
+    event.currentTarget.ownerSVGElement?.querySelector<SVGRectElement>(`[data-column="${target}"]`)?.focus()
     select(point.period)
   }
 
@@ -158,7 +158,6 @@ function RevenueChart({ model, money, details }: { model: RevenueModel; money: M
   return (
     <div ref={box} className="relative mt-1" onPointerLeave={() => setHover(null)}>
       <svg
-        ref={svg}
         width={layout.width}
         height={layout.height}
         viewBox={`0 0 ${layout.width} ${layout.height}`}
@@ -167,56 +166,46 @@ function RevenueChart({ model, money, details }: { model: RevenueModel; money: M
         className="block overflow-visible"
       >
         <Axes layout={layout} selected={selected} money={money} />
-        {hovered && hover !== null && (
-          <rect aria-hidden="true" x={hover * layout.band + 2} y={layout.top - 10} width={layout.band - 4} height={layout.labelY - layout.top + 16} rx={8} className="fill-hover" />
-        )}
+        {hovered && <rect aria-hidden="true" x={hovered.x + 2} y={layout.top - 10} width={layout.band - 4} height={layout.labelY - layout.top + 16} rx={8} className="fill-hover" />}
         <g aria-hidden="true">
-          {layout.columns.map((c, i) => (
-            <path key={c.period} d={c.bar} className={c.selected ? "fill-action" : cn("stroke-muted", i === hover ? "fill-line-strong" : "fill-bar")} />
+          <g className="revenue-bars" style={barStyle}>
+            {bars}
+          </g>
+          {layout.columns.map((c) => (
+            <circle key={c.point.period} cx={c.cx} cy={c.priorY} r={layout.priorRadius} strokeWidth={1.5} className="fill-surface stroke-ink-2" />
           ))}
           {layout.columns.map((c) => (
-            <circle key={c.period} cx={c.cx} cy={c.priorY} r={layout.priorRadius} strokeWidth={1.5} className="fill-surface stroke-ink-2" />
-          ))}
-          {layout.columns.map((c) => (
-            <ForecastTick key={c.period} x={c.cx} y={c.forecastY} half={layout.barWidth / 2} selected={c.selected} />
-          ))}
-          {layout.columns.map((c) => (
-            <rect key={c.period} x={c.cx - layout.barWidth / 4} width={layout.barWidth / 2} y={c.gap.y} height={c.gap.height} rx={1.5} className={gapFills[c.gap.tone]} />
+            <ForecastTick key={c.point.period} x={c.cx} y={c.forecastY} half={layout.barWidth / 2} selected={c.selected} />
           ))}
           {layout.columns.map(
             (c) =>
               c.tick && (
-                <text key={c.period} x={c.cx} y={layout.labelY} textAnchor="middle" className={cn("text-xs", c.selected ? "fill-ink font-semibold" : "fill-muted")}>
+                <text key={c.point.period} x={c.cx} y={layout.labelY} textAnchor="middle" className={cn("text-xs", c.selected ? "fill-ink font-semibold" : "fill-muted")}>
                   {c.tick}
                 </text>
               )
           )}
         </g>
-        {layout.columns.map((c, i) => {
-          const point = model.points[i]
-          return (
-            point && (
-              <rect
-                key={c.period}
-                data-column={i}
-                x={c.x}
-                y={layout.top - 12}
-                width={layout.band}
-                height={layout.labelY - layout.top + 18}
-                role="button"
-                tabIndex={c.selected ? 0 : -1}
-                aria-pressed={c.selected}
-                aria-label={columnLabel(point, details)}
-                className="cursor-pointer fill-transparent outline-none"
-                onPointerEnter={(event) => hoverWithMouse(event, i)}
-                onFocus={(event) => setFocused(event.currentTarget.matches(":focus-visible") ? i : null)}
-                onBlur={() => setFocused(null)}
-                onKeyDown={(event) => moveWithKey(event, i)}
-                onClick={() => select(c.period)}
-              />
-            )
-          )
-        })}
+        {layout.columns.map((c, i) => (
+          <rect
+            key={c.point.period}
+            data-column={i}
+            x={c.x}
+            y={layout.top - 12}
+            width={layout.band}
+            height={layout.labelY - layout.top + 18}
+            role="button"
+            tabIndex={c.selected ? 0 : -1}
+            aria-pressed={c.selected}
+            aria-label={columnLabel(c.point, details)}
+            className="cursor-pointer fill-transparent outline-none"
+            onPointerEnter={(event) => hoverWithMouse(event, i)}
+            onFocus={(event) => setFocused(event.currentTarget.matches(":focus-visible") ? i : null)}
+            onBlur={() => setFocused(null)}
+            onKeyDown={(event) => moveWithKey(event, i)}
+            onClick={() => select(c.point.period)}
+          />
+        ))}
         {focused !== null && (
           <rect
             aria-hidden="true"
@@ -232,7 +221,6 @@ function RevenueChart({ model, money, details }: { model: RevenueModel; money: M
       </svg>
       {selected && layout.chip && (
         <span aria-hidden="true" className="pointer-events-none absolute left-0 z-10 h-6.5 w-full" style={{ top: layout.chip.y }}>
-          {/* Keep the pointer on the bar. Only the text box can slide at the plot edges. */}
           <span
             className="absolute left-0 inline-flex h-full items-center gap-1 rounded-control bg-lime px-2 text-xs font-medium whitespace-nowrap text-lime-ink shadow-ring"
             style={{
@@ -245,7 +233,7 @@ function RevenueChart({ model, money, details }: { model: RevenueModel; money: M
           <i className="absolute -bottom-1 -ml-1 size-2 rotate-45 rounded-br-xs bg-lime" style={{ left: layout.chip.x }} />
         </span>
       )}
-      {hovered && hover !== null && <Tip point={hovered} at={layout.columns[hover]?.tip} money={details} />}
+      {hovered && <Tip point={hovered.point} at={hovered.tip} money={details} />}
       {model.months > 6 && <MonthStepper model={model} select={select} />}
     </div>
   )
@@ -311,8 +299,7 @@ function ForecastTick({ x, y, half, selected }: { x: number; y: number; half: nu
   )
 }
 
-function Tip({ point, at, money }: { point: RevenuePoint; at: { x: number; y: number } | undefined; money: Money }) {
-  if (!at) return null
+function Tip({ point, at, money }: { point: RevenuePoint; at: { x: number; y: number }; money: Money }) {
   return (
     <div
       aria-hidden="true"

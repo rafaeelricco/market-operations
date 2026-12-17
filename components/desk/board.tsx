@@ -1,7 +1,7 @@
 /*
 The server renders the board for the selected view.
 
-Only the active layout builds models. Client frames receive plain values and the sidebar targets section anchors.
+Only the active layout builds models. Client frames receive the models and server-rendered charts.
 
     layoutOf(view)
         |-- evidence  --> cited record and product bridge, regardless of mode
@@ -11,14 +11,13 @@ Only the active layout builds models. Client frames receive plain values and the
 
 export { Board }
 
-import { BridgeFrame, RecordFrame } from "@desk/evidence"
-import { HeatmapFrame } from "@desk/heatmap"
+import { RecordFrame } from "@desk/evidence"
+import { Heatmap } from "@desk/heatmap-chart"
+import { Markets, Products, ProductBridge } from "@desk/inline-charts"
+import { Geography } from "@desk/map/map-chart"
 import { Kpis } from "@desk/kpis"
-import { MapFrame } from "@desk/map/map"
-import { MarketsFrame } from "@desk/markets"
-import { ProductsFrame } from "@desk/products"
-import { RadarFrame } from "@desk/radar"
-import { RevenueFrame } from "@desk/revenue"
+import { Radar } from "@desk/radar-chart"
+import { Revenue } from "@desk/revenue-chart"
 import { bridgeModel, heatmapModel, mapModel, radarModel, recordModel } from "@server/analysis"
 import { kpisModel, marketsModel, productsModel, revenueModel } from "@server/overview"
 import { sectionId } from "@desk/surface"
@@ -44,15 +43,15 @@ function Board({ view }: { view: View }) {
       return (
         <>
           <Kpis model={kpisModel(view)} />
-          <RevenueFrame model={revenueModel(view)} />
+          <Revenue model={revenueModel(view)} />
           <Pair overview>
-            <MapFrame model={mapModel(view)} />
+            <Geography model={mapModel(view)} />
             <Anchor to="products">
-              <ProductsFrame model={productsModel(view)} />
+              <Products model={productsModel(view)} />
             </Anchor>
           </Pair>
           <Anchor to="markets">
-            <MarketsFrame model={marketsModel(view)} />
+            <Markets model={marketsModel(view)} />
           </Anchor>
         </>
       )
@@ -60,19 +59,19 @@ function Board({ view }: { view: View }) {
       return (
         <>
           <RecordFrame model={recordModel(view)} title="Figures" source={false} />
-          <RevenueFrame model={revenueModel(view)} />
+          <Revenue model={revenueModel(view)} />
           <Anchor to="comparisons">
             <Pair>
-              <RadarFrame model={radarModel(view)} />
-              <MapFrame model={mapModel(view)} compact />
+              <Radar model={radarModel(view)} />
+              <Geography model={mapModel(view)} compact />
             </Pair>
           </Anchor>
-          <HeatmapFrame model={heatmapModel(view)} />
+          <Heatmap model={heatmapModel(view)} />
           <Anchor to="markets">
-            <MarketsFrame model={marketsModel(view)} dense />
+            <Markets model={marketsModel(view)} dense />
           </Anchor>
           <Anchor to="products">
-            <ProductsFrame model={productsModel(view)} />
+            <Products model={productsModel(view)} />
           </Anchor>
         </>
       )
@@ -82,13 +81,13 @@ function Board({ view }: { view: View }) {
           <Anchor to="record">
             <RecordFrame model={recordModel(view)} />
           </Anchor>
-          <RevenueFrame model={revenueModel(view)} />
+          <Revenue model={revenueModel(view)} />
           <Pair>
-            <BridgeFrame model={bridgeModel(view)} />
-            <MapFrame model={mapModel(view)} compact />
+            <ProductBridge model={bridgeModel(view)} />
+            <Geography model={mapModel(view)} compact />
           </Pair>
           <Anchor to="products">
-            <ProductsFrame model={productsModel(view)} />
+            <Products model={productsModel(view)} />
           </Anchor>
         </>
       )

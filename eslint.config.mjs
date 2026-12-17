@@ -58,5 +58,5 @@ export default defineConfig([
       "no-restricted-imports": ["error", { patterns: ["**/data.json"] }],
     },
   },
-  globalIgnores(["reference/**", "design/**", "coverage/**", "playwright-report/**", "test-results/**"]),
+  globalIgnores(["reference/**", "design/**", "tmp/**", "coverage/**", "playwright-report/**", "test-results/**"]),
 ])

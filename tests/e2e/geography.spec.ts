@@ -25,7 +25,7 @@ test("all thirteen markets have visible fills and readable labels on a narrow ph
   const swatches = geography(page).getByRole("list", { name: "Forecast attainment scale" }).locator("i")
   const colors = await swatches.evaluateAll((items) => items.map((item) => getComputedStyle(item).backgroundColor))
   expect(new Set(colors).size).toBe(5)
-  const fills = await countries.evaluateAll((items) => items.map((item) => getComputedStyle(item).fill))
+  const fills = await map.locator("[data-geo-fills] path").evaluateAll((items) => items.map((item) => getComputedStyle(item).fill))
   expect(fills).toEqual([0, 0, 0, 1, 1, 2, 3, 3, 3, 3, 3, 3, 4].map((bin) => colors[bin]))
   for (const country of await countries.all()) {
     await expect(country).toBeInViewport()
@@ -76,7 +76,8 @@ test("one tab stop previews values and keeps focus through keyboard selection an
   }
   await expect(page).toHaveURL("/")
   const germany = map.getByRole("button", { name: /^Germany,/ })
-  const fill = await germany.evaluate((node) => getComputedStyle(node).fill)
+  const firstFill = map.locator("[data-geo-fills] path").first()
+  const fill = await firstFill.evaluate((node) => getComputedStyle(node).fill)
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(/market=de/)
   await expect(map).toHaveAccessibleName("Forecast attainment map, Europe")
@@ -84,7 +85,7 @@ test("one tab stop previews values and keeps focus through keyboard selection an
   await expect(map.getByRole("button", { name: /^China,/ })).toHaveCount(0)
   await expect(germany).toBeFocused()
   await expect(germany).toHaveAttribute("aria-pressed", "true")
-  await expect(germany).toHaveCSS("fill", fill)
+  await expect(firstFill).toHaveCSS("fill", fill)
   await page.keyboard.press("Space")
   await expect(page).toHaveURL(/region=eu/)
   await expect(germany).toHaveAttribute("aria-pressed", "false")

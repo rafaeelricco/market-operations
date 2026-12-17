@@ -5,7 +5,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing"
 import { createLoader } from "nuqs/server"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { MapFrame } from "@desk/map/map"
+import { Geography } from "@desk/map/map-chart"
 import { world } from "@desk/map/world"
 import { viewOf, viewParsers } from "@desk/query"
 import { ViewProvider } from "@desk/use-view"
@@ -16,7 +16,7 @@ const load = createLoader(viewParsers)
 const map = (query = "", compact = false) => (
   <NuqsTestingAdapter searchParams={query}>
     <ViewProvider markets={catalog.markets}>
-      <MapFrame model={mapModel(viewOf(load(query)))} compact={compact} />
+      <Geography model={mapModel(viewOf(load(query)))} compact={compact} />
     </ViewProvider>
   </NuqsTestingAdapter>
 )

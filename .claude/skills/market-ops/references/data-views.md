@@ -39,14 +39,14 @@ Round once at display time. Pair a signed change with its comparison and a statu
 
 ## Charts
 
-- Keep geometry pure. [geometry](../../../../components/ui/geometry.ts) owns spark paths, axis steps and
+- Keep geometry pure. [geometry](../../../../components/ui/geometry.ts) owns axis steps and
   tick selection. [map-geometry](../../../../components/desk/map/geometry.ts) owns projection and label placement.
   [Scales](../../../../domain/scales.ts) owns map and heatmap thresholds.
-  [world](../../../../components/desk/map/world.ts) parses shapes for the browser. Pass measured dimensions into calculations.
-- A static sparkline can scale with its SVG view box. Reuse `Spark` in [frame](../../../../components/desk/frame.tsx).
+  [world](../../../../components/desk/map/world.ts) parses the outlines shared by the plot and its keyboard targets.
+- [ECharts](../../../../components/desk/echarts.tsx) renders SVG on the server. Reuse [Spark](../../../../components/desk/spark-chart.tsx) for trends.
   For measured charts, [RevenueFrame](../../../../components/desk/revenue.tsx) demonstrates the split.
   React measures the container and disconnects its observer on cleanup. [revenueLayout](../../../../components/desk/revenue-layout.ts)
-  computes bar paths and ticks from points, dimensions and the selected index. Use `columnForKey` for keyboard
+  positions overlays and ticks using the same scale as the [bars](../../../../components/desk/revenue-chart.tsx). Use `columnForKey` for keyboard
   moves and `columnLabel` for accessible names.
 - Use [theme roles](design.md#tokens-and-utilities) and distinguish series by shape or line style as well as color.
   Keep the selected period legible at the narrowest width.

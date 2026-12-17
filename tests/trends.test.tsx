@@ -2,18 +2,39 @@
 import { cleanup, render, screen, within } from "@testing-library/react"
 import { NuqsTestingAdapter } from "nuqs/adapters/testing"
 import { createLoader } from "nuqs/server"
+import { renderToString } from "react-dom/server"
 import { afterEach, expect, test } from "vitest"
-import { Spark } from "@desk/frame"
+import { Revenue } from "@desk/revenue-chart"
 import { Kpis } from "@desk/kpis"
-import { MarketsFrame } from "@desk/markets"
+import { Markets } from "@desk/inline-charts"
+import { Spark } from "@desk/spark-chart"
 import { viewOf, viewParsers } from "@desk/query"
 import { ViewProvider } from "@desk/use-view"
 import { catalog } from "@server/catalog"
 import { dollars, percent } from "@domain/format"
-import { kpisModel, marketsModel } from "@server/overview"
+import { kpisModel, marketsModel, revenueModel } from "@server/overview"
 
 const load = createLoader(viewParsers)
 afterEach(cleanup)
+
+test("the revenue chart distinguishes a miss, a gain and an exact forecast match", () => {
+  const model = revenueModel(viewOf(load("?months=6")))
+  const points = model.points.map((point, i) => {
+    const gap = [-100, 100, 0][i] ?? point.gap
+    return { ...point, forecast: point.actual - gap, gap }
+  })
+  const frame = document.createElement("div")
+  frame.innerHTML = renderToString(
+    <NuqsTestingAdapter searchParams="?months=6">
+      <ViewProvider markets={catalog.markets}>
+        <Revenue model={{ ...model, points }} />
+      </ViewProvider>
+    </NuqsTestingAdapter>
+  )
+  const fills = Array.from(frame.querySelectorAll(".revenue-bars path"), (bar) => bar.getAttribute("fill"))
+  expect(fills[model.selectedIndex]).toBe("var(--color-action)")
+  expect(fills.slice(points.length, points.length + 3)).toEqual(["var(--color-negative)", "var(--color-positive)", "var(--color-line-strong)"])
+})
 
 test("KPI trends describe their own year and the selected month in the correct units", () => {
   const query = "?market=de&period=2026-03&months=6"
@@ -40,15 +61,17 @@ test("each market row retains its button and names its revenue trend at the firs
   render(
     <NuqsTestingAdapter searchParams={query}>
       <ViewProvider markets={catalog.markets}>
-        <MarketsFrame model={model} dense />
+        <Markets model={model} dense />
       </ViewProvider>
     </NuqsTestingAdapter>
   )
 
-  for (const market of model.rows) {
+  for (const [index, market] of model.rows.entries()) {
     const row = within(screen.getByRole("row", { name: new RegExp(`^${market.name} `) }))
     expect(row.getByRole("button", { name: market.name })).toHaveAttribute("aria-pressed", String(market.id === model.selected))
     const trend = row.getByRole("img")
+    const bar = trend.closest("tr")?.querySelector("use")
+    expect(bar?.closest("svg")).toHaveAttribute("viewBox", `0 ${index * 4} 36 4`)
     expect(trend).toHaveAccessibleName(new RegExp(`^${market.name} revenue, 12-month trend`))
     expect(trend.getAttribute("aria-label")).toContain(
       `in May 2025. Low ${dollars(Math.min(...market.spark))}, high ${dollars(Math.max(...market.spark))}. Selected June 2024, ${dollars(market.actual)}.`
@@ -58,7 +81,18 @@ test("each market row retains its button and names its revenue trend at the firs
 
 test("equal endpoints with a zero in between describe the range and preserve the zero", () => {
   render(<Spark label="Attainment" values={[80, 0, 80]} selected={1} period="2025-01" format={percent} baseline={100} />)
-  expect(screen.getByRole("img")).toHaveAccessibleName("Attainment, 3-month trend, no net change. 80.0% in December 2024 to 80.0% in February 2025. Low 0.0%, high 80.0%. Selected January 2025, 0.0%.")
+  const trend = screen.getByRole("img")
+  expect(trend).toHaveAccessibleName("Attainment, 3-month trend, no net change. 80.0% in December 2024 to 80.0% in February 2025. Low 0.0%, high 80.0%. Selected January 2025, 0.0%.")
+  expect(trend.querySelector("line")).toHaveAttribute("y1", "3")
+  expect(trend.querySelector("path.stroke-lime")).toHaveAttribute("d", "M50,29h0")
+})
+
+test.each([{ values: [5, 5, 5] }, { values: [5] }])("a flat trend for $values keeps its marker on the line", ({ values }) => {
+  render(<Spark label="Revenue" values={values} selected={0} period="2025-01" format={dollars} area />)
+  const trend = screen.getByRole("img")
+  expect(trend.querySelector('path[stroke="var(--color-ink)"]')).toHaveAttribute("d", expect.stringMatching(/^M2 29/))
+  expect(trend.querySelector("path.stroke-lime")).toHaveAttribute("d", "M2,29h0")
+  expect(trend.outerHTML).not.toMatch(/NaN|Infinity/)
 })
 
 test("an empty series explains the missing trend without announcing a zero", () => {

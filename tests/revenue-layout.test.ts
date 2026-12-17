@@ -16,15 +16,10 @@ const points = [march, point("2026-04", 1200, 1000, 1000), point("2026-05", 1000
 
 describe("revenueLayout", () => {
   const width = 372
-  const height = 306
-  const layout = revenueLayout(points, width, height, 1)
-
-  test("the forecast gap distinguishes a miss, a gain and an exact match", () => {
-    expect(layout.columns.map((column) => column.gap.tone)).toEqual(["negative", "positive", "neutral"])
-  })
+  const layout = revenueLayout(points, width, 1)
 
   test("the selected month is labelled with its year", () => {
-    expect(layout.columns.filter((column) => column.selected)).toMatchObject([{ period: "2026-04", tick: "Apr ’26" }])
+    expect(layout.columns.filter((column) => column.selected)).toMatchObject([{ point: { period: "2026-04" }, tick: "Apr ’26" }])
   })
 })
 
