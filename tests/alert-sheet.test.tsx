@@ -110,9 +110,43 @@ test("a threshold of 180 for attainment shows the range error on the field", asy
   expect(saveStarted).not.toHaveBeenCalled()
 })
 
+test("each measure starts with its own valid threshold and immediately previews matches", async () => {
+  const { user } = renderSheet()
+  const threshold = screen.getByRole("textbox", { name: "Threshold" })
+  function expectPreview(value: string, matches: number) {
+    expect(threshold).toHaveValue(value)
+    expect(threshold).toHaveAttribute("aria-invalid", "false")
+    expect(screen.getByText(/of 1 market would trigger/)).toHaveTextContent(`${matches} of 1 market`)
+  }
+
+  expectPreview("95", 1)
+  await user.click(screen.getByRole("radio", { name: "YoY growth" }))
+  expectPreview("0", 0)
+  await user.click(screen.getByRole("radio", { name: "Gap to forecast" }))
+  expectPreview("-50000", 1)
+  await user.click(screen.getByRole("radio", { name: "Forecast attainment" }))
+  expectPreview("95", 1)
+  expect(saveStarted).not.toHaveBeenCalled()
+})
+
+test("switching measures replaces an invalid gap and restores the range hint", async () => {
+  const { user } = renderSheet()
+  await user.click(screen.getByRole("radio", { name: "Gap to forecast" }))
+  const threshold = screen.getByRole("textbox", { name: "Threshold" })
+  await user.clear(threshold)
+  await user.type(threshold, "-50500{Enter}")
+  expect(threshold).toHaveAccessibleDescription("Use whole thousands of dollars")
+
+  await user.click(screen.getByRole("radio", { name: "Forecast attainment" }))
+  expect(threshold).toHaveValue("95")
+  expect(threshold).toHaveAccessibleDescription("50.0% to 150.0%")
+  expect(screen.getByText(/of 1 market would trigger/)).toBeInTheDocument()
+  expect(saveStarted).not.toHaveBeenCalled()
+})
+
 test("the preview counts the markets the draft would trigger", () => {
   renderSheet({ place: { type: "portfolio" } })
-  expect(screen.getByText(/of 2 markets would trigger in May 2026/)).toHaveTextContent("1 of 2 markets")
+  expect(screen.getByText(/of 2 markets would trigger in May 2026 across all products/)).toHaveTextContent("1 of 2 markets")
   expect(screen.getByRole("list", { name: "Markets that would trigger" })).toHaveTextContent("Germany92.0%")
 })
 
@@ -230,6 +264,79 @@ test("a duplicate rule sets the scope error and saves nothing", async () => {
   expect(onSaved).not.toHaveBeenCalled()
   expect(newId).not.toHaveBeenCalled()
   expect(screen.queryByRole("button", { name: "Retry" })).toBeNull()
+})
+
+test("only changes that resolve a rejected duplicate clear the scope warning", async () => {
+  const { user, showSaved } = renderSheet()
+  const save = screen.getByRole("button", { name: "Save alert" })
+  const scope = screen.getByRole("combobox", { name: "Scope" })
+  const threshold = screen.getByRole("textbox", { name: "Threshold" })
+  function expectClear() {
+    expect(scope).toHaveAttribute("aria-invalid", "false")
+    expect(scope).not.toHaveAttribute("aria-describedby")
+    expect(screen.queryByText(/You already watch/)).not.toBeInTheDocument()
+  }
+
+  await user.click(save)
+  const first = saveAttempt(1)
+  expectClear()
+  act(first.succeed)
+  showSaved([first.rule])
+  expectClear()
+
+  await user.click(save)
+  expect(scope).toHaveFocus()
+  await user.click(screen.getByRole("radio", { name: "Weekly digest" }))
+  expect(scope).toHaveAccessibleDescription(/You already watch/)
+  await user.clear(threshold)
+  expect(scope).toHaveAccessibleDescription(/You already watch/)
+  await user.type(threshold, "85")
+  expect(scope).toHaveAccessibleDescription(/You already watch/)
+
+  await user.click(screen.getByRole("radio", { name: "Rises above" }))
+  expectClear()
+  await user.click(screen.getByRole("radio", { name: "Falls below" }))
+  await user.click(save)
+  expect(scope).toHaveAccessibleDescription(/You already watch/)
+  await user.click(screen.getByRole("radio", { name: "YoY growth" }))
+  expectClear()
+
+  await user.click(screen.getByRole("radio", { name: "Forecast attainment" }))
+  await user.click(save)
+  expect(scope).toHaveAccessibleDescription(/You already watch/)
+  await user.selectOptions(scope, "fr")
+  expectClear()
+  await user.selectOptions(scope, "de")
+  await user.click(save)
+  expect(scope).toHaveAccessibleDescription(/You already watch/)
+  await user.click(screen.getByRole("button", { name: /^Remove Germany/ }))
+  showSaved([])
+  expectClear()
+  expect(scope).toHaveFocus()
+  expect(saveStarted).toHaveBeenCalledOnce()
+})
+
+test("retry saves the failed rule without carrying over a duplicate error from an edited draft", async () => {
+  const { user, showSaved } = renderSheet({ failSaves: true })
+  const save = screen.getByRole("button", { name: "Save alert" })
+  const scope = screen.getByRole("combobox", { name: "Scope" })
+  await user.click(save)
+  const first = saveAttempt(1)
+  act(first.fail)
+  const other: AlertRule = { ...first.rule, id: "other", scope: "fr" }
+  showSaved([other])
+  await user.selectOptions(scope, "fr")
+  await user.click(save)
+  expect(scope).toHaveAccessibleDescription(/You already watch/)
+
+  await user.click(screen.getByRole("button", { name: "Retry" }))
+  const retry = saveAttempt(2)
+  expect(retry.rule).toEqual(first.rule)
+  expect(scope).toHaveAttribute("aria-invalid", "false")
+  act(retry.succeed)
+  showSaved([other, first.rule])
+  expect(scope).toHaveValue("fr")
+  expect(scope).not.toHaveAttribute("aria-describedby")
 })
 
 test("late callbacks cannot replace a retry or append a rule twice", async () => {

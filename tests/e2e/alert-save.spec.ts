@@ -1,5 +1,27 @@
 import { expect, test } from "@playwright/test"
 
+test("keyboard measure changes preview valid defaults across all products from a historical product view", async ({ page }) => {
+  await page.goto("/?market=de&product=veltrix&period=2026-03")
+  await page.getByRole("button", { name: "Set alert", exact: true }).click()
+  const sheet = page.getByRole("dialog", { name: "Market alerts" })
+  const threshold = sheet.getByRole("textbox", { name: "Threshold" })
+  async function expectPreview(name: string, value: string, actual: string) {
+    await expect(sheet.getByRole("radio", { name })).toBeChecked()
+    await expect(threshold).toHaveValue(value)
+    await expect(threshold).toHaveAttribute("aria-invalid", "false")
+    await expect(sheet.getByText("1 of 1 market would trigger in May 2026 across all products")).toBeVisible()
+    await expect(sheet.getByRole("list", { name: "Markets that would trigger" })).toContainText(actual)
+  }
+
+  await expectPreview("Forecast attainment", "95", "92.24%")
+  await sheet.getByRole("radio", { name: "Forecast attainment" }).press("ArrowRight")
+  await expectPreview("YoY growth", "0", "−9.73%")
+  await page.keyboard.press("ArrowRight")
+  await expectPreview("Gap to forecast", "-50000", "−$141,058")
+  await page.keyboard.press("ArrowRight")
+  await expectPreview("Forecast attainment", "95", "92.24%")
+})
+
 test("two nearby thresholds show distinct results in the preview, saved rule and Attention", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/?market=de")
@@ -65,6 +87,13 @@ test("invalid alerts stay editable and a double click saves one valid rule", asy
   await expect(scope).toBeFocused()
   await expect(scope).toHaveAccessibleDescription(/You already watch/)
   await expect(rules.getByRole("listitem")).toHaveCount(1)
+  await sheet.getByRole("radio", { name: "Rises above" }).check()
+  await expect(scope).toHaveAttribute("aria-invalid", "false")
+  await expect(scope).not.toHaveAttribute("aria-describedby")
+  await expect(sheet.getByText(/You already watch/)).toHaveCount(0)
+  await save.click()
+  await expect(sheet.getByRole("status")).toHaveText("Saved. Germany · forecast attainment above 80.0%.")
+  await expect(rules.getByRole("listitem")).toHaveCount(2)
   await page.keyboard.press("Escape")
   await expect(opener).toBeFocused()
 })
