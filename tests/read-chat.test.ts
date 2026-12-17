@@ -21,7 +21,9 @@ const frame = (event: ChatEvent) => `data: ${JSON.stringify(event)}\n\n`
 const read = (question: string, post: typeof fetch): { events: ChatEvent[]; outcome: Promise<void> } => {
   const events: ChatEvent[] = []
   const { promise, reject, resolve } = Promise.withResolvers<void>()
-  readChat(question, post, (event) => events.push(event)).fork(reject, resolve)
+  readChat(question, post)
+    .forEach((event) => events.push(event))
+    .fork(reject, resolve)
   return { events, outcome: promise }
 }
 
@@ -89,6 +91,15 @@ describe("readChat", () => {
     expect(events).toEqual([token, done])
   })
 
+  test("ignores an empty frame split across chunks without losing the next event", async () => {
+    const token: ChatEvent = { type: "token", value: "Hi " }
+    const done: DoneEvent = { type: "done", kind: "abstain", citations: [], confidence: "low" }
+    const body = bodyOf([encode(frame(token) + "\n"), encode("\n" + frame(done))])
+    const { events, outcome } = read("Why?", async () => new Response(body))
+    await expect(outcome).resolves.toBeUndefined()
+    expect(events).toEqual([token, done])
+  })
+
   test.each([
     ["invalid JSON", "data: {nope}\n\n"],
     ["an unknown event", 'data: {"type":"ping"}\n\n'],
@@ -125,7 +136,9 @@ describe("readChat", () => {
     const body = new ReadableStream<Uint8Array>({ pull, cancel: cancelBody }, { highWaterMark: 0 })
     const onEvent = vi.fn()
     const settle = vi.fn()
-    const cancel = readChat("Why?", post, onEvent).fork(settle, settle)
+    const read = readChat("Why?", post).forEach(onEvent)
+    expect(post).not.toHaveBeenCalled()
+    const cancel = read.fork(settle, settle)
     cancel()
     expect(post.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
     headers.resolve(new Response(body))
@@ -143,7 +156,9 @@ describe("readChat", () => {
     const body = new ReadableStream<Uint8Array>({ pull: () => pending.resolve(), cancel: cancelBody }, { highWaterMark: 0 })
     const onEvent = vi.fn()
     const settle = vi.fn()
-    const cancel = readChat("Why?", async () => new Response(body), onEvent).fork(settle, settle)
+    const cancel = readChat("Why?", async () => new Response(body))
+      .forEach(onEvent)
+      .fork(settle, settle)
     await pending.promise
     expect(body.locked).toBe(true)
     cancel()
@@ -166,14 +181,12 @@ describe("readChat", () => {
     })
     const events: ChatEvent[] = []
     const settle = vi.fn()
-    const cancel = readChat(
-      "Why?",
-      async () => new Response(body),
-      (event) => {
+    const cancel = readChat("Why?", async () => new Response(body))
+      .forEach((event) => {
         events.push(event)
         cancel()
-      }
-    ).fork(settle, settle)
+      })
+      .fork(settle, settle)
     await setImmediate()
     expect(events).toEqual([first])
     expect(cancelBody).toHaveBeenCalledOnce()

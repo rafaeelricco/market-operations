@@ -13,79 +13,82 @@ The reader reports `rejected`, `network` or `malformed`. Cancellation suppresses
 export { type ReadFailure, readChat }
 
 import { type Failure, failure } from "@lib/failure"
-import { Future } from "@lib/future"
+import { type StreamEnd, Stream } from "@lib/stream"
 import { type ChatEvent, type ChatRequest, chatEvent } from "@api/chat-contract"
 
 type ReadFailure = Failure<"rejected", { status: number }> | Failure<"malformed"> | Failure<"network">
+type ChatSource = AsyncGenerator<ChatEvent, StreamEnd<ReadFailure>, void>
 
-function readChat(question: string, post: typeof fetch, onEvent: (event: ChatEvent) => void): Future<ReadFailure, void> {
-  return Future.create<ReadFailure, void>((reject, resolve) => {
-    const controller = new AbortController()
-    const { signal } = controller
-    void post("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question } satisfies ChatRequest),
-      signal,
-    })
-      .then(
-        (response) => readResponse(response, signal, onEvent),
-        (): ReadFailure => failure("network")
-      )
-      .then((reason) => {
-        if (signal.aborted) return
-        if (reason) reject(reason)
-        else resolve()
+function readChat(question: string, post: typeof fetch): Stream<ReadFailure, ChatEvent> {
+  return Stream.create(async function* (signal): ChatSource {
+    const body = JSON.stringify({ question } satisfies ChatRequest)
+    let response: Response
+    try {
+      response = await post("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        signal,
       })
-    return () => controller.abort()
+    } catch {
+      return { type: "failed", failure: failure("network") }
+    }
+    return yield* readResponse(response, signal)
   })
 }
 
-async function readResponse(response: Response, signal: AbortSignal, onEvent: (event: ChatEvent) => void): Promise<ReadFailure | null> {
+async function* readResponse(response: Response, signal: AbortSignal): ChatSource {
   const { body, ok, status } = response
   if (signal.aborted || !ok || !body) {
     void body?.cancel().catch(() => undefined)
-    return signal.aborted ? null : failure("rejected", { status })
+    return { type: "failed", failure: failure("rejected", { status }) }
   }
-  if (body.locked) return failure("network")
+  if (body.locked) return { type: "failed", failure: failure("network") }
   const reader = body.getReader()
   const cancel = () => void reader.cancel().catch(() => undefined)
   signal.addEventListener("abort", cancel)
   try {
-    const reason = await readFrames(reader, signal, onEvent)
-    if (reason?.type === "malformed") cancel()
-    return reason
+    return yield* readFrames(reader)
   } finally {
     signal.removeEventListener("abort", cancel)
+    if (!signal.aborted) cancel()
     reader.releaseLock()
   }
 }
 
-async function readFrames(reader: ReadableStreamDefaultReader<Uint8Array>, signal: AbortSignal, onEvent: (event: ChatEvent) => void): Promise<ReadFailure | null> {
+async function* readFrames(reader: ReadableStreamDefaultReader<Uint8Array>): ChatSource {
   const decoder = new TextDecoder()
   let buffer = ""
-  while (!signal.aborted) {
-    const chunk = await reader.read().catch(() => null)
-    if (chunk === null) return failure("network")
-    if (chunk.done) return null
-    buffer += decoder.decode(chunk.value, { stream: true })
-    const frames = buffer.split("\n\n")
-    buffer = frames.pop() ?? ""
-    const malformed = deliverFrames(frames, signal, onEvent)
-    if (malformed) return malformed
+  while (true) {
+    let chunk: ReadableStreamReadResult<Uint8Array>
+    try {
+      chunk = await reader.read()
+    } catch {
+      return { type: "failed", failure: failure("network") }
+    }
+    if (chunk.done) return { type: "complete" }
+    const { frames, tail } = framesOf(buffer + decoder.decode(chunk.value, { stream: true }))
+    buffer = tail
+    for (const frame of frames) {
+      const event = eventOf(frame)
+      if (event.type === "malformed") return { type: "failed", failure: event }
+      yield event
+    }
   }
-  return null
 }
 
-function deliverFrames(frames: readonly string[], signal: AbortSignal, onEvent: (event: ChatEvent) => void): Failure<"malformed"> | null {
-  for (const frame of frames) {
-    if (signal.aborted) break
-    if (!frame.trim()) continue
-    const event = eventOf(frame)
-    if (event.type === "malformed") return event
-    onEvent(event)
+const SEPARATOR = "\n\n"
+
+function framesOf(text: string): { frames: string[]; tail: string } {
+  const frames: string[] = []
+  let start = 0
+  while (true) {
+    const end = text.indexOf(SEPARATOR, start)
+    if (end === -1) return { frames, tail: text.slice(start) }
+    const frame = text.slice(start, end)
+    if (frame.trim()) frames.push(frame)
+    start = end + SEPARATOR.length
   }
-  return null
 }
 
 const PREFIX = "data: "

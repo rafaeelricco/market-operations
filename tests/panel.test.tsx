@@ -309,6 +309,38 @@ test("Stop mid-stream keeps the partial text and cancels the reader", async () =
   expect(within(turn(GERMANY_DIP_QUESTION)).getByRole("button", { name: "Retry" })).toBeEnabled()
 })
 
+test("a late response after Stop leaves the retry of the same question cancellable", async () => {
+  const first = Promise.withResolvers<Response>()
+  const discarded = Promise.withResolvers<void>()
+  const cancelled = vi.fn()
+  const post = vi
+    .fn<typeof fetch>()
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({ cancel: cancelled })))
+  const { user } = renderPanel({ post })
+  await ask(user, "Germany?")
+  await user.click(screen.getByRole("button", { name: "Stop generating" }))
+  await user.click(screen.getByRole("button", { name: "Retry" }))
+
+  first.resolve(new Response(new ReadableStream<Uint8Array>({ cancel: () => discarded.resolve() })))
+  await discarded.promise
+  await user.click(screen.getByRole("button", { name: "Stop generating" }))
+
+  expect(cancelled).toHaveBeenCalledOnce()
+  expect(screen.getAllByText(/Stopped before sources arrived/)).toHaveLength(2)
+  expect(screen.queryByRole("alert")).toBeNull()
+})
+
+test("a malformed frame preserves the partial answer without offering Retry", async () => {
+  const token = frame({ type: "token", value: "Partial result" })
+  const { user } = renderPanel({ post: async () => new Response(token + "data: {invalid}\n\n") })
+  await ask(user, "Germany?")
+  const answer = within(turn("Germany?"))
+  expect(await answer.findByRole("alert")).toHaveTextContent(/garbled/)
+  expect(answer.getByText("Partial result")).toBeVisible()
+  expect(answer.queryByRole("button", { name: "Retry" })).toBeNull()
+})
+
 test("a server error keeps the question and offers Retry", async () => {
   const { user } = renderPanel()
   await ask(user, "force error")

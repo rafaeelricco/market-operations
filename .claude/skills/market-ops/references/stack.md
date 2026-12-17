@@ -30,7 +30,8 @@ are promises. `pnpm typecheck` runs `next typegen` for route-aware types such as
 - Keep the owner's absence semantics. A null view product means all products. A missing previous month is
   a valid `null`. Keep omitted fields distinct from explicit nulls when decoding. Pass plain data across the React boundary.
 - Model recoverable failures as values. Use a local union for fallible decisions and `Future` for
-  work with a typed rejection or cancellation. Keep native promises at framework and platform boundaries.
+  work with a typed rejection or cancellation. Use [`Stream<E, T>`](lib.md#stream) for successive values.
+  Keep native promises at framework and platform boundaries.
 - Use the closed id sets and `Period` in `domain/ids.ts`. Round at display time through `domain/format.ts`.
 - Use the project [import and export conventions](documentation.md). Inspect the actual module before
   assuming a helper or component exists.

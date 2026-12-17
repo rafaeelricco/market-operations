@@ -6,7 +6,7 @@ Each question gets a fresh run id, even when the user repeats the same question.
     ask
         |-- 1. cancelActiveRead
         |-- 2. dispatch    start the next turn
-        +--> 3. readChat   deliver events for this run via chatInputOf
+        +--> 3. readChat   forEach dispatches events, fork reports failure or closure
 
 Stop keeps the partial text. Reset clears the thread. Both cancel the active read.
 */
@@ -20,7 +20,7 @@ import { failure } from "@lib/failure"
 import type { Cancel } from "@lib/future"
 import type { Catalog } from "@domain/catalog"
 import type { ChatEvent } from "@api/chat-contract"
-import { type ReadFailure, readChat } from "@api/read-chat"
+import { readChat } from "@api/read-chat"
 import { type ChatInput, type ChatState, EMPTY_CHAT, chatStep } from "@domain/chat"
 import { evidenceOf } from "@domain/citations"
 
@@ -82,12 +82,17 @@ function useCopilot(catalog: Catalog, post: typeof fetch = fetch): Copilot {
     cancelActiveRead()
     run.current += 1
     const id = run.current
-    const ended = (reason: ReadFailure | null) => {
-      if (run.current === id) cancel.current = null
-      dispatch({ type: "ended", run: id, failure: reason })
+    const finish = (input: Extract<ChatInput, { type: "failed" | "ended" }>) => {
+      if (run.current === input.run) cancel.current = null
+      dispatch(input)
     }
     dispatch({ type: "ask", run: id, question })
-    cancel.current = readChat(question, post, (event) => dispatch(chatInputOf(event, id, catalog))).fork(ended, () => ended(null))
+    cancel.current = readChat(question, post)
+      .forEach((event) => dispatch(chatInputOf(event, id, catalog)))
+      .fork(
+        (failure) => finish({ type: "failed", run: id, failure }),
+        () => finish({ type: "ended", run: id })
+      )
   }
 
   const stop = () => {
